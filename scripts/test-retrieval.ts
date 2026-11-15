@@ -2055,6 +2055,26 @@ const cited = (segments: string[], citation: string) =>
 }
 
 // Summary
+{
+  // Extension registry consistency (audit hardening): the candidate list is
+  // derived from the admitted registry extensions — the historical candidates
+  // keep their precedence first, the registry-derived remainder follows in
+  // registry order. Pinned in full, order included.
+  const expected = [
+    "src/util",
+    "src/util.js", "src/util.ts", "src/util.jsx", "src/util.tsx",
+    "src/util.mjs", "src/util.cjs", "src/util.mts", "src/util.cts",
+    "src/util/index.js", "src/util/index.ts",
+    "src/util/index.jsx", "src/util/index.mjs", "src/util/index.cjs",
+    "src/util/index.tsx", "src/util/index.mts", "src/util/index.cts",
+  ];
+  const got = specifierCandidates("./util", "src/app.ts");
+  if (JSON.stringify(got) === JSON.stringify(expected)) {
+    pass("specifier candidates carry the full admitted extension set in historical-first order");
+  } else {
+    fail(`specifier candidates wrong:\n  got      ${JSON.stringify(got)}\n  expected ${JSON.stringify(expected)}`);
+  }
+}
 console.log("");
 for (const line of results) console.log(line);
 const failed = results.filter((r) => r.startsWith("FAIL")).length;

@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
+import { supportedSourceExtensions, unsupportedSourceExtensions } from "../ir/languages.ts";
 import { fallbackAdapter } from "./adapters/fallback.ts";
 import { selectAdapter, type FrameworkAdapter } from "./adapters/index.ts";
 import { manifestEcosystemOf, readManifest, type ManifestRead } from "./manifests.ts";
@@ -22,7 +23,6 @@ export {
   type NonCodeSkipReason,
 } from "./screening.ts";
 
-export const CODE_EXTENSIONS = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"];
 const DECLARATION = /\.d\.(ts|mts|cts)$|\.d\.[^/.]+\.ts$/;
 
 // Generated bundles and vendored blobs run past this; hand-written modules don't.
@@ -32,8 +32,17 @@ export const MAX_FILE_BYTES = 1024 * 1024;
 // Extensions a manifest can plausibly declare as an entry point but this
 // parser does not index. Recording that these files exist is what lets an
 // unresolved entry point say "not indexed" instead of "not found".
+//
+// The language half is derived from the registry: every recognized-but-
+// unsupported source extension stays declarable, so a manifest naming an
+// existing `.pyi` or `.cxx` file gets "not indexed" — the file exists — and
+// the list cannot drift as Phase 6 adds languages. Extensions no registry
+// language owns (.rb, .kt, .cs, …) and non-code formats a manifest can point
+// at (.json, .yaml, .toml, …) are listed here because the registry will never
+// classify them. Admission is `isCodeFile`'s decision alone.
 const DECLARABLE_EXTENSIONS = new Set([
-  ".rs", ".go", ".py", ".rb", ".java", ".kt", ".cs", ".php", ".swift", ".c", ".cc", ".cpp", ".h", ".hpp",
+  ...unsupportedSourceExtensions(),
+  ".rb", ".kt", ".cs", ".php", ".swift",
   ".json", ".yaml", ".yml", ".toml", ".md", ".html", ".css", ".sh", ".ps1",
 ]);
 
@@ -91,8 +100,24 @@ export function toPosix(p: string): string {
   return p.split(path.sep).join("/");
 }
 
+// Source-file admission is the language registry's decision, not this file's:
+// an extension is admitted exactly when the registry language that owns it
+// has an adapter that parses it (lib/ir/languages.ts). Four states stay
+// distinct and are never conflated: recognized (the registry owns the
+// extension), supported (that language's `adapter` is non-null), admitted
+// (this predicate says yes — recognized AND supported), and parsed (a
+// dispatch stage processed the file, in lib/parser/index.ts). A recognized
+// but unsupported extension — `.py`, `.go`, `.rs`, `.java`, `.c`, `.h`, the
+// C++ family — is therefore never admitted, never counted as found, and
+// never parsed; it stays a recorded `otherFile` so an entry point pointing
+// at it can say "not indexed" honestly.
+//
+// Matching is `path.extname` compared exactly against the registry's
+// lowercase extensions — case-sensitive on purpose, preserving the parser's
+// historical contract: `X.TS` is not admitted, though `detectLanguage` would
+// classify it.
 export function isCodeFile(p: string): boolean {
-  return CODE_EXTENSIONS.includes(path.extname(p));
+  return supportedSourceExtensions().includes(path.extname(p));
 }
 
 export function isDeclarationFile(p: string): boolean {

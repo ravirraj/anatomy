@@ -1,5 +1,6 @@
 import path from "node:path";
 import { Node, SyntaxKind, type CallExpression, type Node as NodeT, type SourceFile, type VariableDeclaration } from "ts-morph";
+import { supportedSourceExtensions } from "../../ir/languages.ts";
 import type { Role } from "../../roles.ts";
 import { toolConventions, toolRole } from "./conventions.ts";
 import { joinPath, literalString } from "./nestjs.ts";
@@ -416,7 +417,16 @@ function resolveMounted(context: MountContext, identifier: string): Mounted | nu
 
 // Node's require and import resolution over the parsed files, far enough for
 // relative specifiers: the exact path, with an extension added, or an index.
-const CODE_EXTENSIONS = [".js", ".ts", ".mjs", ".cjs"];
+// The registry's admitted source extensions are the authority: the hand list
+// here had already drifted and could not resolve a mount onto `.tsx`, `.jsx`,
+// `.mts` or `.cts` — all admitted, all parsed. The original four keep their
+// historical precedence so existing resolution results cannot change; the
+// registry-derived remainder follows in registry order.
+const HISTORICAL_MOUNT_EXTENSIONS = [".js", ".ts", ".mjs", ".cjs"];
+const CODE_EXTENSIONS = [
+  ...HISTORICAL_MOUNT_EXTENSIONS,
+  ...supportedSourceExtensions().filter((extension) => !HISTORICAL_MOUNT_EXTENSIONS.includes(extension)),
+];
 
 function resolveSpecifier(files: Set<string>, fromFile: string, specifier: string): string | null {
   if (!specifier.startsWith("./") && !specifier.startsWith("../")) return null;

@@ -5,6 +5,8 @@
 // citation or path. Whether it is allowed depends on the analysis the model was shown,
 // which the caller supplies as the `allowed` set or evidence map.
 
+import { supportedSourceExtensions } from "../ir/languages.ts";
+
 // Code spans, bold and italic — the same subset the renderer permits.
 const MARKUP = /`([^`]+)`|\*\*(.+?)\*\*|__(.+?)__/g;
 
@@ -43,10 +45,15 @@ export function isAbbreviation(token: string): boolean {
   return LATIN_ABBREVIATIONS.has(clean);
 }
 
+// Extensions that read as a file path in prose. The source half is derived
+// from the registry's admitted set — the parser's own vocabulary, `.mts` and
+// `.cts` included — so a citation of a real indexed file is always path-like.
+// The rest are non-code formats and unparsed languages that legitimately
+// appear as paths in answers and stay listed exactly as before.
 const CODE_EXTENSIONS = new Set([
-  "ts", "tsx", "js", "jsx", "mjs", "cjs", "json", "md", "sql", "css", "scss",
-  "html", "yaml", "yml", "toml", "sh", "py", "go", "rs", "c", "cpp", "h",
-  "graphql", "gql", "prisma", "env",
+  ...supportedSourceExtensions().map((extension) => extension.slice(1)),
+  "json", "md", "sql", "css", "scss", "html", "yaml", "yml", "toml", "sh",
+  "py", "go", "rs", "c", "cpp", "h", "graphql", "gql", "prisma", "env",
 ]);
 
 export function hasFileExtension(path: string): boolean {
@@ -326,9 +333,21 @@ export type CitationOptions = {
   manifestsByPath?: Map<string, ManifestFile>;
 };
 
+// Suffixes tried in order when a cited path carries none. The registry's
+// admitted source extensions are the authority: this list used to carry them
+// by hand and had already dropped `.mts`/`.cts` and the `/index.mjs`,
+// `/index.cjs` variants, silently unresolving real indexed files. Historical
+// candidates keep their original precedence; the registry-derived remainder
+// follows in registry order, so existing resolution results cannot change.
+const HISTORICAL_RESOLVE_EXTENSIONS = [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"];
+const HISTORICAL_RESOLVE_INDEXES = ["/index.ts", "/index.tsx", "/index.js"];
 const RESOLVE_EXTENSIONS = [
-  ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs",
-  "/index.ts", "/index.tsx", "/index.js",
+  ...HISTORICAL_RESOLVE_EXTENSIONS,
+  ...supportedSourceExtensions().filter((extension) => !HISTORICAL_RESOLVE_EXTENSIONS.includes(extension)),
+  ...HISTORICAL_RESOLVE_INDEXES,
+  ...supportedSourceExtensions()
+    .filter((extension) => ![".ts", ".tsx", ".js"].includes(extension))
+    .map((extension) => `/index${extension}`),
 ];
 
 export function findMatchingPath(

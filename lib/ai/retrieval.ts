@@ -6,6 +6,7 @@ import { formatPackagingEvidence, loadPackagingEvidence, sanitizeEvidenceValue, 
 import type { ManifestFile } from "./citations.ts";
 import { PRIMARY_MANIFEST_NAMES } from "../parser/screening.ts";
 import { isCodeFile } from "../parser/walk.ts";
+import { supportedSourceExtensions } from "../ir/languages.ts";
 import { QUESTION_SYSTEM } from "./prompts.ts";
 import { resolveBaseUrl } from "./client.ts";
 import {
@@ -416,8 +417,15 @@ export function deriveReferences(source: string): DerivedReference[] {
 
 /**
  * Candidate repository paths a relative specifier may resolve to, tried in
- * order: the specifier itself, common source extensions, then index files.
+ * order: the specifier itself, the registry's admitted source extensions,
+ * then index files over the same set. The extension half is derived from the
+ * registry — the hand list here had already drifted (`.mjs`/`.cjs`/`.mts`/
+ * `.cts` and their index variants were silently unresolvable). Historical
+ * candidates keep their original precedence; the registry-derived remainder
+ * follows in registry order, so existing resolution results cannot change.
  */
+const HISTORICAL_SPECIFIER_EXTENSIONS = [".js", ".ts", ".jsx", ".tsx"];
+const HISTORICAL_SPECIFIER_INDEXES = ["/index.js", "/index.ts"];
 export function specifierCandidates(specifier: string, sourcePath: string): string[] {
   const at = sourcePath.lastIndexOf("/");
   const dir = at === -1 ? "" : sourcePath.slice(0, at + 1);
@@ -429,14 +437,13 @@ export function specifierCandidates(specifier: string, sourcePath: string): stri
     else stack.push(part);
   }
   const normalized = stack.join("/");
+  const admitted = supportedSourceExtensions();
   return [
     normalized,
-    `${normalized}.js`,
-    `${normalized}.ts`,
-    `${normalized}.jsx`,
-    `${normalized}.tsx`,
-    `${normalized}/index.js`,
-    `${normalized}/index.ts`,
+    ...HISTORICAL_SPECIFIER_EXTENSIONS.map((extension) => `${normalized}${extension}`),
+    ...admitted.filter((extension) => !HISTORICAL_SPECIFIER_EXTENSIONS.includes(extension)).map((extension) => `${normalized}${extension}`),
+    ...HISTORICAL_SPECIFIER_INDEXES.map((index) => `${normalized}${index}`),
+    ...admitted.filter((extension) => ![".js", ".ts"].includes(extension)).map((extension) => `${normalized}/index${extension}`),
   ];
 };
 

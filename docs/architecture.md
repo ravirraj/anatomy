@@ -93,7 +93,7 @@ stage:  fetch | select | parse | store
 |---|---|
 | `fetch` | Resolve the repository's HEAD commit, then download the tarball at exactly that commit. |
 | `select` | Walk the extracted tree, decide which files are code, hash them, detect projects and frameworks. |
-| `parse` | Parse each file with ts-morph, extract imports and exports, resolve every specifier to a file or classify why it could not be resolved. |
+| `parse` | Group the admitted files by language stage and run each stage (`lib/parser/dispatch.ts`); the JS/TS stage (`lib/parser/js-ts.ts`) privately owns ts-morph: extract imports and exports, resolve every specifier to a file or classify why it could not be resolved. |
 | `store` | Write files, edges, routes and roles to the database, and the coverage report to the analysis row. |
 
 The commit is resolved *before* the download, deliberately: the recorded sha is
@@ -206,9 +206,16 @@ the database client.
 `walkRepository(root)` returns the candidate files, the skipped files, the
 excluded directories, the detected projects and the adapter chosen for each.
 
-- **Code files only.** `CODE_EXTENSIONS = [".ts", ".tsx", ".mts", ".cts",
-  ".js", ".jsx", ".mjs", ".cjs"]`. Anything else is not a code file, is not
-  counted, and is not recorded as skipped.
+- **Code files only, by the language registry.** `isCodeFile` admits exactly
+  the source extensions the registry (`lib/ir/languages.ts`) supports — today
+  that is the JS/TS family (`.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`,
+  `.mjs`, `.cjs`), compared case-sensitively via `path.extname` (the parser's
+  historical contract: `X.TS` is not admitted). Files a stage will not parse
+  but a manifest could name — unsupported-language sources such as `.py` or
+  `.cxx`, and non-code formats such as `.json` — are recorded as
+  `otherFiles`, so an entry point at one can be reported as existing-but-
+  unindexed ("not indexed") rather than "not found". Anything else is not a
+  code file, is not counted, and is not recorded as skipped.
 - **Excluded directories**: `node_modules` ("dependency directory") and any
   name starting with `.` ("dot-directory"), at any depth. NestJS additionally
   excludes its own `dist` ("NestJS build output").
@@ -223,6 +230,14 @@ excluded directories, the detected projects and the adapter chosen for each.
   `symlink`, `unreadable`, or `syntax-error` (added by the parse step).
 
 ### 3.2 Parsing (`index.ts`)
+
+Admission and parsing are separated by a language-neutral seam
+(`lib/parser/dispatch.ts`): the walker's candidates are grouped by stage, each
+stage receives only its own files plus generic inputs (paths, manifest reads,
+shared settings), and a stage that cannot parse an admitted candidate fails
+loudly instead of silently dropping it. The JS/TS stage (`lib/parser/js-ts.ts`)
+privately owns the ts-morph handle and the FrameworkView builder; the generic
+assembly (`index.ts`) imports no parser library and reads no syntax handle.
 
 `parseSelection` creates one ts-morph `Project` with `skipFileDependencyResolution`
 and `noResolve`, so the compiler does not resolve anything: **every import
@@ -313,7 +328,7 @@ And the excluded reasons: `non-code-file`, `declaration-file`, `target-skipped`,
 ### 3.5 The contract (`contract.ts`)
 
 `serializeParseResult` / `deserializeParseResult` / `validateParseResult`
-define what a parse result *is*. `SCHEMA_VERSION` is `4`, and it is checked
+define what a parse result *is*. `SCHEMA_VERSION` is `7`, and it is checked
 **first**, so a result written by an older parser fails loudly with the field
 that is wrong rather than becoming a parse result by assertion.
 
@@ -325,6 +340,12 @@ invariants:
 - `projects[0].path` must be `"."`
 - `coverage.files.parsed` must equal `files.length`
 - `coverage.files.found` must equal `parsed + skipped`
+
+Reading is byte-stable: the reader preserves every optional `ParsedSymbol`
+field the schema declares (`endLine`, `exportKind`, `parameters`,
+`returnType`, `signature`, `documentation`, `isPublicApi`) and reconstructs
+the parser's own key order, so serialize → deserialize → serialize returns
+the original bytes — the round-trip the `--out` self-check relies on.
 
 The same validator runs over data read back out of the database, so the map
 cannot draw an edge to a file that is not on it.
@@ -418,7 +439,12 @@ first.
 
 Framework knowledge lives in `lib/parser/adapters/`, never inside parsing
 code. An adapter is asked about **project-relative** paths and returns a role,
-a `reachedBy` reason, and a route report.
+a `reachedBy` reason, and a route report. Adapters never touch syntax directly:
+they read the language-neutral **FrameworkView** (`FRAMEWORK_VIEW_VERSION` 1)
+that the JS/TS stage builds for each project — declarations, calls,
+directives, JSX, directives and resolved imports — so framework detection is
+decoupled from ts-morph structures, and a second language stage could feed the
+same adapters by producing the same view.
 
 ```ts
 interface FrameworkAdapter {
@@ -426,10 +452,16 @@ interface FrameworkAdapter {
   detect(project: ProjectInfo): boolean;
   excludeDirectory(projectRelativeDir: string): string | null;
   reachedBy(projectRelativePath: string): string | null;
-  roleOf(file: AdapterFile): Role | null;
-  routes(project: ProjectFiles): RouteReport;
+  roleOf(file: ViewFile): Role | null;
+  routesFromView?(view: FrameworkView, unparsed: readonly string[]): RouteReport;
+  routes?(project: ProjectFiles): RouteReport;
 }
 ```
+
+`routesFromView` is the sole production route interface: the orchestration
+reads it, or `NO_ROUTES` for an adapter with no route logic. `routes` survives
+only as the compatibility oracle the route-migration tests deep-equal against
+`routesFromView`; it is never invoked in production.
 
 Selection order is fixed — **Next.js, NestJS, Express, Docusaurus, React,
 fallback** — first match wins. Frameworks built on React come before React
@@ -708,21 +740,32 @@ fixes F1–F4) and subphase 1D (Q&A reliability batches) are committed and
 pushed (1C at `7262316`, 1D closure at `e78ee56`, both on `origin/ravi`).
 Current status and evidence: [PROJECT_STATE.md](PROJECT_STATE.md).
 
-### 11.5 Long-term multi-language direction (NOT implemented — future tense)
+### 11.5 Long-term multi-language direction (Phase 5 foundation committed; parser adapters in progress)
 
 This subsection is the deliberate exception to this document's "everything
 here describes code that exists" rule, kept separate so it can never be
-mistaken for the implemented system. The long-term target is one shared
+mistaken for the shipped system. The long-term target is one shared
 ingestion infrastructure with multiple language-specific parser adapters and
 framework-specific adapters, all feeding one canonical repository model
 (a language-neutral intermediate representation), one shared relationship
 graph, and one shared retrieval and Q&A engine. Order of work: the
 intermediate representation first, then parser adapters (Python, Go, Java,
-Rust), then framework adapters (Django, FastAPI, Gin, Spring). Today
-everything above assumes TypeScript; `ParsedFile` has no language field and
-the resolver is TypeScript's
-([TODO.md](../TODO.md) §4.1). Tree-sitter is a candidate technology to
-evaluate during the Phase 5 architecture research — not a selection.
+Rust), then framework adapters (Django, FastAPI, Gin, Spring).
+
+What exists today (Phase 5, committed): the canonical IR contract
+(`lib/ir/`, `IR_VERSION` 1), the eight-language registry with honest
+extraction coverage (`lib/ir/languages.ts` — only JS/TS has an extraction
+adapter), the FrameworkView contract, and the view-fed adapter migration
+(decision D13: one shared retrieval/graph/Q&A engine; registry-aware
+admission). Implemented on top of it, uncommitted (Phase 6 prerequisites):
+registry-driven file admission and the language-neutral stage dispatch seam
+(`lib/parser/dispatch.ts`, `lib/parser/js-ts.ts`) — the walker admits by the
+registry, groups candidates by stage, and the JS/TS stage privately owns the
+ts-morph handle and the view builder. Still outstanding before the first
+adapter persists files: registry-aware parsed-file reconstruction in
+`lib/analysis/load.ts`, the retrieval Stage 1 admission gate, and the
+adapter-to-persistence seam checkpoint (pending decision P8).
+Tree-sitter remains an unselected candidate (pending decision P9).
 Tracking and status: [ROADMAP.md](ROADMAP.md), Phases 5–8.
 
 ### 11.6 Answer-cache retention (as implemented)
@@ -799,20 +842,3 @@ back. A prune may also delete a row a concurrent writer just added; that
 answer simply misses on the next ask and regenerates through the normal
 path — one regeneration, never a correctness change, since every read is
 still verified before serving.
-
-### 11.5 Long-term multi-language direction (NOT implemented — future tense)
-
-This subsection is the deliberate exception to this document's "everything
-here describes code that exists" rule, kept separate so it can never be
-mistaken for the implemented system. The long-term target is one shared
-ingestion infrastructure with multiple language-specific parser adapters and
-framework-specific adapters, all feeding one canonical repository model
-(a language-neutral intermediate representation), one shared relationship
-graph, and one shared retrieval and Q&A engine. Order of work: the
-intermediate representation first, then parser adapters (Python, Go, Java,
-Rust), then framework adapters (Django, FastAPI, Gin, Spring). Today
-everything above assumes TypeScript; `ParsedFile` has no language field and
-the resolver is TypeScript's
-([TODO.md](../TODO.md) §4.1). Tree-sitter is a candidate technology to
-evaluate during the Phase 5 architecture research — not a selection.
-Tracking and status: [ROADMAP.md](ROADMAP.md), Phases 5–8.

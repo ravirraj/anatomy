@@ -10,6 +10,7 @@ import {
   parseCitation,
   extractCitations,
   isRouteStylePath,
+  hasFileExtension,
   findMatchingPath,
   type FileEvidence,
   type ManifestFile,
@@ -1030,6 +1031,58 @@ console.log("=== multi-window union coverage (Phase 1D, V5) ===");
   } else {
     fail(`out-of-length single line not rejected: ${JSON.stringify(singleOver)}`);
   }
+}
+
+// ---- Extension registry consistency (audit hardening): the admitted source
+// extensions are the parser's own vocabulary, so .mts/.cts must classify as
+// file paths and resolve, and the historical candidates keep their precedence.
+
+{
+  // Registry-admitted extensions read as paths; unparsed languages still do.
+  const cases: [string, boolean][] = [
+    ["src/cli.mts", true],
+    ["src/cli.cts", true],
+    ["lib/index.mjs", true],
+    ["lib/index.cjs", true],
+    ["src/app.ts", true],
+    ["app.py", true], // recognized but unsupported: still a path in prose
+    ["readme", false],
+  ];
+  for (const [path, expected] of cases) {
+    const got = hasFileExtension(path);
+    if (got === expected) pass(`hasFileExtension(${path}) === ${expected}`);
+    else fail(`hasFileExtension(${path}) = ${got}, expected ${expected}`);
+  }
+}
+
+{
+  // A cited extensionless path resolves onto an admitted-extension file.
+  const mtsOnly = (p: string): boolean => p === "src/cli.mts";
+  const gotMts = findMatchingPath("src/cli", mtsOnly);
+  if (gotMts === "src/cli.mts") pass("extensionless citation resolves onto a .mts file");
+  else fail(`extensionless .mts resolution failed: ${JSON.stringify(gotMts)}`);
+
+  const indexMjs = (p: string): boolean => p === "pkg/util/index.mjs";
+  const gotIndexMjs = findMatchingPath("pkg/util", indexMjs);
+  if (gotIndexMjs === "pkg/util/index.mjs") pass("extensionless citation resolves onto a /index.mjs file");
+  else fail(`/index.mjs resolution failed: ${JSON.stringify(gotIndexMjs)}`);
+
+  const indexCts = (p: string): boolean => p === "pkg/util/index.cts";
+  const gotIndexCts = findMatchingPath("pkg/util", indexCts);
+  if (gotIndexCts === "pkg/util/index.cts") pass("extensionless citation resolves onto a /index.cts file");
+  else fail(`/index.cts resolution failed: ${JSON.stringify(gotIndexCts)}`);
+
+  // Historical precedence is untouched: .ts is still tried before .mjs.
+  const bothTsAndMjs = (p: string): boolean => p === "a/x.ts" || p === "a/x.mjs";
+  const gotPrecedence = findMatchingPath("a/x", bothTsAndMjs);
+  if (gotPrecedence === "a/x.ts") pass("historical precedence preserved: .ts wins over .mjs");
+  else fail(`precedence changed: resolved ${JSON.stringify(gotPrecedence)}`);
+
+  // And nothing resolves when no candidate exists.
+  const never = (): boolean => false;
+  const gotNone = findMatchingPath("src/missing", never);
+  if (gotNone === null) pass("no candidate means no resolution");
+  else fail(`expected null, got ${JSON.stringify(gotNone)}`);
 }
 
 console.log("");

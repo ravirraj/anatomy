@@ -26,7 +26,9 @@ IR as in-process normalization contract; existing tables are the persistence
 source of truth) and D13 (one shared retrieval/graph/QA engine; registry
 admission is the Phase 6 prerequisite) added from the 5.4/5.5 audits;
 pending P8 (adapter-to-persistence seam) and P9 (parsing technology for
-non-JS/TS adapters) opened.
+non-JS/TS adapters) opened. Updated 2026-11-15 (Phase 6 hardening): D13's
+admission-gate status recorded — the registry-derived predicate now feeds
+all three gates (implemented, uncommitted).
 
 ---
 
@@ -316,6 +318,16 @@ coverage-loop drills once it is served (Phase 1D, V10)
   Until they are registry-aware, only manifests of other languages are
   stored — and manifests-only is exactly what the golden dataset's
   capability matrix (QA-09/QA-15/QA-16) measures today.
+- **Implementation status (2026-11-15, verified but uncommitted):** the
+  audit's prediction held — one registry-aware predicate unlocked all three
+  gates at once. `isCodeFile` is now derived from the registry's supported
+  set, and `load.ts:98` and retrieval Stage 1 read that same predicate;
+  the remaining hand-maintained extension lists (walker declarable set,
+  citation path classification and resolution suffixes, retrieval specifier
+  candidates, Express mount resolution) were likewise derived from the
+  registry with historical precedence preserved. Registry admission remains
+  support-only: recognised-but-unsupported languages stay declarable and
+  honest ("not indexed"), never parsed.
 
 ## Pending (unresolved — do not decide unilaterally)
 

@@ -9,7 +9,7 @@ after every approved subphase (see the maintenance rules in
 If this document and the repository disagree, the repository is right — fix
 this document and record what differed.
 
-**Last updated: 2026-11-14** (verification of every factual claim in this
+**Last updated: 2026-11-15** (verification of every factual claim in this
 file is listed alongside the claim).
 
 ---
@@ -22,12 +22,15 @@ Development is on the delivery programme ([ROADMAP.md](ROADMAP.md)).
 (2026-11-14; delivered batches and both closing audits recorded in §3
 Phase 5, decisions D12–D13 in [DECISIONS.md](DECISIONS.md)). Phases 1
 (JS/TS retrieval & answer reliability, 1A–1D), 2 (answer integrity &
-safety hardening), 3 (3A baseline + comparator, 3B retrieval measurements)
-and 4 (source-content & search completion) are implemented, verified and
-committed. **Phase 6 — Multi-language parser adapters is the next planned
-phase; it has not been started and awaits explicit scope approval**
-(its verified prerequisites and the required adapter-to-persistence design
-checkpoint are in §4).
+safety hardening), 3 (**complete** — 3A baseline + comparator, 3B retrieval
+measurements) and 4 (source-content & search completion) are implemented, verified and
+committed. **Phase 6 — Multi-language parser adapters is in progress on its
+registry-admission prerequisites**: the two prerequisite batches (P8.1
+registry-driven admission + stage dispatch, P8.3 neutral seam) and the
+pre-commit hardening batch (four correctness fixes from the pre-model-switch
+audit) are implemented and verified but **uncommitted** (§3 Phase 6); the
+adapter-to-persistence design checkpoint (pending decision P8) and the first
+language adapter remain (§4).
 
 **Phase 5 (2026-11-12…14) delivered the language-neutral foundation in
 batches on `ravi`**: the canonical IR v1 contract (`59e320b`, `lib/ir/`,
@@ -37,8 +40,8 @@ extraction coverage (`2a7e244`, `lib/ir/languages.ts` — only JS/TS has an
 extraction adapter today), the FrameworkView contract (`1aa9308`,
 `FRAMEWORK_VIEW_VERSION` 1), role detection migrated to the view
 (`f7e7ea8`), Express (`b339713`) and NestJS (`b66350d`) route migration,
-and the verified uncommitted change set implementing the view-fed routes
-contract and the Next.js migration (Batch 3.3c.1+3.3c.2+3.3d.1, §3). The
+and the view-fed routes contract and the Next.js migration (Batch
+3.3c.1+3.3c.2+3.3d.1, committed as `3f96a3a` at closeout, §3). The
 phase closed with two read-only audits — 5.4 (persistence seam) and 5.5
 (retrieval & graph integration) — both recommending **closure without
 implementation**, adopted as decisions D12 and D13. No Python, Go, Rust,
@@ -85,18 +88,19 @@ comparison policy + update procedure also documented in
 
 ## 2. Verified Git state
 
-Verified 2026-11-14 during the Phase 5 closeout, via `git log --oneline`,
+Verified 2026-11-15 during the Phase 6 hardening batch, via `git log --oneline`,
 `git branch --show-current`, `git status --porcelain`,
-`git rev-list --left-right --count origin/ravi...HEAD`:
+`git rev-list --left-right --count origin/ravi...HEAD` and
+`git ls-remote origin ravi`:
 
 | Fact | Value |
 |---|---|
 | Branch | `ravi` |
-| HEAD | `b66350d` — *refactor(adapters): migrate NestJS routes to framework view* (Phase 5 Batch 3.3c), preceded by `b339713` — *migrate Express routes to framework view* (3.3b), `f7e7ea8` — *migrate role detection to framework view* (3.3a), `1aa9308` — *feat(adapters): introduce framework view contract* (Batch 3.1), `2a7e244` — *feat(ir): add language registry and extraction coverage* (Batch 2), `59e320b` — *feat(ir): introduce canonical repository IR contract* (Batch 1) |
-| Commits | the six Phase 5 batch commits above · `651debb` Phase 4 closeout docs · `508dd03` Phase 4 Batch 5 · `0a61d77` Batch 4 · `a0c4466` Batch 3 · `c44cdf2` Batch 2 · `230c99a` Batch 1 · `d152ea5` Phase 3B measurements · `b3e469f` Phase 3A baseline + comparator · `2c86868` docs (Phase 3A record) · `56898dc` F5+F8 security hardening · `3e6c7ff` F7 retention · `9f4f942` Phase 2 consolidation · `e78ee56` docs/eval follow-up · `c51f018` feat(qa): Phase 1D · `7262316` fix(retrieval): Phase 1C · `c1ac975` Phases 1A+1B (preserved, untouched) |
+| HEAD | `f14bb71` — *docs: close Phase 5 language-neutral intermediate representation*, preceded by `3f96a3a` — *refactor(adapters): make routesFromView the sole production route interface* (the Phase 5 Batch 3.3c.1+3.3c.2+3.3d.1 set, committed at closeout), then `b66350d` — *migrate NestJS routes to framework view* (3.3c), `b339713` — *migrate Express routes to framework view* (3.3b), `f7e7ea8` — *migrate role detection to framework view* (3.3a), `1aa9308` — *feat(adapters): introduce framework view contract* (Batch 3.1), `2a7e244` — *feat(ir): add language registry and extraction coverage* (Batch 2), `59e320b` — *feat(ir): introduce canonical repository IR contract* (Batch 1) |
+| Commits | the eight Phase 5 batch/closeout commits above · `651debb` Phase 4 closeout docs · `508dd03` Phase 4 Batch 5 · `0a61d77` Batch 4 · `a0c4466` Batch 3 · `c44cdf2` Batch 2 · `230c99a` Batch 1 · `d152ea5` Phase 3B measurements · `b3e469f` Phase 3A baseline + comparator · `2c86868` docs (Phase 3A record) · `56898dc` F5+F8 security hardening · `3e6c7ff` F7 retention · `9f4f942` Phase 2 consolidation · `e78ee56` docs/eval follow-up · `c51f018` feat(qa): Phase 1D · `7262316` fix(retrieval): Phase 1C · `c1ac975` Phases 1A+1B (preserved, untouched) |
 | Remote | `https://github.com/ravirraj/anatomy.git` (`origin`) |
-| Pushed | Through `651debb` (Phase 4 closeout docs) — verified via `git rev-parse origin/ravi` = `651debb47a284e7e436618c16236e18536ab5a30`. The six Phase 5 batch commits are **local only; not pushed** (no push approved in the Phase 5 scope). |
-| Working tree | **Eight modified files, nothing staged** — the verified uncommitted Phase 5 change set (Batch 3.3c.1+3.3c.2+3.3d.1): `lib/parser/adapters/{types,view,nextjs,docusaurus,react,fallback}.ts`, `lib/parser/index.ts`, `scripts/test-adapter-view.ts` (1301 insertions / 63 deletions). Treated as user-owned; content and verification recorded in §3 Phase 5. |
+| Pushed | Through `f14bb71` (Phase 5 closeout docs) — verified via `git ls-remote origin ravi` = `f14bb71d5ec5c75918d46e20415f70126270dd05` (2026-11-15). Everything committed is pushed; the only unpushed state is the uncommitted working tree below (no push approved in the Phase 6 scope). |
+| Working tree | **Eleven modified files and three untracked files, nothing staged** — two user-owned batches: the Phase 6 prerequisite set (P8.1+P8.3: new `lib/parser/dispatch.ts`, `lib/parser/js-ts.ts`, `scripts/test-language-admission.ts`; modified `lib/parser/index.ts`, `lib/parser/walk.ts`, `lib/ir/languages.ts`, `package.json`) and the pre-commit hardening batch (modified `lib/parser/contract.ts`, `lib/ai/citations.ts`, `lib/ai/retrieval.ts`, `lib/parser/adapters/express.ts`, `scripts/test-citations.ts`, `scripts/test-retrieval.ts`, `scripts/test-adapter-view.ts`; `lib/ir/languages.ts` and `lib/parser/walk.ts` carry both batches' changes). Content and verification recorded in §3 Phase 6. |
 | Previous commits | `f05af36` (CLI flow/budget), `3fa177c` (cli-execution intent), `913e9d0`, `d1098bc`, `159dede`, `df85638` |
 
 Commit-integrity note: before partitioning, the full intended state
@@ -920,8 +924,8 @@ golden queries by design).
 
 Executed as audited, test-first batches on branch `ravi`, each gated by the
 full verification battery, with the frozen golden-QA baseline byte-identical
-throughout. The six committed batches sit locally (not pushed); the final
-routes-contract change set is verified but uncommitted (user-owned):
+throughout. The six batch commits and the final routes-contract change set
+(committed at closeout as `3f96a3a`, docs as `f14bb71`) are pushed:
 
 | Batch | Commit | Content |
 |---|---|---|
@@ -931,7 +935,7 @@ routes-contract change set is verified but uncommitted (user-owned):
 | 3.3a (5.3) | `f7e7ea8` | **Role detection migrated to the framework view** |
 | 3.3b (5.3) | `b339713` | **Express routes migrated to the framework view** |
 | 3.3c (5.3) | `b66350d` | **NestJS routes migrated to the framework view** |
-| 3.3c.1+3.3c.2+3.3d.1 (5.3) | *uncommitted* | **View-fed routes contract + Next.js migration** — `routesFromView(view, unparsed)` is the sole production route interface; `FrameworkAdapter.routes` is optional and oracle-only; `applyAdapters` falls back to `NO_ROUTES`; `AdapterFile` construction removed from `lib/parser/index.ts` (annotations use `SourceFile`); docusaurus/react/fallback dropped `routes` boilerplate; harness Section 12 pins the production registry (`nextjs, nestjs, express, docusaurus, react, fallback`) with an 11-check invariant. Eight files, 1301 insertions / 63 deletions. |
+| 3.3c.1+3.3c.2+3.3d.1 (5.3) | `3f96a3a` | **View-fed routes contract + Next.js migration** — `routesFromView(view, unparsed)` is the sole production route interface; `FrameworkAdapter.routes` is optional and oracle-only; `applyAdapters` falls back to `NO_ROUTES`; `AdapterFile` construction removed from `lib/parser/index.ts` (annotations use `SourceFile`); docusaurus/react/fallback dropped `routes` boilerplate; harness Section 12 pins the production registry (`nextjs, nestjs, express, docusaurus, react, fallback`) with an 11-check invariant. Eight files, 1301 insertions / 63 deletions. |
 
 **Verification battery (after the last implementation change; all green):**
 adapter-view harness 496 checks / 0 failures; full `pnpm test` exit 0 with
@@ -977,34 +981,98 @@ was introduced. **Not implemented in this phase:** Python, Go, Rust, Java
 or C/C++ source parsing — the registry recognises these languages, but only
 JS/TS has a supported extraction adapter.
 
+### Phase 6 — Multi-language parser adapters: admission prerequisites + pre-commit hardening (2026-11-14…15, implemented and verified, uncommitted)
+
+**The prerequisite batches (P8.1 + P8.3, user-owned, implemented before the
+hardening batch):** registry-driven admission and the language-neutral stage
+seam — new `lib/parser/dispatch.ts` (admitted candidates grouped by the stage
+that parses their language; merge invariants; an admitted candidate with no
+stage, or one the registry does not classify, fails loudly instead of being
+silently dropped), new `lib/parser/js-ts.ts` (the parser's original ts-morph
+pipeline moved verbatim behind the seam, with the `SourceFile` handle private
+to the stage and the stage emitting the finished per-project FrameworkViews),
+`lib/parser/walk.ts` + `lib/ir/languages.ts` (`isCodeFile` derived from the
+registry's supported set, the walker's declarable/unindexed classification
+honest for unsupported languages, `unsupportedSourceExtensions()` added),
+`lib/parser/index.ts` (the assembly consumes stage outputs through the seam),
+`package.json` (`test:language-admission` alias, in the `pnpm test` chain),
+and new `scripts/test-language-admission.ts` (registry ownership, predicate
+case contract, walker classification, dispatch grouping/refusal, merge
+invariants, fixture parity, seam neutrality, zero-stage behaviour).
+
+**The pre-commit hardening batch (2026-11-15) — four verified fixes from the
+pre-model-switch audit:**
+
+| Fix | Files | Content |
+|---|---|---|
+| 1 — ParseResult symbol round-trip | `lib/parser/contract.ts` | The contract's `symbol()` reader now preserves every optional `ParsedSymbol` field the schema declares — `endLine`, `exportKind`, `parameters`, `returnType`, `signature`, `documentation`, `isPublicApi` (the audit named three; the reader preserves all seven, because the parser emits `documentation` too and the IR conversion reads `isPublicApi`) — validated on read without weakening validation, and reconstructing the parser's own key order (`file` attached last, `documentation` before `parameters`): key order is part of the serialized byte contract the frozen fixtures pin. `serialize → deserialize → serialize` is byte-stable, which is exactly what the repository's own `pnpm parse . --out` self-check requires — it failed before this fix. |
+| 2 — Declarable extension drift | `lib/parser/walk.ts`, `lib/ir/languages.ts` | `DECLARABLE_EXTENSIONS`' language half is derived from the registry via the new `unsupportedSourceExtensions()`: recognized-but-unsupported extensions stay declarable, so a manifest can name an existing `.pyi`/`.cxx`/`.hh`/`.hxx` file and the entry point reports `not-indexed` (the file exists) instead of `not-found`. The recognized / supported / admitted / parsed distinction is untouched — unsupported extensions are never code files. |
+| 3 — Citation & retrieval extension drift | `lib/ai/citations.ts`, `lib/ai/retrieval.ts` | The citation path-classification set, the citation resolution suffixes and retrieval's `specifierCandidates` are derived from the registry's admitted extensions, historical candidates first and the registry-derived remainder after — deterministic, so existing resolution results cannot change. Adds `.mts`/`.cts` path classification and the `/index.mjs`, `/index.cjs`, `/index.jsx`, `/index.mts`, `/index.cts` variants that were silently unresolvable. Python, Go and Rust stay unsupported; their extensions are kept where they were already listed as prose paths. |
+| 4 — Express mount extension drift | `lib/parser/adapters/express.ts` | Mount resolution's extension list is the historical four (`.js`, `.ts`, `.mjs`, `.cjs`, precedence preserved) plus the registry-admitted remainder (`.jsx`, `.tsx`, `.mts`, `.cts`): a mount onto a `.tsx` or `.mts` router now resolves in both the legacy and view readers (they share the resolver), with middleware classification, route ordering and withholding untouched. |
+
+Regression tests: `scripts/test-language-admission.ts` §9–§10 (real temp-repo
+byte round-trip; synthetic absent-and-populated optionals including
+`isPublicApi`; bogus `exportKind` still rejected; entry points at the four
+drifted extensions report `not-indexed` with the found/parsed/skipped counts
+pinned), `scripts/test-citations.ts` + `scripts/test-retrieval.ts`
+(`hasFileExtension` cases, `findMatchingPath` onto `.mts`, `/index.mjs`,
+`/index.cts`, historical precedence pins, the full candidate array pinned in
+order), `scripts/test-adapter-view.ts` (express mounts onto `.tsx`/`.mts`
+routers resolve; `.ts` beats `.mjs` when both could answer a mount). Fixture
+neutrality was verified before implementation: no fixture contains a
+`.pyi`/`.cxx`/`.hh`/`.hxx` file or manifest declaration, and the Express
+fixture mounts only `.js` modules.
+
+**Verification battery (2026-11-15, after the last change; all green):**
+
+- `pnpm test` — exit 0 (language-admission 30/0, adapter-view 500/0, IR
+  contract 87/0, fixture suite byte-identical, all other suites unchanged).
+- `pnpm typecheck` — exit 0; `pnpm lint` — 0 errors / 56 warnings (exact
+  baseline); `pnpm check-links` — exit 0.
+- `pnpm test:language-admission` 30/0; `pnpm test:ir` 87/0;
+  `pnpm test:adapter-view` 500/0; `pnpm test:qa-retrieval` 64/64;
+  `pnpm test:budget` 95/0 edge + 97/0 integration.
+- `pnpm test:qa-eval` — **15 PASS / 1 WARN (QA-05, 18.8% ≈ 0.1875) / 0
+  FAIL**, identical to the frozen baseline; `pnpm test:qa-diff` —
+  **NO REGRESSIONS** (dataset SHA `62f98110d4d3…` unchanged).
+- `pnpm build` — exit 0.
+- `pnpm parse` — exit 0 on the repository itself and on all 14 fixture repos;
+  **`pnpm parse . --out` — exit 0** (the round-trip self-check that Fix 1
+  repairs).
+- **All 14 fixture outputs byte-identical** to the frozen `expected.json`
+  through the corpus harness's canonical comparison (root placeholder, LF).
+- Frozen baselines untouched: `fixtures/golden-qa.json` SHA `62f98110d4d3…`,
+  `fixtures/golden-qa.baseline.json` SHA `ce24d3b829c1…`, all 14
+  `expected.json` hashes unchanged.
+- Nothing staged, committed, pushed or deployed (git state in §2).
+
 ## 4. Exact next approved task
 
-**Phase 5 is formally closed (2026-11-14).** The six batch commits
-(`59e320b`, `2a7e244`, `1aa9308`, `f7e7ea8`, `b339713`, `b66350d`) sit
-locally on `ravi` — six commits ahead of `origin/ravi` (= `651debb`) and
-**not pushed** — and the verified uncommitted change set (Batch
-3.3c.1+3.3c.2+3.3d.1, eight files) remains in the working tree, all
-user-owned. The full gate battery passed after the last implementation
-change (§3 Phase 5); audits 5.4 and 5.5 closed with no implementation
-(decisions D12–D13).
+**Phase 5 is formally closed and pushed (2026-11-14…15).** All eight Phase 5
+batch/closeout commits (`59e320b`, `2a7e244`, `1aa9308`, `f7e7ea8`,
+`b339713`, `b66350d`, `3f96a3a`, `f14bb71`) are on `origin/ravi` (= HEAD,
+verified via `git ls-remote`). Phase 6's admission prerequisites and the
+pre-commit hardening batch are implemented and verified in the working tree
+(§3 Phase 6), all user-owned and uncommitted. Audits 5.4 and 5.5 closed with
+no implementation (decisions D12–D13).
 
 Awaiting explicit user approval for, in order:
 
-1. **Committing the eight-file uncommitted change set** (if approved as
-   its own commit) and **pushing the Phase 5 commits to `origin/ravi`** —
-   neither executed; no commit or push occurred in the closeout scope.
-2. **Phase 6 — Multi-language parser adapters scoping**, which must start
-   from the verified prerequisites and the required design checkpoint:
+1. **Committing the Phase 6 working-tree change set** (the admission
+   prerequisite batches + the pre-commit hardening batch, §3 Phase 6 — if
+   approved as its own commit) and **pushing it to `origin/ravi`** —
+   neither executed; no commit or push occurred in the hardening scope.
+2. **Phase 6 — Multi-language parser adapters: the remaining scope**, which
+   starts from the implemented prerequisites and the required design
+   checkpoint:
 
-   **Verified blockers (each must become registry-aware before the first
-   non-JS/TS adapter persists parsed files):**
-
-   1. Registry-aware file admission in `lib/parser/walk.ts`
-      (`CODE_EXTENSIONS`, `isCodeFile`).
-   2. Registry-aware parsed-file reconstruction in `lib/analysis/load.ts`
-      (the parsed-file filter feeds `validateParseResult` — dropped files
-      with referencing edges would hard-fail there).
-   3. Registry-aware retrieval Stage 1 admission in `lib/ai/retrieval.ts`.
+   **Implemented (uncommitted, §3 Phase 6):** the audit's three admission
+   gates are registry-aware through the one predicate — file admission in
+   `lib/parser/walk.ts`, parsed-file reconstruction in
+   `lib/analysis/load.ts:98`, and retrieval Stage 1 in
+   `lib/ai/retrieval.ts` — plus the stage dispatch seam, the FrameworkView
+   ownership boundary, and the contract/citation/retrieval/express
+   extension-list hardening.
 
    **Required design checkpoint (pending decision P8):** resolve the
    adapter-to-persistence seam before implementing the first language
@@ -1040,12 +1108,12 @@ needs its own approval):
 
 | Item | Type | Note |
 |---|---|---|
-| Phase 5 — language-neutral IR | **Closed 2026-11-14** | Batches 5.1–5.3 committed (`59e320b`…`b66350d`) plus the verified uncommitted 8-file routes-contract set; full gate battery green, frozen baselines byte-identical; audits 5.4 and 5.5 closed with no implementation (decisions D12–D13). Six local commits ahead of `origin/ravi`, not pushed (§4 item 1). |
-| Phase 6 — multi-language parser adapters | **Next planned; not started** | Verified prerequisites: registry-aware admission in `lib/parser/walk.ts`, `lib/analysis/load.ts:98`, and `lib/ai/retrieval.ts` Stage 1 (§4). Required design checkpoint: adapter-to-persistence seam (pending decision P8) — `ParseResult` schema v7 stays the persistence input, `toIr()` is not on the ingestion path, no second persistence path. Schema changes conditional on actual adapter requirements (`symbols.kind`, `manifests.ecosystem` CHECKs are the known candidates). First adapter: Python, then end-to-end retrieval + QA evaluation. |
+| Phase 5 — language-neutral IR | **Closed 2026-11-14; pushed 2026-11-15** | Batches 5.1–5.3 committed (`59e320b`…`b66350d`) plus the routes-contract set (`3f96a3a`) and closeout docs (`f14bb71`); full gate battery green, frozen baselines byte-identical; audits 5.4 and 5.5 closed with no implementation (decisions D12–D13). All pushed — `origin/ravi` = `f14bb71` = local HEAD. |
+| Phase 6 — multi-language parser adapters | **In progress — prerequisites implemented (uncommitted)** | The registry-admission prerequisite is implemented (§3 Phase 6): registry-driven `isCodeFile` + walker classification, the stage dispatch seam (`dispatch.ts`/`js-ts.ts`, JS/TS privately owning ts-morph and the views), all three audit-identified admission gates reading the one registry predicate, and the pre-commit hardening batch (contract round-trip; declarable, citation, retrieval and Express-mount extension lists registry-derived). Full battery green (2026-11-15), frozen baselines byte-identical. Remaining: the adapter-to-persistence seam checkpoint (pending decision P8) — `ParseResult` schema v7 stays the persistence input, `toIr()` is not on the ingestion path, no second persistence path; schema changes conditional on actual adapter requirements (`symbols.kind`, `manifests.ecosystem` CHECKs are the known candidates). First adapter: Python, then end-to-end retrieval + QA evaluation. Commit + push of the working-tree change set awaits approval (§4 item 1). |
 | Phase 4 — search completion | **Closed 2026-11-12** | Five batches committed (`230c99a`…`508dd03`) + closeout docs commit; frozen golden baseline byte-identical throughout; NO REGRESSIONS. Known limitations recorded in §3 Phase 4 (zero unanchored discovery cases in the golden dataset; Express conservative withholding; uppercase-only method detection; `isPublicApi` deferred). |
 | `isPublicApi` — public-API surface | **Deferred** (decision needed) | The parser type field (`lib/parser/types.ts:121`) has no database column in any migration, so it is dead at the persistence boundary; no public-API persistence exists; reliable derivation would need entry-point + re-export-chain analysis. Deliberately **not** pulled into Phase 5 scope; any implementation requires a `symbols` migration decision first. |
 | Phase 3A — baseline versioning & regression detection | Resolved — committed as `b3e469f` and pushed | The 2026-11-10 uncommitted change set was committed and, with the Phase 3B measurements (`d152ea5`), pushed to `origin/ravi`; `pnpm test:qa-diff` is live in the `pnpm test` chain. |
-| Phase 3 audit (2026-11-09) | Resolved | Read-only report delivered; top gap (machine-readable baseline + regression detection) closed by Phase 3A. Remaining plan items (P2 budget/loop metrics, P3 rank metric, P5 dataset governance, O1–O4) were recorded in the 2026-11-09 report and remain not started. |
+| Phase 3 audit (2026-11-09) | Resolved — Phase 3 closed | Read-only report delivered; top gap (machine-readable baseline + regression detection) closed by Phase 3A (`b3e469f`), retrieval effectiveness measurements delivered by Phase 3B (`d152ea5`); both committed and pushed. With 3A and 3B delivered, Phase 3 is complete. The plan's further items (P2 budget/loop metrics, P3 rank metric, P5 dataset governance, O1–O4) were recorded in the 2026-11-09 report as candidates, never approved, and remain not started — not outstanding deliverables. |
 | Phase 2 batches B1–B4: implemented, verified, committed | Resolved 2026-11-08 | Committed as the consolidation commit `feat(security): harden answer integrity and evidence boundaries` (`9f4f942`; B1 trust rule, B2 full-hash headers, B3 packaging hardening, B4 JSDoc appendix hardening per [phase-2-audit.md](phase-2-audit.md) §5). F7 was implemented 2026-11-08–09 and committed as `3e6c7ff`. F5 and F8 were resolved 2026-11-09 (see next rows). Push: approved and executed 2026-11-09 (§2 Pushed row). |
 | F5 — `contextText` bare-path rescue | Resolved 2026-11-09 — committed as `56898dc` | The 2026-11-09 audit-only pass reproduced the finding end to end (bare citations accepted for real-unretrieved and even nonexistent paths mentioned verbatim in served text; line-bound and window containment intact; rescue-passing answers cached). The narrow fix removes the rescue: bare paths ground only in the served-evidence map or the manifest gate (decision D10); regression coverage in `test-citations.ts` / `test-citation-context-integration.ts` / `test-qa.ts`; old-implementation demonstration via stash (11 FAILs pre-fix, 0 post); all six gates green; frozen golden baseline identical. Committed with F8 in `56898dc`. |
 | F8 — explain legacy whole-path Set verification tier | Resolved 2026-11-09 — committed as `56898dc` | The audit-only pass established the split: bare-path naming is an intentional task contract (naming permission from parser-resolved input — not an F5-class mention shortcut) and is formally accepted; line-bound citations were accepted unchecked on that tier and are now rejected fail-closed with an explainable refusal detail (decision D11). Q&A Map tier byte-unchanged; explain refusal details surfaced; no prompt change (`PROMPT_VERSION` 3). Regression coverage in `test-citations.ts` F8 section (legacy + Map single-line) and the integration suite's F8 block (fresh refusal before caching, poisoned-hit refusal without healing, whole-path controls). Old-implementation demonstration without a stash (F8 hunks reverted and SHA-verified restored): 6 + 4 FAILs pre-fix. All gates green; frozen golden baseline identical. Committed with F5 in `56898dc`. |

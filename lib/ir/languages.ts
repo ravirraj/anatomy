@@ -144,6 +144,45 @@ export function isLanguageSupported(language: LanguageId): boolean {
 }
 
 /**
+ * The source extensions whose owning language has an adapter that parses it —
+ * the pipeline's source-admission set, derived once from the registry so no
+ * other module maintains a duplicate extension list. Recognition is not
+ * support: an extension owned only by an unsupported language is not here
+ * (`.py`, `.go`, `.rs`, `.java`, `.c`, `.h`, the C++ family), and `.h` stays
+ * out until the C adapter exists.
+ *
+ * This answers *which extensions may be admitted*, never *whether a file is
+ * admitted* — the walker applies `path.extname` and compares exactly, so
+ * matching stays case-sensitive and the parser's historical contract holds:
+ * `X.TS` is not admitted, even though `detectLanguage` would classify it.
+ */
+const SUPPORTED_SOURCE_EXTENSIONS: readonly string[] = LANGUAGE_REGISTRY
+  .filter((entry) => entry.adapter !== null)
+  .flatMap((entry) => [...entry.extensions]);
+
+/** The source extensions the pipeline admits for parsing, in registry order. */
+export function supportedSourceExtensions(): readonly string[] {
+  return SUPPORTED_SOURCE_EXTENSIONS;
+}
+
+/**
+ * The source extensions of recognized-but-unsupported languages. A manifest
+ * can still declare them as entry points, so they stay declarable: the honest
+ * entry-point state for an existing file of an unparsed language is "not
+ * indexed" (the parser never indexed it), never "not found" (the file exists).
+ * Deriving this from the registry keeps the declarable list from drifting as
+ * Phase 6 adds languages — the same lesson the admission set learned.
+ */
+const UNSUPPORTED_SOURCE_EXTENSIONS: readonly string[] = LANGUAGE_REGISTRY
+  .filter((entry) => entry.adapter === null)
+  .flatMap((entry) => [...entry.extensions]);
+
+/** The source extensions a manifest can name that no adapter parses yet, in registry order. */
+export function unsupportedSourceExtensions(): readonly string[] {
+  return UNSUPPORTED_SOURCE_EXTENSIONS;
+}
+
+/**
  * Self-check for the registry's own invariants. Pure data is checked once (in
  * tests, and cheaply anywhere else) rather than trusted.
  */

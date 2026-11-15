@@ -31,14 +31,14 @@ language adapters — it has **not** been selected (pending decision P9 in
 
 ### The phases
 
-| # | Phase | Status (2026-11-14) | Depends on |
+| # | Phase | Status (2026-11-15) | Depends on |
 |---|---|---|---|
 | 1 | **Retrieval & answer reliability** (JavaScript/TypeScript) | **In progress** on branch `ravi` | — |
-| 2 | **Answer integrity & safety hardening** | Planned | Phase 1 |
-| 3 | **Retrieval quality & performance measurement** | Planned | Phase 1 |
+| 2 | **Answer integrity & safety hardening** | **Complete** (2026-11-06…09, branch `ravi`; F5 and F8 resolved 2026-11-09) | Phase 1 |
+| 3 | **Retrieval quality & performance measurement** | **Complete** — 3A baseline + comparator (`b3e469f`) and 3B retrieval measurements (`d152ea5`), committed and pushed; the 2026-11-09 audit's further plan items (P2/P3/P5, O1–O4) were recorded as candidates and never approved | Phase 1 |
 | 4 | **Source-content & search completion** (symbol and full-text search) | **Complete** (2026-11-12, branch `ravi`) | Phase 1 |
 | 5 | **Language-neutral intermediate representation** | **Complete** (2026-11-14, branch `ravi`) | Phase 1 |
-| 6 | **Multi-language parser adapters** (Python, Go, Java, Rust) | **Next planned** | Phase 5 |
+| 6 | **Multi-language parser adapters** (Python, Go, Java, Rust) | **In progress** — admission prerequisite batches implemented, uncommitted (branch `ravi`) | Phase 5 |
 | 7 | **Framework adapters** (Django, FastAPI, Gin, Spring) | Planned | Phase 6, per language |
 | 8 | **Product completion & public release** (demo deployment, licence, repository evolution) | Planned | Phases 1–4 |
 
@@ -132,7 +132,7 @@ citation and cache tests still pass, plus new tests demonstrating a
 poisoned repository cannot make the answer cite or reveal what the
 evidence does not contain (prompt-hardening and golden-QA suites).
 
-### Phase 3 — Retrieval quality & performance measurement (planned)
+### Phase 3 — Retrieval quality & performance measurement (complete: 3A and 3B)
 
 Formalise what has so far been measured ad hoc (`scripts/measure-authsphere.ts`,
 the baseline tables in [coverage-audit.md](coverage-audit.md)): a repeatable
@@ -140,6 +140,20 @@ retrieval-quality and latency benchmark over fixture repositories at
 realistic sizes, and budget-constrained performance ceilings for large
 repositories ([TODO.md](../TODO.md) §2.4). Acceptance: benchmark numbers in
 the documentation are produced by the benchmark, not written by hand.
+
+Delivered through the audit-revised plan (the 2026-11-09 read-only audit of
+the evaluation system, report delivered in-session): **3A** — the
+machine-readable golden-QA baseline (`fixtures/golden-qa.baseline.json`,
+dataset SHA `62f98110d4d3…`) with the comparator `scripts/eval-golden-diff.ts`
+(`pnpm test:qa-diff`, live in the `pnpm test` chain), committed as `b3e469f`
+and pushed; **3B** — deterministic retrieval effectiveness measurements
+(3B.1 window provenance, 3B.2 per-pass ledger deltas and marginal gold yield,
+`scripts/test-qa-retrieval.ts` 64 checks), committed as `d152ea5` and pushed.
+With both approved subphases delivered, **Phase 3 is complete**. The audit's
+further plan items (P2 budget/loop metrics, P3 rank metric, P5 dataset
+governance, O1–O4) and the original large-repository benchmark framing
+([TODO.md](../TODO.md) §2.4, unchecked) were recorded as candidate follow-ups
+and never approved — they are not outstanding Phase 3 deliverables.
 
 ### Phase 4 — Source-content & search completion (complete 2026-11-12)
 
@@ -173,8 +187,8 @@ The prerequisite for every language below ([TODO.md](../TODO.md) §4.1):
 one canonical repository model — files, modules, symbols, imports, exports,
 unresolved references — that the graph engine and the retrieval/AI layer
 consume without knowing which language produced it. Delivered in audited,
-test-first batches on branch `ravi` (commits `59e320b`…`b66350d` plus one
-verified uncommitted change set; evidence and the verification battery in
+test-first batches on branch `ravi` (commits `59e320b`…`f14bb71`, all pushed;
+evidence and the verification battery in
 [PROJECT_STATE.md](PROJECT_STATE.md) §3 Phase 5):
 
 - **5.1 — Canonical IR v1 contract** (`IR_VERSION` 1, `lib/ir/`): the
@@ -187,10 +201,10 @@ verified uncommitted change set; evidence and the verification battery in
   yet.
 - **5.3 — FrameworkView foundation** (`FRAMEWORK_VIEW_VERSION` 1,
   `lib/parser/adapters/view.ts`): framework detection, role detection and
-  route recovery (Express, NestJS, and Next.js in the uncommitted change
-  set) decoupled from ts-morph structures, with the production adapter
-  registry pinned by the harness (`scripts/test-adapter-view.ts`,
-  Section 12 invariant).
+  route recovery (Express, NestJS, and Next.js — the routes-contract change
+  set committed as `3f96a3a` during closeout) decoupled from ts-morph
+  structures, with the production adapter registry pinned by the harness
+  (`scripts/test-adapter-view.ts`, Section 12 invariant).
 - **5.4 — Persistence-seam audit**: closed with **no implementation and no
   schema changes** (decision D12).
 - **5.5 — Retrieval & graph integration audit**: closed with **no
@@ -209,21 +223,35 @@ abstraction or database migration was introduced. No new parsing
 technology was adopted in this phase; tree-sitter remains an unselected
 candidate (pending decision P9).
 
-### Phase 6 — Multi-language parser adapters (next planned)
+### Phase 6 — Multi-language parser adapters (in progress: prerequisite batches implemented, uncommitted)
 
 One parser adapter per language, each producing the Phase 5 representation
 with its own resolver reasons, symbol extraction, graph integration and
 fixture corpus ([TODO.md](../TODO.md) §4.2): **Python, Go, Java, Rust**, in
 that order of demand. Nothing is promised before its fixtures demonstrate it.
-Phase 6 has not started.
 
-Prerequisites verified by the Phase 5 audits (5.4/5.5; decisions D12–D13;
-full detail in [PROJECT_STATE.md](PROJECT_STATE.md) §4):
+**Progress (2026-11-15, verified but uncommitted on `ravi`):** the
+registry-admission prerequisite is implemented — registry-driven
+`isCodeFile` and walker classification (`lib/parser/walk.ts`), the
+language-neutral stage dispatch seam (`lib/parser/dispatch.ts` +
+`lib/parser/js-ts.ts`, the JS/TS stage privately owning the ts-morph handle
+and the view builder), and the pre-commit hardening batch (contract
+round-trip stability; the declarable, citation, retrieval and Express-mount
+extension lists all derived from the registry). All three audit-identified
+admission gates (`walk.ts`, `lib/analysis/load.ts:98`, retrieval Stage 1)
+read the one registry-derived predicate. Full evidence:
+[PROJECT_STATE.md](PROJECT_STATE.md) §3 Phase 6.
 
-1. **Registry-aware file admission** — `lib/parser/walk.ts`
-   (`CODE_EXTENSIONS` / `isCodeFile`).
-2. **Registry-aware parsed-file reconstruction** — `lib/analysis/load.ts`.
-3. **Registry-aware retrieval Stage 1 admission** — `lib/ai/retrieval.ts`.
+Prerequisites verified by the Phase 5 audits (5.4/5.5; decisions D12–D13):
+
+1. **Registry-aware file admission** — `lib/parser/walk.ts` —
+   **implemented (uncommitted)**.
+2. **Registry-aware parsed-file reconstruction** — `lib/analysis/load.ts` —
+   **implemented (uncommitted)** through the shared registry predicate.
+3. **Registry-aware retrieval Stage 1 admission** — `lib/ai/retrieval.ts` —
+   **implemented (uncommitted)** through the shared registry predicate; the
+   citation and derived-reference extension lists additionally read the
+   registry directly.
 
 Plus one design checkpoint before the first adapter: resolve the
 adapter-to-persistence seam (pending decision P8) — `ParseResult` schema v7

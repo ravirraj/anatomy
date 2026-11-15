@@ -1380,6 +1380,78 @@ app.use("/h", r1);
   );
 }
 
+// Mounts onto admitted extensions the old hand list could not resolve: a
+// relative mount whose router lives in a .tsx or .mts file resolves and its
+// registrations are read, and the historical precedence is untouched (.ts
+// beats .mjs when both could answer the same mount).
+{
+  const webContent = `const express = require("express");
+const router = express.Router();
+router.get("/web-things", listWeb);
+function listWeb(_q, s) { s.json({}); }
+`;
+  const extraContent = `const express = require("express");
+const router = express.Router();
+router.get("/extra-things", listExtra);
+function listExtra(_q, s) { s.json({}); }
+`;
+  const appContent = `const express = require("express");
+const webRouter = require("./syn-ext-web");
+const extraRouter = require("./syn-ext-extra");
+const app = express();
+app.use("/web", webRouter);
+app.use("/extra", extraRouter);
+`;
+  const web = synthFile("syn-ext-web.tsx", webContent);
+  const extra = synthFile("syn-ext-extra.mts", extraContent);
+  const app = synthFile("syn-ext-app.js", appContent);
+  const { view } = expressReportDiff("mounts onto admitted non-.js/.ts extensions", [web, extra, app]);
+  expect(
+    deepEqual(
+      routeKeys(view),
+      [
+        `GET /extra/extra-things syn-ext-extra.mts@${lineIn(extraContent, `router.get("/extra-things"`)}`,
+        `GET /web/web-things syn-ext-web.tsx@${lineIn(webContent, `router.get("/web-things"`)}`,
+      ],
+      "$",
+    ),
+    "admitted extensions: a mount resolves onto .tsx and .mts routers, in the report's file order",
+  );
+}
+
+// Precedence pin: when both a .ts and an .mjs file could answer one mount, the
+// .ts file still wins — the original resolution order, unchanged by deriving
+// the remaining admitted extensions from the registry.
+{
+  const tsContent = `const express = require("express");
+const router = express.Router();
+router.get("/from-ts", h);
+function h(_q, s) { s.json({}); }
+`;
+  const mjsContent = `const express = require("express");
+const router = express.Router();
+router.get("/from-mjs", h);
+function h(_q, s) { s.json({}); }
+`;
+  const appContent = `const express = require("express");
+const bothRouter = require("./syn-ext-both");
+const app = express();
+app.use("/both", bothRouter);
+`;
+  const ts = synthFile("syn-ext-both.ts", tsContent);
+  const mjs = synthFile("syn-ext-both.mjs", mjsContent);
+  const app = synthFile("syn-ext-both-app.js", appContent);
+  const { view } = expressReportDiff("mount precedence .ts over .mjs", [ts, mjs, app]);
+  expect(
+    deepEqual(
+      routeKeys(view),
+      [`GET /both/from-ts syn-ext-both.ts@${lineIn(tsContent, `router.get("/from-ts"`)}`],
+      "$",
+    ),
+    "admitted extensions: historical precedence is preserved, .ts wins over .mjs",
+  );
+}
+
 // Unresolved imports and unsupported receiver shapes: an unresolvable mounted
 // value is middleware (no mount), a bare require argument is not an
 // identifier, a chained receiver is ignored — and optional chaining on an

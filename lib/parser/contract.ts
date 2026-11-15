@@ -173,13 +173,41 @@ function omittedRoute(value: unknown, at: string): OmittedRoute {
 
 function symbol(value: unknown, at: string): ParsedSymbol {
   const o = object(value, at);
-  return {
-    file: string(o.file, `${at}.file`),
+  const declaration = {
     name: string(o.name, `${at}.name`),
     kind: oneOf(o.kind, `${at}.kind`, SYMBOL_KINDS),
     line: count(o.line, `${at}.line`),
+    // Every optional field the declared ParsedSymbol type carries (types.ts),
+    // preserved when present and validated when read. Nothing the parser
+    // writes may be silently discarded on the way back in: serialize →
+    // deserialize → serialize must be byte-stable (pinned by the contract
+    // round-trip tests in the language-admission suite).
+    ...(o.endLine === undefined ? {} : { endLine: count(o.endLine, `${at}.endLine`) }),
     exported: boolean(o.exported, `${at}.exported`),
+    ...(o.exportKind === undefined
+      ? {}
+      : { exportKind: oneOf(o.exportKind, `${at}.exportKind`, ["named", "default", "none"] as const) }),
+    ...(o.documentation === undefined ? {} : { documentation: string(o.documentation, `${at}.documentation`) }),
+    ...(o.parameters === undefined
+      ? {}
+      : {
+          parameters: array(o.parameters, `${at}.parameters`, (v, p) => {
+            const parameter = object(v, p);
+            return { name: string(parameter.name, `${p}.name`), type: string(parameter.type, `${p}.type`) };
+          }),
+        }),
+    ...(o.returnType === undefined ? {} : { returnType: string(o.returnType, `${at}.returnType`) }),
+    ...(o.signature === undefined ? {} : { signature: string(o.signature, `${at}.signature`) }),
+    // The parser never emits `isPublicApi` (it is added after the parse, and
+    // the IR conversion reads it off the symbol), so it never disturbs the
+    // parser's key order above — but a serialized form that carries it must
+    // keep it, not drop it on the way back in.
+    ...(o.isPublicApi === undefined ? {} : { isPublicApi: boolean(o.isPublicApi, `${at}.isPublicApi`) }),
   };
+  // Key order is part of the serialized contract (JSON.stringify writes object
+  // keys in insertion order, and the frozen fixture files pin the parser's
+  // order): the parser attaches `file` last, after the declaration it builds.
+  return { ...declaration, file: string(o.file, `${at}.file`) };
 }
 
 function withheldRoutes(value: unknown, at: string): WithheldRoutes {
