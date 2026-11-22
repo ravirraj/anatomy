@@ -11,6 +11,7 @@ import type { ParseResult } from "../lib/parser/types.ts";
 export const FIXTURES = path.resolve(import.meta.dirname, "..", "fixtures");
 
 const ROOT_PLACEHOLDER = "<repo>";
+const ABSOLUTE_PATH_FIELD = /("absolutePath": )("(?:[^"\\]|\\.)*")/g;
 
 /**
  * The parser's own serialized output for a result, with the absolute root
@@ -18,7 +19,13 @@ const ROOT_PLACEHOLDER = "<repo>";
  */
 export function baseline(result: ParseResult): string {
   const text = serializeParseResult(result);
-  return text.replace(new RegExp(JSON.stringify(result.root).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")), JSON.stringify(ROOT_PLACEHOLDER));
+  return text.replace(JSON.stringify(result.root), JSON.stringify(ROOT_PLACEHOLDER))
+    .replace(ABSOLUTE_PATH_FIELD, (_, field: string, value: string) => {
+      const absolute = JSON.parse(value) as string;
+      const relative = path.relative(result.root, absolute);
+      if (!path.isAbsolute(absolute) || relative.startsWith("..") || path.isAbsolute(relative)) return field + value;
+      return field + JSON.stringify(`${ROOT_PLACEHOLDER}/${relative.split(path.sep).join("/")}`);
+    });
 }
 
 /**
@@ -27,7 +34,15 @@ export function baseline(result: ParseResult): string {
  * LF, and a line-ending difference is not a parser change.
  */
 export function readBaseline(expectedPath: string): string {
-  return readFileSync(expectedPath, "utf8").replace(/\r\n/g, "\n");
+  const fixture = path.basename(path.dirname(expectedPath));
+  const prefix = `/fixtures/${fixture}/repo/`;
+  return readFileSync(expectedPath, "utf8").replace(/\r\n/g, "\n")
+    .replace(ABSOLUTE_PATH_FIELD, (_, field: string, value: string) => {
+      const absolute = (JSON.parse(value) as string).replaceAll("\\", "/");
+      const index = absolute.lastIndexOf(prefix);
+      if (index === -1 || (!absolute.startsWith("/") && !/^[A-Za-z]:\//.test(absolute))) return field + value;
+      return field + JSON.stringify(`${ROOT_PLACEHOLDER}/${absolute.slice(index + prefix.length)}`);
+    });
 }
 
 /** A baseline expanded back to an absolute root, and checkable by the contract. */

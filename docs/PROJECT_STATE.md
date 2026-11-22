@@ -16,6 +16,20 @@ file is listed alongside the claim).
 
 ## 1. Current stage
 
+**Latest checkpoint — Docker development on `phase6-language-adapters`.**
+The accepted Local MVP commits are on the published branch, whose tip is
+`4cdd245`. The historical implementation entries below describe the state
+before those commits. The Docker changes are prepared as one local commit
+candidate.
+See the [Docker development guide](DOCKER_DEVELOPMENT.md) for startup,
+verification, and troubleshooting. A fresh Windows Docker Desktop project
+ran all 28 migrations, managed ingestion with independent sealing, failed
+fetch recovery, and a live Gemini generator check. A signed-in Windows
+browser session also completed p-limit analysis, Gemini Q&A, and citation
+navigation. Its re-run switched the serving pointer to a second independently
+sealed publication. The browser did not show progress during the replacement.
+The separate default `cartograph` database still has 19 migrations.
+
 The product's shipped capability set matches [features.md](features.md).
 Development is on the delivery programme ([ROADMAP.md](ROADMAP.md)).
 **Phase 5 — Language-neutral intermediate representation is complete**

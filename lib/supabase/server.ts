@@ -10,7 +10,7 @@ import { createRequestTokenProvider } from "./request-token";
 export async function createServerSupabase(options?: { renewForLongRequest?: boolean }): Promise<SupabaseClient<Database>> {
   const { getToken } = await auth();
   return createClient<Database>(
-    env("NEXT_PUBLIC_SUPABASE_URL"),
+    process.env.ANATOMY_SUPABASE_INTERNAL_URL || env("NEXT_PUBLIC_SUPABASE_URL"),
     env("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY"),
     { accessToken: options?.renewForLongRequest ? createRequestTokenProvider(getToken) : async () => (await getToken()) ?? null },
   );

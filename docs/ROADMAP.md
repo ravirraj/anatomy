@@ -7,6 +7,10 @@ work, next approved task — see [PROJECT_STATE.md](PROJECT_STATE.md).
 Anatomy turns a public repository into an interactive dependency map, from
 real parsing, with answers that cite the code. This is where it is going.
 
+The accepted Phase 6 small-repository Local MVP now has a Docker
+development setup. The [Docker development guide](DOCKER_DEVELOPMENT.md)
+tracks container and browser verification separately.
+
 ---
 
 ## The delivery programme — eight phases

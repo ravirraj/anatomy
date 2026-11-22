@@ -12,6 +12,21 @@ without ever guessing that two files are connected.
 
 ---
 
+## Docker quick start
+
+Install Git and Docker with Compose, then clone the repository and copy
+`.env.docker.example` to `.env.docker.local`. Fill in your Clerk development
+keys and Gemini API key. Enable Organizations and the Supabase integration
+in your Clerk instance. From the checkout, run:
+
+```sh
+docker compose --env-file .env.docker.local up --build -d
+```
+
+Open [Anatomy](http://localhost:3000), sign in, choose an organization, and
+submit `github.com/sindresorhus/p-limit`. See the [Docker development guide](docs/DOCKER_DEVELOPMENT.md)
+for status, upgrades, troubleshooting, and backups.
+
 ## The problem
 
 Codebases routinely contain code nobody on the team has read. An agent wrote it,
