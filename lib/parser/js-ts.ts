@@ -27,6 +27,7 @@ import { createResolver, type Resolver } from "./resolve.ts";
 import { buildFrameworkView, type ViewSourceEntry } from "./adapters/view.ts";
 import type { FrameworkView } from "./adapters/types.ts";
 import type { LanguageStage, LanguageStageInput, LanguageStageOutput } from "./dispatch.ts";
+import { produceJsTsSemantics, type SemanticImportSite } from "./semantic-js-ts.ts";
 import type { CandidateFile } from "./walk.ts";
 import type { Coverage, Edge, ImportStatus, ParsedSymbol, SkippedFile, StatusCounts } from "./types.ts";
 
@@ -135,6 +136,9 @@ function parseJsTs(input: LanguageStageInput): LanguageStageOutput {
   const symbolsOf = new Map<string, Omit<ParsedSymbol, "file">[]>();
   // local binding name -> { target file, imported name } for internal imports
   const importMaps = new Map<string, Map<string, { target: string; imported: string }>>();
+  // Opt-in only: the semantic producer reuses these very sites and outcomes,
+  // so collecting them costs nothing when no run asks for semantics.
+  const importSites: Map<string, SemanticImportSite[]> | null = input.semantics ? new Map() : null;
 
   for (const { candidate, sourceFile } of parsed) {
     exportsOf.set(candidate.path, extractExports(sourceFile));
@@ -164,6 +168,11 @@ function parseJsTs(input: LanguageStageInput): LanguageStageOutput {
       coverage.byKind[found.kind].seen++;
       coverage.total[outcome.status]++;
       coverage.byKind[found.kind][outcome.status]++;
+      if (importSites) {
+        const sites = importSites.get(candidate.path);
+        if (sites) sites.push({ found, outcome });
+        else importSites.set(candidate.path, [{ found, outcome }]);
+      }
 
       switch (outcome.status) {
         case "internal":
@@ -335,6 +344,27 @@ function parseJsTs(input: LanguageStageInput): LanguageStageOutput {
     );
   }
 
+  // This final resolver consumer can discover configs too. Snapshot reports
+  // only after imports, calls, views and dependency reachability are finished.
+  const barePackagesByFile = bareSpecifiersByFile(parsed, resolver);
+
+  // ---- Opt-in SemanticFacts production (Phase 6, Batch 1) ----
+  // Only a run that requested semantics produces them: the same parsed
+  // handles, the same resolver outcomes the coverage loop just collected,
+  // and the walk's own candidates answer into the language-neutral semantic
+  // contract, validated before anything else sees them. The ParseResult
+  // sections above are identical either way.
+  const semantics = input.semantics
+    ? produceJsTsSemantics({
+        identity: input.semantics,
+        candidates,
+        parsed,
+        syntaxSkipped,
+        importsByPath: importSites ?? new Map(),
+        exportsByPath: exportsOf,
+      })
+    : undefined;
+
   return {
     // The neutral seam record: the walk's candidate plus the file's source
     // text — the original content the walk read, which is byte-for-byte what
@@ -342,14 +372,15 @@ function parseJsTs(input: LanguageStageInput): LanguageStageOutput {
     // tests). The syntax tree itself stays here.
     parsed: parsed.map(({ candidate }) => ({ candidate, sourceText: candidate.content })),
     syntaxSkipped,
-    resolver,
+    configs: resolver.configs(),
     exportsByFile: exportsOf,
     symbolsByFile: symbolsOf,
     edges: rawEdges,
     imports: coverage,
     calls: callCoverage,
-    barePackagesByFile: bareSpecifiersByFile(parsed, resolver),
+    barePackagesByFile,
     views,
+    semantics,
   };
 }
 

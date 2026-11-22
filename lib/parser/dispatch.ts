@@ -24,10 +24,10 @@
 // `validateDispatch` checks both directions, and the dispatch tests run it.
 
 import { detectLanguage, isLanguageSupported, LANGUAGE_REGISTRY, type LanguageId } from "../ir/languages.ts";
-import { createResolver, type Resolver } from "./resolve.ts";
 import { withinProject, type CandidateFile } from "./walk.ts";
 import { FRAMEWORK_VIEW_VERSION, type FrameworkView } from "./adapters/types.ts";
-import type { Coverage, Edge, ExcludedDirectory, ParsedSymbol, SkippedFile } from "./types.ts";
+import type { ConfigReport, Coverage, Edge, ExcludedDirectory, ParsedSymbol, SkippedFile } from "./types.ts";
+import type { SemanticFactsV1 } from "../semantic/types.ts";
 import { emptyCounts, jsTsStage } from "./js-ts.ts";
 
 /**
@@ -46,6 +46,36 @@ export type LanguageStageShared = {
   projects: readonly string[];
   /** The project of every file the walk found, parsed or skipped. */
   projectOf: ReadonlyMap<string, string>;
+  /**
+   * Opt-in semantic facts request (Phase 6, Batch 1). Presence asks every
+   * stage to also produce its language's SemanticFacts v1 snapshot; absence
+   * means none is produced and no stage pays for one. The identity is the
+   * analysis-input half, computed once by the assembly from the walk's own
+   * records; each stage adds only what is its own to say (language,
+   * analyzer, toolchain) when it builds its AnalysisContext.
+   */
+  semantics?: SemanticsIdentity;
+};
+
+/**
+ * The analysis-input identity of a semantics-requesting run. Everything here
+ * is either caller-supplied or derived from the walk's own records — never a
+ * host path, never fabricated resolution or environment claims (the sentinels
+ * name what the run did not do instead of pretending it did).
+ */
+export type SemanticsIdentity = {
+  /** Portable repository identity; "local" when the caller names nothing. */
+  repositoryKey: string;
+  /** Caller-supplied revision, or the walk's snapshot digest. */
+  revision: string;
+  /** Digest over the manifests the walk read. */
+  inputManifestHash: string;
+  /** Sentinel digest: no dependency resolution happens inside a parse run. */
+  dependencyResolutionHash: string;
+  /** Digest over the workspace packages the walk selected. */
+  workspaceSelectionHash: string;
+  /** Sentinel digest: the run records nothing about its environment yet. */
+  environmentFingerprint: string;
 };
 
 /** What one language's parse needs: the shared walk facts plus its own candidates. */
@@ -66,8 +96,8 @@ export type LanguageStageOutput = {
   parsed: readonly LanguageParsedFile[];
   /** Files this stage's own gate refused (today: syntax errors). The walk's own skips stay the caller's. */
   syntaxSkipped: readonly SkippedFile[];
-  /** The resolver this stage resolved with; the assembly reads only its reports (ParseResult configs). */
-  resolver: Resolver;
+  /** Finished configuration reports. Discovery and resolution stay private to the stage. */
+  configs: ConfigReport[];
   exportsByFile: ReadonlyMap<string, string[]>;
   symbolsByFile: ReadonlyMap<string, readonly Omit<ParsedSymbol, "file">[]>;
   /** Un-deduplicated edges; the assembly dedupes across stages. */
@@ -87,6 +117,14 @@ export type LanguageStageOutput = {
    * its language never receives a view, and none is manufactured for it.
    */
   views?: ReadonlyMap<string, FrameworkView>;
+  /**
+   * This stage's SemanticFacts v1 snapshot, produced only when the run opted
+   * in (the shared input carries a SemanticsIdentity) and validated against
+   * the semantic contract before it is set. Each stage speaks for its own
+   * language: one analysis context, its sources, containers, declarations
+   * and relations. Absent when not requested.
+   */
+  semantics?: SemanticFactsV1;
 };
 
 /** One language's parser. `languages` lists the registry ids it handles; several ids may share one stage. */
@@ -104,8 +142,8 @@ export function stageFor(language: LanguageId): LanguageStage | null {
 
 /**
  * The output of parsing zero files — what a run with no admitted candidates
- * reassembles into. The resolver mirrors what a stage would build over no
- * nodes and the walk's own skips, and the per-project views are what a
+ * reassembles into. No stage discovered configuration, so reports are empty.
+ * The per-project views are what a
  * view-capable stage would answer with over no files of its own: empty
  * `files`, the project's walk-skipped files carried as the view's `skipped`.
  * That last part is load-bearing: a route reader withholds over unparsed
@@ -131,13 +169,7 @@ export function emptyStageOutput(shared: LanguageStageShared): LanguageStageOutp
   return {
     parsed: [],
     syntaxSkipped: [],
-    resolver: createResolver({
-      root: shared.root,
-      nodes: new Set(),
-      skipped: new Map(shared.walkSkipped.map((file) => [file.path, file])),
-      excludedDirectories: shared.excludedDirectories,
-      workspacePackages: shared.workspacePackages,
-    }),
+    configs: [],
     exportsByFile: new Map(),
     symbolsByFile: new Map(),
     barePackagesByFile: new Map(),
@@ -158,6 +190,23 @@ export function emptyStageOutput(shared: LanguageStageShared): LanguageStageOutp
     },
     calls: { total: 0, resolved: 0, unresolved: 0, unresolvedCalls: [] },
     views,
+    // A run with no admitted candidates has no language and no stage, so no
+    // analysis context is manufactured: when semantics were requested the
+    // snapshot is the contract's own all-empty shape, which validates.
+    semantics: shared.semantics
+      ? {
+          semanticVersion: 1,
+          sources: [],
+          contexts: [],
+          containers: [],
+          memberships: [],
+          declarations: [],
+          occurrences: [],
+          relations: [],
+          assessments: [],
+          diagnostics: [],
+        }
+      : undefined,
   };
 }
 
@@ -199,16 +248,14 @@ export function groupByStage(candidates: readonly CandidateFile[]): Map<Language
  * disagreement and fails loudly the same way.
  */
 export function mergeStageOutputs(outputs: readonly LanguageStageOutput[]): LanguageStageOutput {
-  if (outputs.length === 1) return outputs[0]!;
   const first = outputs[0];
   if (!first) throw new Error("dispatch: parse produced no stage outputs");
+  const configs = mergeConfigReports(outputs.map((o) => o.configs));
+  if (outputs.length === 1) return { ...first, configs };
   return {
     parsed: outputs.flatMap((o) => [...o.parsed]),
     syntaxSkipped: outputs.flatMap((o) => [...o.syntaxSkipped]),
-    // Resolver ownership stays inside the stages (P8.3); the merged record
-    // carries the first stage's so the assembly can read its configs report,
-    // exactly as before the seam went neutral.
-    resolver: first.resolver,
+    configs,
     // FrameworkView is owned by the stage that builds it; a second
     // view-capable stage for one repository is a disagreement, not a merge.
     views: mergeMaps(outputs.map((o) => o.views ?? new Map<string, FrameworkView>())),
@@ -218,7 +265,53 @@ export function mergeStageOutputs(outputs: readonly LanguageStageOutput[]): Lang
     edges: outputs.flatMap((o) => [...o.edges]),
     imports: mergeImports(outputs.map((o) => o.imports)),
     calls: mergeCalls(outputs.map((o) => o.calls)),
+    semantics: mergeSemanticsFacts(outputs.map((o) => o.semantics)),
   };
+}
+
+/**
+ * Semantic facts concatenate across stages: each part is one language's own
+ * context-scoped snapshot, each already validated against the contract, and
+ * sources never collide because a file parses exactly once. Only one stage
+ * exists today; when a second language produces facts, the envelope entry
+ * point re-validates the merged whole with the contract's validator.
+ */
+function mergeSemanticsFacts(parts: readonly (SemanticFactsV1 | undefined)[]): SemanticFactsV1 | undefined {
+  const present = parts.filter((part): part is SemanticFactsV1 => part !== undefined);
+  if (present.length === 0) return undefined;
+  if (present.length === 1) return present[0];
+  return {
+    semanticVersion: 1,
+    sources: present.flatMap((part) => part.sources),
+    contexts: present.flatMap((part) => part.contexts),
+    containers: present.flatMap((part) => part.containers),
+    memberships: present.flatMap((part) => part.memberships),
+    declarations: present.flatMap((part) => part.declarations),
+    occurrences: present.flatMap((part) => part.occurrences),
+    relations: present.flatMap((part) => part.relations),
+    assessments: present.flatMap((part) => part.assessments),
+    diagnostics: present.flatMap((part) => part.diagnostics),
+  };
+}
+
+/** Same path means the same report; conflicting diagnostics must never be hidden. */
+function mergeConfigReports(parts: readonly ConfigReport[][]): ConfigReport[] {
+  const byPath = new Map<string, ConfigReport>();
+  for (const reports of parts) {
+    for (const report of reports) {
+      const existing = byPath.get(report.path);
+      if (existing) {
+        if (existing.errors.length !== report.errors.length || existing.errors.some((error, i) => error !== report.errors[i])) {
+          throw new Error(`dispatch: conflicting config reports for ${report.path}`);
+        }
+      } else {
+        byPath.set(report.path, { path: report.path, errors: [...report.errors] });
+      }
+    }
+  }
+  return [...byPath.values()].sort((a, b) =>
+    a.path.localeCompare(b.path) || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0),
+  );
 }
 
 function mergeMaps<V>(parts: readonly ReadonlyMap<string, V>[]): Map<string, V> {

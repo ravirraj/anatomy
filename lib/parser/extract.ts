@@ -5,6 +5,13 @@ export type RawImport = {
   kind: EdgeKind;
   line: number;
   typeOnly: boolean;
+  /**
+   * The import's own syntax node — its statement, or the call expression for
+   * `import()`/`require()` — so a consumer that needs the site's exact source
+   * span (the semantic producer) can read it. Coverage never reads this; it
+   * is purely an address of where the import sits.
+   */
+  site?: Node;
 } & (
   | { literal: true; specifier: string }
   // import(someVariable), require(someVariable): seen and reported, but there is no path to resolve.
@@ -24,6 +31,7 @@ export function extractImports(sourceFile: SourceFile): RawImport[] {
         specifier: statement.getModuleSpecifierValue(),
         line: statement.getStartLineNumber(),
         typeOnly: clause ? isTypeOnlyClause(clause) : false,
+        site: statement,
       });
     } else if (Node.isExportDeclaration(statement)) {
       const specifier = statement.getModuleSpecifierValue();
@@ -34,6 +42,7 @@ export function extractImports(sourceFile: SourceFile): RawImport[] {
         specifier,
         line: statement.getStartLineNumber(),
         typeOnly: statement.isTypeOnly() || allTypeOnly(statement.getNamedExports()),
+        site: statement,
       });
     } else if (Node.isImportEqualsDeclaration(statement)) {
       // `import x = require("y")` is TypeScript import syntax, not a require() call.
@@ -47,6 +56,7 @@ export function extractImports(sourceFile: SourceFile): RawImport[] {
             specifier: expression.getLiteralValue(),
             line: statement.getStartLineNumber(),
             typeOnly: statement.isTypeOnly(),
+            site: statement,
           });
         }
       }
@@ -68,9 +78,9 @@ export function extractImports(sourceFile: SourceFile): RawImport[] {
     const [argument] = call.getArguments();
     const line = call.getStartLineNumber();
     if (argument && (Node.isStringLiteral(argument) || Node.isNoSubstitutionTemplateLiteral(argument))) {
-      found.push({ kind, literal: true, specifier: argument.getLiteralValue(), line, typeOnly: false });
+      found.push({ kind, literal: true, specifier: argument.getLiteralValue(), line, typeOnly: false, site: call });
     } else {
-      found.push({ kind, literal: false, expression: argument ? argument.getText() : "", line, typeOnly: false });
+      found.push({ kind, literal: false, expression: argument ? argument.getText() : "", line, typeOnly: false, site: call });
     }
   }
 

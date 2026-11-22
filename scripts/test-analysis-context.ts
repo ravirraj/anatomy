@@ -454,6 +454,10 @@ async function main() {
     check(!before.has("src/absent.js"), "before the backfill the absent path is not generally citable", "absent path eligible too early");
 
     const deps: BackfillDeps = { writer: db as unknown as Db, fetchFile: neverFetch, cache: null };
+    const publicationLines = await getFileLines(db as unknown as Db, "f_absent", 1, 2, { ...deps, preserveFileStatus: true });
+    check(publicationLines === "const absent = 1;\nconst rows = 2;", "sealed source mode still serves verified bytes");
+    check(db.files.find((f) => f.id === "f_absent")!.content_status === "absent",
+      "sealed source mode skips publication file-status mutation");
     const lines = await getFileLines(db as unknown as Db, "f_absent", 1, 2, deps);
     check(lines === "const absent = 1;\nconst rows = 2;", "the verified absent read serves its lines", `absent read wrong: ${JSON.stringify(lines)}`);
     check(db.files.find((f) => f.id === "f_absent")!.content_status === "stored", "the read's own metadata update rounds the row to stored", "backfill flip missing");

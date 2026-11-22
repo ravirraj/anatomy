@@ -1,4 +1,5 @@
 import { statSync } from "node:fs";
+import { createHash } from "node:crypto";
 import path from "node:path";
 import { dedupeEdges, fanCounts } from "./graph.ts";
 import { dedupeConfigReferences, scanConfigObjects, scanEnvTemplates, scanSourceConfig } from "./config.ts";
@@ -14,16 +15,44 @@ import {
 } from "./types.ts";
 import type { Role } from "../roles.ts";
 import { NO_ROUTES, type FrameworkView } from "./adapters/types.ts";
-import { walkRepository, withinProject, type WalkResult } from "./walk.ts";
+import { walkRepository, withinProject, type CandidateFile, type WalkResult } from "./walk.ts";
 import { emptyStageOutput, groupByStage, mergeStageOutputs, type LanguageParsedFile } from "./dispatch.ts";
-import type { LanguageStageShared } from "./dispatch.ts";
+import type { LanguageStageShared, SemanticsIdentity } from "./dispatch.ts";
+import { createAnalysisEnvelope } from "../semantic/envelope.ts";
+import { canonicalJson, portableIdentity } from "../semantic/safety.ts";
+import type { AnalysisEnvelopeV1, SemanticSection } from "../semantic/types.ts";
 
 export { packageNameOf } from "./js-ts.ts";
 
 export type Selection = { root: string; walk: WalkResult };
 
+/**
+ * What a caller can ask a run to also produce. Only semantic facts exist
+ * today (Phase 6, Batch 1): a run that carries a request produces its
+ * validated SemanticFacts v1 snapshot alongside the unchanged ParseResult,
+ * through the existing analysis envelope contract. A run without one is
+ * byte-identical to a run before this path existed.
+ */
+export type SemanticsRequest = {
+  /** Portable repository identity; "local" when the caller names nothing. */
+  repositoryKey?: string;
+  /** Repository revision; the walk's snapshot digest when the caller names none. */
+  revision?: string;
+};
+
 export function parseRepository(directory: string): ParseResult {
   return parseSelection(selectFiles(directory));
+}
+
+/**
+ * The opt-in envelope path: the same run as parseRepository, with its
+ * validated semantic facts attached through the existing contract.
+ * createAnalysisEnvelope validates the base ParseResult, the semantic
+ * snapshot, and their provenance, and changes neither. The legacy
+ * persistence path (parseRepository, parseSelection) is untouched.
+ */
+export function parseRepositoryEnvelope(directory: string, request: SemanticsRequest = {}): AnalysisEnvelopeV1 {
+  return parseSelectionEnvelope(selectFiles(directory), request);
 }
 
 // Selecting and parsing are separate calls so a caller can report which one
@@ -36,7 +65,22 @@ export function selectFiles(directory: string): Selection {
   return { root, walk: walkRepository(root) };
 }
 
-export function parseSelection({ root, walk }: Selection): ParseResult {
+export function parseSelection(selection: Selection, request?: SemanticsRequest): ParseResult {
+  return runSelection(selection, request).result;
+}
+
+/**
+ * The envelope variant of parseSelection: identical run, identical result,
+ * plus the run's semantics section — present (with validated facts) when a
+ * request was carried, absent ("not-requested") when not.
+ */
+export function parseSelectionEnvelope(selection: Selection, request: SemanticsRequest = {}): AnalysisEnvelopeV1 {
+  const { result, semantics } = runSelection(selection, request);
+  return createAnalysisEnvelope(result, semantics);
+}
+
+function runSelection(selection: Selection, request?: SemanticsRequest): { result: ParseResult; semantics: SemanticSection } {
+  const { root, walk } = selection;
 
   // Per-language dispatch (Phase 6, P8.1; neutral seam P8.3). The walker
   // admitted only extensions whose registry language has a supported parser,
@@ -57,6 +101,9 @@ export function parseSelection({ root, walk }: Selection): ParseResult {
     workspacePackages: walk.workspacePackages,
     projects: [...walk.adapters.keys()],
     projectOf: walk.projectOf,
+    // The opt-in: only a run carrying a request computes the analysis-input
+    // identity and asks the stages for semantic facts.
+    ...(request ? { semantics: semanticsIdentity(selection, request) } : {}),
   };
   const stageOutputs = [...groupByStage(walk.candidates).entries()].map(([stage, candidates]) =>
     stage.parse({ ...shared, candidates }),
@@ -132,7 +179,7 @@ export function parseSelection({ root, walk }: Selection): ParseResult {
     throw new Error(`Coverage doesn't add up: found ${walk.found}, parsed ${files.length}, skipped ${skipped.length}`);
   }
 
-  return {
+  const result: ParseResult = {
     schemaVersion: SCHEMA_VERSION,
     root,
     projects: walk.projects,
@@ -157,9 +204,53 @@ export function parseSelection({ root, walk }: Selection): ParseResult {
       routes: { omitted: conventions.omitted, withheld: conventions.withheld },
       calls: callCoverage,
     },
-    configs: merged.resolver.configs(),
+    configs: merged.configs,
     nonCodeCandidates: walk.nonCodeCandidates,
   };
+  // A requesting run always receives a semantics section: the zero-stage run
+  // answers with the contract's all-empty snapshot, and any stage run
+  // produces its own. A missing section here would mean a stage ignored the
+  // request, which is a bug and fails loudly rather than reporting absent.
+  if (request && !merged.semantics) {
+    throw new Error("parser: semantics were requested but no stage produced facts");
+  }
+  return {
+    result,
+    semantics: request ? { status: "present", facts: merged.semantics! } : { status: "absent", reason: "not-requested" },
+  };
+}
+
+/**
+ * The analysis-input identity of a semantics-requesting run, derived from
+ * the walk's own records. Everything is either caller-supplied or a digest
+ * over what the walk actually read — the sentinels name what the run did not
+ * do (no dependency resolution, no environment recording) instead of
+ * pretending it did, so the same snapshot always revisits to the same
+ * context identity.
+ */
+function semanticsIdentity(selection: Selection, request: SemanticsRequest): SemanticsIdentity {
+  const { walk } = selection;
+  const sha = (value: string) => createHash("sha256").update(value, "utf8").digest("hex");
+  const manifests = walk.manifests.map((m) => m.manifest).sort((a, b) => a.path.localeCompare(b.path));
+  return {
+    repositoryKey: portableIdentity(request.repositoryKey ?? "local", "$semantics.repositoryKey"),
+    revision: portableIdentity(request.revision ?? snapshotRevision(walk.candidates), "$semantics.revision"),
+    inputManifestHash: sha(canonicalJson(manifests.map((m) => [m.path, m.ecosystem, m.name]))),
+    dependencyResolutionHash: sha("anatomy:dependency-resolution:not-performed@1"),
+    workspaceSelectionHash: sha(canonicalJson([...walk.workspacePackages].sort())),
+    environmentFingerprint: sha("anatomy:environment:not-recorded@1"),
+  };
+}
+
+/**
+ * The revision identity of an unnamed repository: a digest over the
+ * canonical [path, sha256] list of every admitted candidate, sorted by path.
+ * The same snapshot revisits to the same revision; an edit moves it.
+ */
+function snapshotRevision(candidates: readonly CandidateFile[]): string {
+  const entries = candidates.map((candidate) => [candidate.path, candidate.hash] as const);
+  entries.sort((a, b) => a[0].localeCompare(b[0]));
+  return createHash("sha256").update(canonicalJson(entries), "utf8").digest("hex");
 }
 
 /**

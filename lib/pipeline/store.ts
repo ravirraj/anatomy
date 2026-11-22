@@ -183,7 +183,22 @@ export async function storeResult(
     if (error) throw new Error(`Storing routes failed: ${error.message}`);
   }
   for (let i = 0; i < result.symbols.length; i += SYMBOL_CHUNK) {
-    const { error } = await db.rpc("insert_symbols", { p_analysis_id: analysis.id, p_symbols: result.symbols.slice(i, i + SYMBOL_CHUNK) });
+    // The RPC reads SQL column names, not the parser's camelCase fields.
+    // List its fields explicitly so deferred parser-only data stays unpersisted.
+    const symbols = result.symbols.slice(i, i + SYMBOL_CHUNK).map((s) => ({
+      file: s.file,
+      name: s.name,
+      kind: s.kind,
+      line: s.line,
+      exported: s.exported,
+      ...(s.endLine === undefined ? {} : { end_line: s.endLine }),
+      ...(s.exportKind === undefined ? {} : { export_kind: s.exportKind }),
+      ...(s.parameters === undefined ? {} : { parameters: s.parameters }),
+      ...(s.returnType === undefined ? {} : { return_type: s.returnType }),
+      ...(s.signature === undefined ? {} : { signature: s.signature }),
+      ...(s.documentation === undefined ? {} : { documentation: s.documentation }),
+    }));
+    const { error } = await db.rpc("insert_symbols", { p_analysis_id: analysis.id, p_symbols: symbols });
     if (error) throw new Error(`Storing symbols failed: ${error.message}`);
   }
 

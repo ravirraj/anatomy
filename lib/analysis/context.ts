@@ -2,8 +2,11 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ClassifyInput, FileInput, FolderFile, FolderInput, NeighbourFacts } from "../ai/prompts.ts";
 import { foldDirectories } from "../graph/fold.ts";
 import { EDGE_KINDS, type EdgeKind } from "../parser/types.ts";
+import { isModelRole } from "../roles.ts";
 import type { Database } from "../supabase/database.types.ts";
 import { readAll } from "./load.ts";
+import type { ExplanationPublication } from "./explanation-publication.ts";
+import { AnalysisLoadError } from "./serving.ts";
 
 type Db = SupabaseClient<Database>;
 
@@ -18,13 +21,14 @@ export async function loadFileInput(
   db: Db,
   analysisId: string,
   path: string,
+  pin?: ExplanationPublication,
 ): Promise<{ file: StoredFile; input: FileInput; classify: ClassifyInput } | null> {
-  const { data: file, error } = await db
+  const target = db
     .from("files")
     .select("id, path, hash, exports, reached_by, skip_reason, content_status, file_roles(role, source)")
     .eq("analysis_id", analysisId)
-    .eq("path", path)
-    .maybeSingle();
+    .eq("path", path);
+  const { data: file, error } = await withinPublication(target, pin).maybeSingle();
   if (error) throw new Error(`Reading ${path} failed: ${error.message}`);
   if (!file) return null;
   if (file.skip_reason !== null || file.hash === null || file.exports === null) {
@@ -38,12 +42,12 @@ export async function loadFileInput(
   }
 
   const edges = await readAll((from, to) =>
-    db
+    withinPublication(db
       .from("edges")
       .select(
         "id, kind, type_only, source_file_id, target_file_id, source:files!edges_source_file_id_organization_id_fkey(path, exports, content_status, file_roles(role, source)), target:files!edges_target_file_id_organization_id_fkey(path, exports, content_status, file_roles(role, source))",
       )
-      .eq("analysis_id", analysisId)
+      .eq("analysis_id", analysisId), pin)
       .or(`source_file_id.eq.${file.id},target_file_id.eq.${file.id}`)
       .order("id")
       .range(from, to),
@@ -66,10 +70,30 @@ export async function loadFileInput(
   }
 
   const role = file.file_roles[0] ?? null;
+  let targetRole = role?.role ?? null;
+  if (pin?.publicationId) {
+    if (file.file_roles.length > 1 || (role && role.source !== "convention")) {
+      throw new AnalysisLoadError("annotation-corruption");
+    }
+    if (targetRole === null) {
+      const { data, error } = await db.from("analysis_file_model_roles")
+        .select("organization_id,analysis_id,publication_id,file_id,role")
+        .eq("organization_id", pin.organizationId).eq("analysis_id", pin.analysisId)
+        .eq("publication_id", pin.publicationId).eq("file_id", file.id).maybeSingle();
+      if (error) throw new AnalysisLoadError("annotation-read");
+      if (data) {
+        if (data.organization_id !== pin.organizationId || data.analysis_id !== pin.analysisId
+          || data.publication_id !== pin.publicationId || data.file_id !== file.id || !isModelRole(data.role)) {
+          throw new AnalysisLoadError("annotation-corruption");
+        }
+        targetRole = data.role;
+      }
+    }
+  }
   const input: FileInput = {
     path: file.path,
     hash: file.hash,
-    role: role?.role ?? null,
+    role: targetRole,
     reachedBy: file.reached_by,
     exports: file.exports,
     imports: sorted(imports),
@@ -103,12 +127,12 @@ export async function allowedAnalysisPaths(db: Db, analysisId: string): Promise<
   if (error) throw new Error(`Reading the citation allowlist failed: ${error.message}`);
   return new Set((data ?? []).map((f) => f.path));
 }
-export async function loadFolderInput(db: Db, analysisId: string, dir: string): Promise<FolderInput | null> {
+export async function loadFolderInput(db: Db, analysisId: string, dir: string, pin?: ExplanationPublication): Promise<FolderInput | null> {
   const rows = await readAll((from, to) =>
-    db
+    withinPublication(db
       .from("files")
       .select("id, path, module, hash, exports, fan_in, fan_out, content_status, file_roles(role, source)")
-      .eq("analysis_id", analysisId)
+      .eq("analysis_id", analysisId), pin)
       .is("skip_reason", null)
       .order("id")
       .range(from, to),
@@ -135,7 +159,8 @@ export async function loadFolderInput(db: Db, analysisId: string, dir: string): 
   const inside = new Set(group.files);
   const pathOf = new Map(files.map((f) => [f.id, f.path]));
   const edges = await readAll((from, to) =>
-    db.from("edges").select("id, source_file_id, target_file_id").eq("analysis_id", analysisId).order("id").range(from, to),
+    withinPublication(db.from("edges").select("id, source_file_id, target_file_id").eq("analysis_id", analysisId), pin)
+      .order("id").range(from, to),
   );
   const incoming = new Map<string, { from: string; to: string }>();
   const outgoing = new Map<string, { from: string; to: string }>();
@@ -162,6 +187,13 @@ export async function loadFolderInput(db: Db, analysisId: string, dir: string): 
 }
 
 type RoleRow = { role: string; source: string };
+function withinPublication<T extends { eq(column: string, value: string): T; is(column: string, value: null): T }>(
+  query: T, pin?: ExplanationPublication,
+): T {
+  if (!pin) return query;
+  const owned = query.eq("organization_id", pin.organizationId);
+  return pin.publicationId === null ? owned.is("publication_id", null) : owned.eq("publication_id", pin.publicationId);
+}
 type Other = { path: string; exports: string[] | null; content_status: string; file_roles: RoleRow[] };
 
 // Other files' roles go to the model only when convention gave them. A label

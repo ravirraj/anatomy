@@ -3,6 +3,7 @@ import { validateParseResult } from "../parser/contract.ts";
 import { SCHEMA_VERSION, type ParseResult } from "../parser/types.ts";
 import { isCodeFile } from "../parser/walk.ts";
 import { isModelRole, type ModelRole } from "../roles.ts";
+import { AnalysisLoadError, loadServingAnalysis, resolveAnalysisPointer } from "./serving.ts";
 import type { Database } from "../supabase/database.types.ts";
 
 type Db = SupabaseClient<Database>;
@@ -10,6 +11,32 @@ type Db = SupabaseClient<Database>;
 // PostgREST returns at most this many rows per request, so larger analyses
 // are read in pages. Bounded by the analysis itself, never open-ended.
 const PAGE = 1000;
+
+type AnalysisInput = { id: string; label: string; coverage: unknown; projects: unknown };
+
+export async function loadStoredAnalysis(
+  db: Db,
+  analysis: AnalysisInput & { expectedPublicationId?: string | null },
+): Promise<{ result: ParseResult; modelRoles: Record<string, ModelRole> }> {
+  const pointer = await resolveAnalysisPointer(db, analysis.id);
+  if (analysis.expectedPublicationId !== undefined && analysis.expectedPublicationId !== pointer.publicationId) {
+    throw new AnalysisLoadError("publication-turnover");
+  }
+  if (pointer.kind === "managed") {
+    try {
+      return await loadServingAnalysis(db, pointer);
+    } catch (error) {
+      if (error instanceof AnalysisLoadError) throw error;
+      throw new AnalysisLoadError("rpc-failure");
+    }
+  }
+  const legacy = await loadLegacyAnalysis(db, analysis);
+  const final = await resolveAnalysisPointer(db, analysis.id);
+  if (final.kind !== "legacy-unmanaged" || final.organizationId !== pointer.organizationId) {
+    throw new AnalysisLoadError("publication-turnover");
+  }
+  return legacy;
+}
 
 // Rebuilds a complete analysis from its rows and puts it back through the
 // parser's contract, so what the map draws is checked the same way a parser
@@ -20,9 +47,9 @@ const PAGE = 1000;
 // A file's role in the parse result is convention's alone. Roles the model
 // gave come back separately, so nothing downstream can mistake a label for a
 // fact the parser established.
-export async function loadStoredAnalysis(
+async function loadLegacyAnalysis(
   db: Db,
-  analysis: { id: string; label: string; coverage: unknown; projects: unknown },
+  analysis: AnalysisInput,
 ): Promise<{ result: ParseResult; modelRoles: Record<string, ModelRole> }> {
   const files = await readAll((from, to) =>
     db
@@ -46,7 +73,7 @@ export async function loadStoredAnalysis(
   );
 
   const symbols = await readAll((from, to) =>
-    db.from("symbols").select("file_id, name, kind, line, exported").eq("analysis_id", analysis.id).order("id").range(from, to),
+    db.from("symbols").select("file_id, name, kind, line, exported, end_line, export_kind, parameters, return_type, signature, documentation").eq("analysis_id", analysis.id).order("id").range(from, to),
   );
 
   // Phase 4. Manifests and entry points are standalone; dependencies and
@@ -139,7 +166,16 @@ export async function loadStoredAnalysis(
       .map((r) => ({ file: pathOf.get(r.file_id), method: r.method, pattern: r.path, line: r.line }))
       .sort((a, b) => a.pattern.localeCompare(b.pattern) || a.method.localeCompare(b.method) || (a.file ?? "").localeCompare(b.file ?? "")),
     symbols: symbols
-      .map((s) => ({ file: pathOf.get(s.file_id), name: s.name, kind: s.kind, line: s.line, exported: s.exported }))
+      .map((s) => ({
+        file: pathOf.get(s.file_id), name: s.name, kind: s.kind, line: s.line, exported: s.exported,
+        // SQL null is an absent optional parser field; empty values are data.
+        ...(s.end_line === null ? {} : { endLine: s.end_line }),
+        ...(s.export_kind === null ? {} : { exportKind: s.export_kind }),
+        ...(s.parameters === null ? {} : { parameters: s.parameters }),
+        ...(s.return_type === null ? {} : { returnType: s.return_type }),
+        ...(s.signature === null ? {} : { signature: s.signature }),
+        ...(s.documentation === null ? {} : { documentation: s.documentation }),
+      }))
       .sort((a, b) => (a.file ?? "").localeCompare(b.file ?? "") || a.line - b.line),
     manifests: manifests.map((m) => ({
       path: m.path,

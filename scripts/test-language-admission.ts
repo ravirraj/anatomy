@@ -57,8 +57,7 @@ import { buildFrameworkView } from "../lib/parser/adapters/view.ts";
 import { createResolver } from "../lib/parser/resolve.ts";
 import { FIXTURES } from "./test-fixtures-shared.ts";
 import type { CandidateFile } from "../lib/parser/walk.ts";
-import type { Coverage, Edge, ParseResult, SkippedFile } from "../lib/parser/types.ts";
-import type { Resolver } from "../lib/parser/resolve.ts";
+import type { ConfigReport, Coverage, Edge, ParseResult, SkippedFile } from "../lib/parser/types.ts";
 
 const ok: string[] = [];
 const failed: string[] = [];
@@ -299,7 +298,7 @@ function outputOf(name: string, seen: number, edges: Edge[], unresolved: Coverag
   return {
     parsed: [{ candidate: candidateOf(tmpdir(), `parsed-${name}.ts`), sourceText: "export const x = 1;\n" }],
     syntaxSkipped: skipped,
-    resolver: null as unknown as Resolver,
+    configs: [],
     views: new Map([[viewProject, { viewVersion: 1, project: viewProject, files: [], skipped: [] }]]),
     exportsByFile: new Map([[`parsed-${name}.ts`, ["x"]]]),
     symbolsByFile: new Map([[`parsed-${name}.ts`, []]]),
@@ -347,6 +346,93 @@ throws(
 );
 
 // ---- 6. Fixture parity: the walker's candidate sets are unchanged ----
+
+// Configuration reports are facts, independent of a stage's resolver handle.
+function reportsOutput(name: string, configs: ConfigReport[]) {
+  return Object.assign(outputOf(name, 0, [], []), { configs });
+}
+
+function reportsOf(output: LanguageStageOutput): ConfigReport[] {
+  assert("configs" in output && Array.isArray(output.configs), "stage output must carry config report data");
+  return output.configs;
+}
+
+check("configs: stage order cannot change report order or diagnostic contents", () => {
+  const a = reportsOutput("a", [{ path: "z/tsconfig.json", errors: ["second", "first"] }]);
+  const b = reportsOutput("b", [{ path: "a/jsconfig.json", errors: [] }]);
+  const expected = [b.configs[0], a.configs[0]];
+  deepEqual(reportsOf(mergeStageOutputs([a, b])), expected);
+  deepEqual(reportsOf(mergeStageOutputs([b, a])), expected);
+});
+
+check("configs: identical reports collapse within and across stages", () => {
+  const report = { path: "tsconfig.json", errors: ["diagnostic", "diagnostic"] };
+  const a = reportsOutput("a", [report, structuredClone(report)]);
+  const b = reportsOutput("b", [structuredClone(report)]);
+  deepEqual(reportsOf(mergeStageOutputs([a, b])), [report]);
+  deepEqual(reportsOf(mergeStageOutputs([b, a])), [report]);
+});
+
+check("configs: a single stage is normalized without changing its other facts", () => {
+  const a = reportsOutput("a", [
+    { path: "z.json", errors: [] }, { path: "a.json", errors: ["error"] }, { path: "z.json", errors: [] },
+  ]);
+  const merged = mergeStageOutputs([a]);
+  deepEqual(reportsOf(merged), [a.configs[1], a.configs[0]]);
+  deepEqual(merged.parsed, a.parsed);
+  deepEqual(merged.imports, a.imports);
+});
+
+check("configs: contradictory reports fail for either stage order and within one stage", () => {
+  for (const [left, right] of [
+    [[], ["error"]], [["first", "second"], ["second", "first"]], [["a"], ["b"]],
+  ]) {
+    const a = reportsOutput("a", [{ path: "tsconfig.json", errors: left }]);
+    const b = reportsOutput("b", [{ path: "tsconfig.json", errors: right }]);
+    for (const outputs of [[a, b], [b, a], [reportsOutput("one", [...a.configs, ...b.configs])]]) {
+      let message = "";
+      try { mergeStageOutputs(outputs); } catch (error) { message = String(error); }
+      assert(message.includes("conflicting config reports for tsconfig.json"), `missing contradiction diagnostic: ${message}`);
+    }
+  }
+});
+
+check("configs: merging does not mutate or alias input diagnostic arrays", () => {
+  const a = reportsOutput("a", [{ path: "b.json", errors: ["b"] }, { path: "a.json", errors: [] }]);
+  const before = structuredClone(a.configs);
+  const merged = mergeStageOutputs([a]);
+  deepEqual(a.configs, before);
+  reportsOf(merged)[0].errors.push("changed");
+  deepEqual(a.configs, before);
+});
+
+check("configs: report-free stages contribute nothing", () => {
+  const a = reportsOutput("a", []);
+  const b = reportsOutput("b", []);
+  deepEqual(reportsOf(mergeStageOutputs([a, b])), []);
+});
+
+check("configs: shared dispatch and assembly do not import or expose the JS/TS resolver", () => {
+  for (const relative of ["../lib/parser/dispatch.ts", "../lib/parser/index.ts"]) {
+    const source = seamSource(relative);
+    assert(!/from ["']\.\/resolve\.ts["']/.test(source), `${relative} imports the JS/TS resolver`);
+    assert(!/\bresolver\s*:|\.resolver\b/.test(source), `${relative} exposes a resolver handle`);
+  }
+});
+
+check("configs: JS/TS stage emits final reports after resolving imports and views", () => {
+  const root = path.join(FIXTURES, "path-aliases", "repo");
+  const walk = walkRepository(root);
+  const output = jsTsStage.parse({
+    root, candidates: walk.candidates, walkSkipped: walk.skipped,
+    excludedDirectories: walk.excludedDirectories, workspacePackages: walk.workspacePackages,
+    projects: [...walk.adapters.keys()], projectOf: walk.projectOf,
+  });
+  assert(!("resolver" in output), "JS/TS resolver must remain private");
+  const expected = deserializeParseResult(readFileSync(path.join(FIXTURES, "path-aliases", "expected.json"), "utf8")).configs;
+  assert(expected.length > 0, "fixture must exercise config discovery");
+  deepEqual(reportsOf(output), expected);
+});
 
 check("fixtures: every fixture's admitted candidates match the historical JS/TS set", () => {
   // The admission set the walker had before the registry drove it. Parity
@@ -525,7 +611,8 @@ check("zero-stage: the synthesized views equal what the view builder would produ
   const empty = emptyStageOutput(shared);
   assert(empty.parsed.length === 0, "a zero-stage run parses nothing");
   assert(empty.syntaxSkipped.length === 0, "a zero-stage run has no syntax skips");
-  assert(typeof empty.resolver.resolve === "function", "the zero-stage resolver exists");
+  deepEqual(empty.configs, [], "a zero-stage run has no discovered configuration reports");
+  assert(!("resolver" in empty), "the zero-stage output carries no resolver");
   // A second resolver over the same empty facts, for the equivalence pin.
   const resolver = createResolver({
     root: shared.root,
