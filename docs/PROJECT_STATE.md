@@ -9,7 +9,7 @@ after every approved subphase (see the maintenance rules in
 If this document and the repository disagree, the repository is right — fix
 this document and record what differed.
 
-**Last updated: 2026-11-15** (verification of every factual claim in this
+**Last updated: 2026-11-22** (verification of every factual claim in this
 file is listed alongside the claim).
 
 ---
@@ -24,13 +24,798 @@ Phase 5, decisions D12–D13 in [DECISIONS.md](DECISIONS.md)). Phases 1
 (JS/TS retrieval & answer reliability, 1A–1D), 2 (answer integrity &
 safety hardening), 3 (**complete** — 3A baseline + comparator, 3B retrieval
 measurements) and 4 (source-content & search completion) are implemented, verified and
-committed. **Phase 6 — Multi-language parser adapters is in progress on its
-registry-admission prerequisites**: the two prerequisite batches (P8.1
-registry-driven admission + stage dispatch, P8.3 neutral seam) and the
-pre-commit hardening batch (four correctness fixes from the pre-model-switch
-audit) are implemented and verified but **uncommitted** (§3 Phase 6); the
-adapter-to-persistence design checkpoint (pending decision P8) and the first
-language adapter remain (§4).
+committed. **Phase 6 — Multi-language parser adapters is in progress.** Admission
+prerequisites P8.1/P8.3 and pre-commit hardening are committed as `be7ef03`.
+On `phase6-language-adapters`, reviewed Batches 1/2 remain uncommitted.
+Batch 3 adds the approved Tree-sitter WASM foundation, also uncommitted:
+pinned runtime and nine grammars, explicit async preparation, exclusive
+analysis/parser ownership, strict whole-file syntax acceptance and scoped
+production packaging. JS/TS still uses ts-morph; no new language adapter
+is registered. P9 is adopted for this foundation (D14); the broader P8
+persistence design was subsequently approved in Batch 4B.4. Batch 4B.2/4B.3
+semantic contracts and compatibility readers already existed at this session's
+start. **Batch 4B.5.1 is implemented and verified, uncommitted:** pure lossless
+storage codecs, a typed relational profile, compatibility supplements and an
+explicit transient-candidate projection. Production parsing, storage and
+loading remain unchanged. **Batch 4B.5.2 schema and isolated DB verification are
+implemented, uncommitted:** 37 new tables, compatibility publication ownership,
+typed integrity, restrictive visibility and locally generated database types.
+The amended profile permits coexisting publication attempts. Historical NULL
+ownership is preserved. Closing application regressions are recorded below.
+Batch 4B.5.3 adds the approved staging writer and database fencing, also
+uncommitted. Batch 4B.5.4B separates serving and candidate ownership and adds
+publication freeze. Batch 4B.5.4C adds a scoped physical inverse and bounded
+validation for frozen publications. Batch 4B.5.4D adds independent attestation
+and atomic sealing. Batch 4B.5.5B adds publication-scoped model role
+storage and its dedicated persistence operation. Batch 4B.5.5C.1 adds
+caller-authorized serving read RPCs. Batch 4B.5.5C integrates them into
+canonical application loading. Batch 4B.5.5D integrates pinned model-role
+lookup and persistence into file explanations. **Phase 6 Batch 1 — the
+opt-in JS/TS SemanticFacts v1 producer — is implemented and verified,
+uncommitted:** `parseRepositoryEnvelope`/`parseSelectionEnvelope` produce a
+validated SemanticFacts v1 snapshot alongside the unchanged ParseResult v7
+when a run opts in; `parseRepository`/`parseSelection` and the whole
+persistence path are untouched. **Phase 6 Batch 2 — the disposable
+end-to-end publication runner — is implemented and verified, uncommitted:**
+`scripts/test-semantic-js-ts-publication-e2e.ts` (opt-in `--workdir`, not in
+`package.json`) drives real Batch 1 JS/TS SemanticFacts through the existing
+managed lifecycle — create → install → chunk → freeze → independent physical
+validation → attestation → atomic seal → serving reconstruction — plus the
+§8 failure matrix, 30/30 checks green twice, with the disposable project
+removed afterwards.
+
+### Phase 6 Batch 5 checkpoint — small-repository local MVP verified (2026-11-22)
+
+- The local app uses the separate Supabase stack on ports 58321/58322.
+  A real backend run published `sindresorhus/p-limit` in 7.8 seconds,
+  reran in 7.5 seconds and received a fresh Gemini answer in 6.6 seconds
+  of retrieval and generation. Both publications were sealed and attested.
+  A real missing GitHub repository failed during fetch.
+- An authenticated browser submission of `ravirraj/answerLoops` succeeded,
+  but ingestion reached the SemanticFacts structural safety budget and
+  failed before creating a candidate. An independent base-only probe
+  parsed 1,204 files, 5,812 symbols and 4,351 edges, then exceeded the
+  writer's transaction budget. The measured SemanticFacts input had
+  796,821 structural nodes against 500,000 and 25,580,530 estimated bytes
+  against 24 MiB. The base-only plan had 19,053 rows. Its largest dependency
+  group was one compatibility-metadata row whose serialized chunk occupied
+  17,426,955 bytes against 524,288. Both limits remain in place.
+- The browser still displayed a running parse after the database marked
+  the run failed. `components/progress/analysis-progress.tsx` now refreshes
+  the route every five seconds while a run is queued or running as a
+  fallback for missed realtime updates. The browser displayed the failed
+  state and Re-run control after the change. `pnpm test` and
+  `pnpm typecheck` passed. `pnpm lint` had zero errors and 56 existing warnings.
+- The MVP stabilization pass reuses the publication-pinned content reader
+  for a focused excerpt in the Q&A panel. Citation clicks pass the exact
+  range and hash and recheck file eligibility and publication identity
+  before returning the source. There was no standalone viewer to reuse.
+  The prompt now includes original line numbers when the numbered variant
+  fits the existing limits, and budgets retrieval headroom for that variant.
+- The browser test signed out then back in through Clerk, submitted the
+  existing p-limit URL, and ran a new analysis through the explicit rerun
+  action. The duplicate submission reused the analysis as designed. Attempt
+  3 sealed with one attestation in 5.70 seconds from candidate creation.
+  A reload was needed after rerun to pick up the newly active publication.
+  Two fresh Gemini answers took 7.24 and 5.83 seconds and correctly cited
+  `index.js:21` and `test.js:25-26`. Both excerpts focused and highlighted
+  the cited lines. A new missing repository failed during fetch and the
+  browser reopened the verified p-limit dashboard.
+- The Q&A Supabase client renews the caller's Clerk token before expiration
+  during a long request. It still passes through caller RLS and all
+  existing publication and file rechecks. The focused suite covers a
+  delayed response with token renewal and publication turnover, and
+  passed 11/11. A live Clerk token passed the disposable PostgREST analysis
+  read while fresh, then failed with HTTP 401 / PGRST303 (`JWT expired`)
+  after the gateway grace period. The application renewal path minted one
+  fresh token and the same scoped read returned HTTP 200. The full tests,
+  typecheck, lint and Next production build
+  passed. Lint reported zero errors and 56 existing warnings.
+  No deployment, commit or push.
+
+### Phase 6 Batch 4 checkpoint — publication-pinned Q&A (2026-11-22)
+
+- User approved Batch 4. The map passes its publication ID to the existing
+  question action. The backend pins the caller-authorized serving identity
+  and scopes concept discovery, all retrieval passes, packaging, source
+  reads and citation allowlists to it. Legacy analyses use null ownership
+  with a revision and run-generation check.
+- Managed Q&A reuses the validated serving loader. Up to 32 query-matched
+  declaration sites per pass augment the existing symbol seed stage when
+  the eligible file's path and hash match. The existing bounded windows and
+  citation verifier remain authoritative. Managed absent markers can point
+  to stored bytes; the backend reads those bytes only after caller-authorized
+  file lookup and repeats that lookup before use.
+- Answer-cache keys include serving identity. Cache hits and fresh answers
+  recheck publication and file eligibility. A new publication at the same
+  revision invalidates a stale action and separates its cached answers.
+- Evidence: the new focused suite passed 9/9, including the unpinned
+  allowlist regression control, legacy reads, scoped semantic source
+  matching, cache isolation and read/model turnover. The isolated database
+  suite passed 2/2 with a real same-revision managed seal during the
+  simulated model call. Batch 3 setup/regression checks passed 8/8. The
+  disposable stack was removed with zero matching containers and volumes.
+  `pnpm test`, `pnpm typecheck`, `pnpm test:budget` and the production
+  build exited zero. Lint reported zero errors and 56 existing warnings.
+  The frozen Q&A baseline comparison passed 30/30. No baseline changes.
+- Files added: `lib/analysis/question-publication.ts`,
+  `scripts/test-publication-qa.ts` and `scripts/test-publication-qa-db.ts`.
+  Files edited: `app/(workspace)/analyses/[id]/actions.ts`,
+  `app/(workspace)/analyses/[id]/page.tsx`, `components/{analysis-view,detail-pane,qa-panel}.tsx`,
+  `lib/ai/{retrieval,retrieval-loop,packaging,tasks}.ts`,
+  `lib/ai/concepts/loader.ts`, `lib/analysis/{context,serving}.ts`,
+  `lib/content/read.ts`, `package.json`, and the project state, roadmap,
+  decisions, architecture and features documentation.
+- Current branch remains `phase6-language-adapters` at `be7ef03`, with
+  32 modified and 53 untracked status entries and nothing staged. No
+  migration, commit, push or deployment for Batch 4. Managed Q&A currently
+  reconstructs a bounded validated envelope per request. Real browser and
+  model verification remains Batch 5.
+
+### Phase 6 Batch 3 checkpoint — managed production ingestion (2026-11-22)
+
+- User approved Batch 3. Submission, explicit rerun and CLI retain their
+  shared entry point in `lib/pipeline/run.ts`. It resolves the GitHub
+  revision, uses the existing JS/TS envelope producer and durable projection,
+  writes hash-verified source through the existing content store, and
+  stages and freezes through the managed writer.
+- The new `20261122031157_managed_ingestion.sql` migration coordinates
+  acquisition, execution, candidate creation and termination under an
+  analysis-scoped lease. Candidate writes still use the existing publication
+  fences. Unmanaged and managed completed results retain serving eligibility
+  while a replacement is in progress. Taking over a stale lease retires its
+  candidate under the same lock used by seal. Failure and cancellation use
+  the existing candidate termination functions.
+- The validator subprocess uses the existing physical reader and attestor
+  with a separately authenticated database role. Completion remains in the
+  existing atomic seal. The subprocess receives the candidate scope and
+  dedicated database connection settings. See [architecture.md](architecture.md)
+  for provisioning, Node 24 runtime and deadlines.
+- Evidence on the Windows checkout, using the existing installed dependencies
+  and a task-owned local Supabase stack at ports 58321/58322. The new unit
+  suite passed 3/3. The database and integration suite passed 8/8, including
+  the missing RPC reproduced on the schema before Batch 3, refusal for an
+  authenticated reader, duplicate suppression, readable historical rows
+  during replacement, exact same-checkout ParseResult compatibility,
+  independent validator failure, cancellation, stale frozen-candidate takeover,
+  and initial failure. The existing publication suite passed 30/30 with
+  the Batch 3 migration present. `pnpm test`, `pnpm typecheck` and the
+  Next production build exited zero. `pnpm lint` had zero errors and the
+  existing 56 warnings. Next retained the existing parser filesystem
+  tracing warnings. Eight page and route traces include the validator
+  entry point, reader, attestor, parser contract and PostgreSQL driver.
+  The Tree-sitter packaging regression, 270 relative links and
+  `git diff --check` passed. The test stack was removed with zero matching
+  containers or volumes left.
+- Files added: `lib/db/publication-validator-client.ts`,
+  `lib/db/publication-validator.ts`, the managed-ingestion migration,
+  `scripts/test-managed-ingestion.ts` and `scripts/test-managed-ingestion-db.ts`.
+  Source and configuration changes: `lib/pipeline/run.ts`,
+  `lib/pipeline/store.ts`, `lib/supabase/database.types.ts`,
+  `.env.example`, `next.config.ts`, `package.json` and
+  `scripts/test-cache-prune-integration.ts`. Documentation changes include
+  this file, ROADMAP, DECISIONS, architecture and features.
+- Branch `phase6-language-adapters` remains at
+  `be7ef0309db7ec83ab5f34b77f0ef21acb0c16f4`. The 22 modified and 47
+  untracked status entries present at start were preserved. The expanded
+  hash inventory covered 102 existing paths. Of these, 92 were byte-identical
+  and the other ten received only Batch 3 changes. The checkout now reports
+  24 modified and 50 untracked entries. Nothing was staged, committed, pushed or
+  deployed. The migration and validator login still need provisioning
+  in any app environment before using managed ingestion there.
+
+### Phase 6 Batch 1 checkpoint — opt-in JS/TS SemanticFacts producer (2026-11-17)
+
+- The opt-in run carries a `SemanticsRequest` (`repositoryKey?`, `revision?`)
+  through new entry points `parseRepositoryEnvelope`/`parseSelectionEnvelope`
+  (`lib/parser/index.ts`). Identity defaults: repositoryKey `"local"`;
+  revision = sha256 over the canonical sorted `[path, sha256]` list of
+  admitted candidates; `dependencyResolutionHash`/`environmentFingerprint`
+  are sha256 digests of named sentinels (`anatomy:dependency-resolution:
+  not-performed@1`, `anatomy:environment:not-recorded@1`). The request
+  reaches stages as `semantics?` on `LanguageStageShared` (`SemanticsIdentity`,
+  `lib/parser/dispatch.ts`); stage output gains `semantics?:
+  SemanticFactsV1`, merged by concatenation; a zero-stage run answers with
+  the contract's all-empty snapshot.
+- The producer (`lib/parser/semantic-js-ts.ts`) reuses the stage's own
+  ts-morph trees, resolver outcomes and export lists. One analysis context
+  (language `typescript`, analyzer `anatomy-js-ts` v1/factRulesVersion 1,
+  toolchain `typescript` = `ts.version` 6.0.2); one `module` container per
+  coordinate-verified parsed file; memberships for those files only; all
+  admitted candidates are sources (syntax-refused → `syntax-error` +
+  error diagnostic `js-ts.syntax-error`; files whose walked content is not
+  the UTF-8 encoding of their hashed bytes → `unavailable` +
+  `js-ts.unverifiable-bytes`; ts-morph UTF-16 offsets are mapped per file to
+  UTF-8 bytes and every span is validated against the raw bytes before the
+  snapshot leaves the producer).
+- Declarations: exact byte extents + name spans, deterministic
+  content-derived identities, AST-ancestry ownership, repeated occurrences
+  preserved; kinds mapped: function, class, interface, type-alias, enum,
+  enum-member, constant, variable (each destructuring binding anchored at
+  its own name), method, constructor, property, parameter, type-parameter,
+  namespace, module, interface method/property signatures. Counted
+  omissions, disclosed in the assessment: accessors, object-literal
+  methods, named function/class expressions, index/call/construct
+  signatures; arrow functions are skipped as expressions (the binding that
+  initializes them is emitted). `exported` = explicit export keyword or —
+  module-level only — membership in the file's own export list.
+- Imports: relations (kind `imports`) only for resolver-internal targets,
+  with binding evidence rule `anatomy.js-ts-resolver@1` over the site span
+  and `details.anatomy.importForm` (import/re-export/require/
+  dynamic-import); 1:1 with ParseResult's internal non-call edges.
+  External/excluded/unresolved/unverifiable sites are counted omissions;
+  unresolved sites additionally warn `js-ts.import-unresolved`. References,
+  calls and type relations are explicitly `unavailable` with reasons; the
+  single context-level unit assessment is always `semantics: "partial"`.
+  `extract.ts`'s `RawImport` gained an optional `site` node so the producer
+  can span each site without re-parsing.
+- Tests: new `scripts/test-semantic-js-ts-producer.ts` — 18 checks, all
+  pass (real temp repositories via `parseRepositoryEnvelope`): non-empty
+  validated facts, deterministic identities (and repository-key
+  sensitivity), context record, AST ownership, all supported kinds, exact
+  extent/name spans carving the original bytes, resolver-backed relations
+  1:1 with ParseResult internal edges, unresolved/external disclosure,
+  one-line multi-declarations, repeated occurrences, BOM/CRLF/tab/non-ASCII/
+  surrogate-pair byte coordinates (verified against raw bytes read back
+  independently), rejected corrupted spans (SemanticContractError), empty
+  repository (all-empty snapshot; envelope base canonical-equal to
+  `parseRepository`), empty file, syntax-refused + byte-unverifiable
+  disclosure, honest partial/unavailable capabilities, and ParseResult v7
+  byte-identity under the opt-in. Registered in `package.json` as
+  `test:semantic-js-ts` and after `test-language-admission` in the
+  `pnpm test` chain.
+- Verification: `pnpm typecheck` 0 errors; `pnpm lint` 0 errors / 56
+  warnings (historical); full `pnpm test` green including fixture
+  byte-identity; `test-language-admission` 38/38 (seam pins intact —
+  dispatch/index still carry no parser handle); semantic contract,
+  coordinates, identity, serialization, writer suites all green;
+  `pnpm check-links` green; `git diff --check` clean.
+- Preservation: branch `phase6-language-adapters` @ `be7ef03`, 0 staged
+  paths; `.claude/settings.local.json` SHA-256
+  `A05EEA30BE1C0B6624190814A8535428D6896183B14C3318910E720481B3B8FC`
+  (exact match); all prior batches' uncommitted work present; no fixture or
+  baseline modified. New files: `lib/parser/semantic-js-ts.ts`,
+  `scripts/test-semantic-js-ts-producer.ts`. Modified:
+  `lib/parser/{extract,js-ts,dispatch,index}.ts`, `package.json`, and this
+  document. No commit, no push.
+- Known limitations of this slice (disclosed, not hidden): no reference,
+  call or type-relation facts; external containers not pinned; accessors,
+  object-literal methods, named function/class expressions and
+  index/call/construct signatures not emitted; occurrences always empty;
+  namespace-qualified `declare global` maps to a `global` namespace row.
+- The next task (Batch 2 or the Phase 6 producer plan's continuation)
+  requires explicit approval.
+
+### Phase 6 Batch 2 checkpoint — disposable JS/TS publication end-to-end runner (2026-11-18)
+
+- What it is: `scripts/test-semantic-js-ts-publication-e2e.ts` — a
+  deterministic, disposable end-to-end runner that takes **real** Batch 1
+  JS/TS SemanticFacts v1 (no fabricated facts on the success path) through
+  the existing managed publication lifecycle and then the independent
+  verification and serving path. Reuses only existing architecture: no
+  second writer, envelope, loader, validator or lifecycle; no schema,
+  migration, contract, storage-profile or serving-RPC change; no
+  `lib/pipeline/run.ts` or production action change; no new language or
+  fact family. Opt-in via `--workdir <dir>`, not registered in
+  `package.json` (the existing DB suites are also opt-in).
+- Run shape: provisions/uses the task-owned disposable project
+  `anatomy-b453-35b3afdc` (workdir `%TEMP%\opencode\batch453-local-35b3afdc`,
+  DB `127.0.0.1:58322`, API `127.0.0.1:58321`, seed disabled), asserts a
+  fresh schema, applies all 27 migrations, runs, writes
+  `<workdir>\e2e-report.json`, and the runner is re-run only after
+  `supabase db reset --workdir <dir>`. Writer identity = service role;
+  validator identity = dedicated SQL login `anatomy_validator_test` holding
+  `anatomy_publication_validator`. The persistent dev DB and the remote are
+  never touched.
+- Fixture (recreated identically each run, pinned bytes): `package.json`
+  74 B `19314a43…`, `src/lib.ts` 170 B `951a622d…`, `src/app.ts` 127 B
+  `64b2ab07…`, parsed through the actual `parseRepositoryEnvelope`. Producer
+  pins: `APP_SOURCE`/`LIB_SOURCE`, 1 context, 2 containers, 2 memberships,
+  10 declarations (`delta`, `add`, `ORIGIN`, `Point` + members), 0
+  occurrences, 1 resolver-backed imports relation app→lib, 1 repo-level
+  assessment `partial` (5 capabilities, 3 reasons), 0 diagnostics; revision
+  `26d0bc61…`. Durable projection excludes exactly one transient candidate
+  (`base.nonCodeCandidates`) and the envelope digest is deterministic:
+  `115e15b9091eb6fe210024c16cb99f420858f82a77982016783dc93d6eca6bfd`.
+- Digest contract verified live (no `freeze_token` column exists): the
+  install/plan commitment == `analysis_publications.expected_manifest_digest`
+  == `digest(planPreimage)`, where the preimage is
+  `jsonb_build_array('anatomy.publication.plan.v1', org, analysis,
+  publication, attempt, envelope_digest, expected_manifest)::text`; the
+  freeze token == `manifest_digest` ==
+  `digest('anatomy.publication.freeze.v1:' + planDigest)`.
+  `writer.installPlan` returns the plan digest; `writer.freeze` returns
+  `{freezeToken, frozenAt}`.
+- Green coverage (30 checks, run twice — the second after the final
+  typecheck cleanups, 2026-11-18T13:02:55Z→13:04:26Z, request
+  `e23d5efe-50d8-49b0-9c8d-5ca63268f6c1`, publication
+  `9483e8ef-fc24-4b2a-a51d-bfa222d34949`, attempt 1, plan digest
+  `767805e3…`, freeze token `d9c4401a…`, attestation
+  `0ce360c4-78fe-4c0f-b215-4789af5c3fc1`, validation-result digest
+  `75133e2d…`): real producer facts; durable projection; fresh migrations;
+  stable request identity (same request → same attempt; different input
+  under the same request id rejected); 1 chunk / 79 rows with idempotent and
+  conflicting retries rejected; install+freeze with preimage and
+  freeze-token derivation checks; post-freeze writes/conflicting freezes
+  fenced; validator identity isolation both directions (writer cannot
+  attest or seal via SQL or Data API); independent physical validation
+  reconstructing the real envelope; attestation stored and replayable;
+  atomic seal switching the serving pointer; sealed candidate no longer
+  validation-eligible; canonical serving loader deep-equals
+  `durable.base` with `modelRoles {}`; all 43 physical families paged
+  through the sealed serving RPCs (page limit 1–16; `nextCursor` is the key
+  of the last row) and `reconstructPhysicalEnvelope` reproduces facts, base
+  and input digest exactly; failure before candidate creation; failure
+  after candidate creation preserving the completed legacy serving result
+  (only the candidate pointer is cleared — `terminate_analysis_candidate`
+  deliberately preserves completed status/error); incomplete chunk
+  sequence cannot freeze and recovery completes it; freeze without a
+  manifest; prior publication on C sealed through the full lifecycle and
+  preserved on failed/cancelled/superseded replacement; physical row
+  mutation detected with `invalid-commitment`, `envelope-digest-mismatch`
+  and `physical-plan-mismatch`; commitment mismatch and invalid
+  attestations cannot seal; the forced-rollback error path (the seal
+  update rolls back with the failing analysis update).
+- Cleanup: `supabase stop --project-id anatomy-b453-35b3afdc --workdir <dir>
+  --no-backup`; zero matching containers and zero matching volumes
+  verified afterwards with `docker ps -a` / `docker volume ls`.
+- Verification after the last change: `pnpm test` exit 0 (all suites,
+  including the tree-sitter foundation 14/14); `pnpm typecheck` exit 0;
+  `pnpm lint` exit 0 at the historical baseline 0 errors / 56 warnings;
+  `pnpm check-links` exit 0 (265 relative links across 37 markdown files);
+  `git diff --check` exit 0 (only pre-existing CRLF notices).
+- Preservation: branch `phase6-language-adapters` @ `be7ef03`, nothing
+  staged; `.claude/settings.local.json` SHA-256
+  `A05EEA30BE1C0B6624190814A8535428D6896183B14C3318910E720481B3B8FC`
+  (exact match); `supabase/config.toml` byte-identical to HEAD
+  (`git hash-object` == `git rev-parse HEAD:supabase/config.toml`, mtime
+  untouched); 68 porcelain entries = the 67 pre-existing entries
+  (Batches 4B.x + Batch 1) plus the one new script. No commit, no push, no
+  deploy, no production integration.
+- Known limitations (disclosed): the runner is an opt-in script, not wired
+  into `pnpm test` or CI; IDs differ per run while all content digests are
+  deterministic; it proves lifecycle correctness on a disposable schema, not
+  production wiring.
+- The next task (Batch 3 / end-to-end integration or any Phase 6
+  continuation) requires explicit approval; stop here.
+
+### Batch 4B.5.5D checkpoint (2026-11-17)
+
+- File and folder explanation reads use caller-authorized publication
+  scope. Managed target roles prefer conventions and otherwise read the
+  exact file annotation. Neighbor and folder roles remain convention-only.
+- Managed classification keeps the existing model and cache. It uses the
+  dedicated writer's committed winner in the explanation and response.
+  A none result skips persistence. An ordinary write failure never advertises
+  an unsaved managed role. The legacy file_roles read and upsert remain.
+- File explanations recheck the serving pin and file before source use
+  and after generation. Managed source reads skip the file-status
+  bookkeeping update so sealed rows retain their status.
+- Verification passed eight managed explanation, 43 context, and nine
+  writer transport checks. The signed disposable run passed nine serving,
+  eight annotation, 19 freeze, five physical read-back, and 13 seal checks.
+  Project anatomy-b453-b455d001 was removed without backup, leaving zero
+  matching containers and volumes. Full pnpm test, typecheck, links and
+  diff checks passed. Lint reported 56 existing warnings and zero errors.
+- Git remains on phase6-language-adapters at be7ef03, with zero staged paths.
+  Local settings, fixtures, and baselines were preserved.
+- The next end-to-end integration task requires explicit approval.
+
+### Batch 4B.5.5C checkpoint (2026-11-17)
+
+- The detail page passes its observed serving pointer to loadStoredAnalysis.
+  The loader resolves the analysis through caller RLS. A null pointer
+  selects the existing unmanaged reader, followed by a pointer recheck.
+- Managed reads pin the exact publication, attempt and freeze commitment.
+  The RPC adapter feeds complete pages and the original preimage into the
+  4B.5.4C validator. The compatibility API projects ParseResult v7.
+  Annotations are read by exact scope and keyed by validated file path.
+  A final authenticated snapshot check precedes returning the projection.
+- Eight mocked loader groups and nine symbol/legacy tests passed. The
+  disposable signed-PostgREST loader round trip passed alongside all 43
+  physical families and eight annotation persistence checks.
+- The disposable run passed 19 freeze, five physical read-back, 13 seal
+  and eight serving groups. Project anatomy-b453-b455c002 was removed
+  without backup, with zero matching containers and volumes.
+- Full pnpm test, typecheck, lint, links and diff checks passed. Lint
+  reported 56 existing warnings and zero errors. Git stayed on
+  phase6-language-adapters at be7ef03, with zero staged paths.
+- Next approval is 4B.5.5D for explanation-action integration, including
+  the managed role lookup and preservation of the legacy write path.
+
+### Batch 4B.5.5C.1 checkpoint (2026-11-17)
+
+- The additive serving read migration exposes an authenticated invoker
+  snapshot and page RPC. Existing RLS and the active sealed publication
+  determine eligibility. No table grants or policies changed.
+- The snapshot emits the exact PostgreSQL plan preimage and checks total
+  physical rows and bytes. Pages recheck the publication, attempt and
+  freeze token and use the writer catalog's complete keys. They enforce
+  field, page and response bounds with an explicit next cursor.
+- The 43-family round trip passed through the existing validator. Signed
+  disposable PostgREST requests verified byte identity and RLS. All seven
+  serving groups passed, alongside 20 freeze/type-generation, five physical
+  read-back, 13 seal and eight annotation persistence checks.
+- The historical schema suite passed 78 checks. The serving and historical
+  disposable projects were removed without backup, with zero remaining
+  matching containers or volumes. Full tests, post-type-generation
+  typecheck, link and diff checks passed. Lint reported 56 existing
+  warnings and zero errors.
+- Next approval is to resume 4B.5.5C and integrate the two RPCs into
+  canonical loading with an exact-file annotation projection and final
+  serving-pointer recheck. Explanation-action integration follows in 4B.5.5D.
+
+### Batch 4B.5.5B checkpoint (2026-11-17)
+
+- The additive annotation migration binds a model role to the exact
+  organization, analysis, publication and file. The file foreign key
+  cascades on deletion. Member reads reuse serving-publication visibility.
+- The dedicated login uses the existing bounded transport to call one fixed
+  insert-once function. The function runs as a non-login executor with a
+  fixed empty search path and scoped grants. It serializes with sealing on
+  the analysis row, returns the stored winner, and leaves publication facts,
+  freeze commitments, attestations and historical file roles intact.
+- The fresh migration and populated 4B.5.4D upgrade passed. Disposable
+  checks passed for annotation storage and both cutover lock orders (8),
+  freezing and local type generation (20), physical read-back (5), and
+  sealing (13). The historical schema and writer passed 78 and 37 checks.
+  Disposable projects anatomy-b453-b455b002 and anatomy-b452-59ce22d5
+  were stopped without backup, with zero matching containers and volumes.
+  The annotation
+  transport suite passed 9 checks. Full pnpm test and post-generation
+  typecheck passed. Lint reported 56 existing warnings and zero errors.
+  Link and diff checks passed. Git remains on phase6-language-adapters at
+  be7ef03 with zero staged paths. Fixtures and local settings were preserved.
+- Next approval is 4B.5.5C for canonical loading, followed by 4B.5.5D for
+  explanation-action integration.
+
+### Batch 4B.5.5B.1 checkpoint (2026-11-17)
+
+- The 4B.5.5A design keeps model classifications separate from immutable
+  publication data. Batch 4B.5.5B paused because the app had only Clerk-token
+  and service-role Data API clients.
+- 4B.5.5B.1 supplies an opt-in server-only PostgreSQL identity probe and pool
+  cleanup using pinned pg. Connection configuration uses
+  ANATOMY_ANNOTATION_DATABASE_URL and an optional PEM CA. Only literal loopback
+  endpoints may use plaintext. Other endpoints require certificate and host
+  verification. The pool admits at most two in-flight probes per process.
+- Ordinary application startup is unaffected by a missing dedicated URL.
+  Production still needs an approved Node host, reachable PostgreSQL
+  endpoint, verified TLS, server-side secret injection, and a global
+  connection budget. No production credentials were provisioned.
+- Verification passed 7 transport and 6 disposable database checks.
+  Disposable project anatomy-b453-b455b101 (container 1a0f9c049ba7)
+  was removed, with zero matching containers and volumes after cleanup.
+  Full pnpm test, typecheck, lint, check-links and git diff --check passed.
+  Lint reported 56 existing warnings and no errors. The existing
+  Tree-sitter packaging check also passed. Git remains on
+  phase6-language-adapters at be7ef03 with zero staged paths.
+- Next gate is explicit approval to resume 4B.5.5B annotation storage and
+  its isolated write operation. Loader and explanation action integration
+  are separate later gates.
+
+### Batch 4B.5.4D checkpoint (2026-11-16)
+
+- Migration 20261116125339_publication_seal.sql creates the NOLOGIN validator
+  privilege role and service-private attestations. The validator role can
+  read current frozen candidates and call the attestation and seal RPCs.
+  Writer service_role, the API authenticator and ordinary users have no
+  validator membership. The disposable test provisions a separate
+  password-authenticated TCP login. The migration holds no login credentials.
+  Provisioning an isolated validator process and credential for production
+  remains rollout work.
+- The attestor runs the existing physical inverse and validation before
+  submitting a successful proof. SQL checks publication, attempt, frozen
+  timestamp, freeze token, canonical envelope digest, plan and actual ordered
+  receipts, and pinned planner, mapping and validator versions. The
+  independently authenticated validator process is trusted to run read-back.
+  The RPC verifies the binding, not the process's execution history.
+- Attestation records contain an immutable proof digest, issuer and timestamp
+  and bind the prior serving pointer. Writer and validator have no direct
+  attestation DML. The validator cannot directly mutate the frozen data.
+- Seal locks analysis then publication, verifies live eligibility and all
+  proof fields, and commits sealed state, candidate clearing, active pointer
+  and analyses completion metadata together. A successful exact replay
+  returns the original outcome without changing pointers. Constraint errors
+  roll back the transaction.
+- Publication headers remain lossless. The compatibility completion projection
+  follows legacy coverage by excluding skipped-file detail from analyses.coverage.
+  Strings that JSONB cannot represent are repaired only in this display
+  projection. The original encoded headers and canonical digests are retained.
+- Disposable verification passed 13 seal, 5 physical read-back, 20 freeze
+  (including local type generation) and 78 historical schema checks. Fresh
+  migration, historical upgrade and populated 4B.5.4C upgrade passed.
+  Projects anatomy-b453-b454d001 (fa0f75921087) and anatomy-b452-59ce22d5
+  (4d30a3667eef) each used localhost DB/API ports 58322/58321 in sequence.
+  Both projects' containers and volumes were removed without backup.
+- Full pnpm test, typecheck, lint, links and git diff --check passed.
+  Lint reported 56 existing warnings and zero errors. The full test suite
+  included 4 attestation, 32 read-back, 10 writer and 14 fixture checks,
+  plus IR 87/87, admission 38/38, FrameworkView 500/500, QA diff 30/30
+  and retrieval measurement 64/64.
+- Git remains on phase6-language-adapters at be7ef03 with no staged paths.
+  Previous work and local settings were preserved. The next gate is
+  4B.5.5 for publication-aware loading. Worker deployment and production
+  migrations require their own approval.
+
+### Batch 4B.5.4C checkpoint (2026-11-16)
+
+- lib/semantic/publication-reader.ts supplies parameterized tenant, analysis,
+  publication and attempt scoping, including file-role parent scoping. An
+  injected backend executor is responsible for enforcing response size before
+  decoding. Complete primary keys drive ordered pagination. Candidate
+  eligibility is verified on reads and checked again after reconstruction.
+- lib/semantic/publication-readback.ts reconstructs the DTO using all 43
+  writer table families. lib/semantic/publication-validation.ts checks the
+  PostgreSQL plan hash and freeze token, validates the original envelope and
+  exact ordered digest, then re-lowers planner/mapping version 1 and checks
+  every physical column after applying SQL defaults. File content status is
+  operational. Existing quarantine can change absent to excluded.
+- The original parse-result layout is restored using the existing storage
+  profile helper. Strict J/M and header text preserve signed zero, NUL, lone
+  surrogates and field presence. Unsupported native identity paths now reject
+  before planning. These fields must be well-formed, NUL-free UTF-8 of at most
+  1024 bytes. Encoded values retain their existing representation.
+- The validator caps physical input at 100,000 rows and 64 MiB, with 512 KiB
+  per field, at most 16 rows per query, and the existing 24 MiB / 500,000-node
+  / depth-64 envelope limits. Conservative admissions cap estimated index
+  allocations at 64 MiB, reconstruction copies at 192 MiB and the combined
+  estimate at 256 MiB. These estimates are application budget checks, not V8
+  heap measurements. Authorized revision-bound bytes can verify source hash
+  and coordinates. Missing bytes and native producer ID provenance are
+  reported as unchecked. Writer-derived relational and compatibility keys
+  are verified by relowering.
+- Verification: 32 read-back unit, 10 writer unit, 5 SQL read-back and
+  19 freeze checks passed. The combined runner was
+  node scripts/test-publication-freeze-db.ts --workdir <verified-dir> --readback.
+  Historical schema checks passed 78/78. Disposable project
+  anatomy-b453-b454c001 used DB/API ports 58322/58321 and container
+  da5c08207cfc. The read-back and historical projects were removed by
+  exact project ID. No persistent or remote database was queried.
+- Full pnpm test, typecheck, lint, links and git diff --check passed.
+  Fixtures pass 14/14, IR 87/87, admission 38/38, FrameworkView 500/500,
+  QA baseline comparison 30/30 and retrieval measurement 64/64.
+  Lint reported 56 existing warnings and zero errors.
+- Git phase6-language-adapters remains at be7ef03, with 413 tracked files,
+  15 modified tracked files, 62 untracked files and no staged paths.
+  Settings SHA-256 matches the expected value and fixtures remain intact.
+- Batch 4B.5.4D needs explicit approval for attestation, sealing and
+  completion. Batch 4B.5.5 owns the application loader.
+
+### Batch 4B.5.4B checkpoint (2026-11-16)
+
+- Option B is approved. active_publication_id is the serving pointer.
+  candidate_publication_id fences staging and frozen writes and is private to
+  backend roles. Creating, failing, cancelling or superseding a replacement
+  preserves previous completed serving metadata. Completed legacy rows remain
+  eligible through the first managed candidate. Unfinished pre-manifest
+  attempts are retired on upgrade and require a new request. Their stored
+  rows are retained. Completion metadata discarded by 4B.5.3 is not restored.
+- The caller supplies a durable request UUID. Same inputs recover the same
+  attempt and publication after an ambiguous creation response. Different
+  inputs with the same request conflict. A new request supersedes the current
+  candidate under the analysis lock.
+- The writer installs an immutable planner-v1 manifest before chunk zero.
+  Ordered descriptors bind stream, ordinal, payload digest, operation count
+  and byte count. All 43 physical table counts are explicit, including zeroes
+  and previously uncounted file roles and supplements. The server hashes a
+  domain-tagged PostgreSQL JSONB tuple of scope, attempt, envelope digest and
+  manifest. Freeze hashes the installed hash under its own domain.
+- Chunk writes and freeze lock analysis first and candidate second. Freeze
+  reconciles the entire receipt sequence, logical counters and actual physical
+  collection counts, then commits the timestamp and token with frozen state.
+  A matching replay while current and frozen returns the same token.
+- Authenticated projections retain the existing analysis columns and use
+  explicit column grants to keep candidate identity private. Restrictive
+  compatibility policies continue to enforce serving visibility. Quarantine
+  may still mark matching files excluded without changing publication facts.
+- Final isolated run: anatomy-b453-b454bf01, database container
+  0b14bcff4d5d, DB/API 127.0.0.1:58322/58321. All 24 migrations applied
+  together on a fresh schema and the seeded upgrade path also passed.
+  test-publication-freeze-db.ts --generate-types passed 20/20 checks,
+  including the legacy content quarantine guard. Historical writer DB
+  suite passed 37/37 and historical schema suite passed 78/78 without type
+  regeneration. Both disposable projects were removed by exact project
+  ID with --no-backup. Persistent cartograph was never queried.
+- pnpm test, pnpm typecheck, pnpm lint, pnpm check-links and git diff --check
+  passed. Lint has 56 existing warnings and zero errors. Fixture comparisons
+  pass 14/14. Writer, admission, IR, FrameworkView, QA baseline comparison
+  and retrieval checks pass 10/38/87/500/30/64.
+- Branch phase6-language-adapters remains at be7ef03. There are 413 tracked
+  files, 15 modified tracked files, 57 untracked files and no staged paths.
+  All 458 other snapshotted files and the separately checked local settings
+  hash match their starting values. Nine existing files changed and two
+  were added. Next approval is 4B.5.4C for physical read-back validation,
+  followed by 4B.5.4D for attestation and seal.
+
+### Batch 4B.5.3 checkpoint (2026-11-15)
+
+- Approved scope includes the SQL/RPC extension, compatibility numeric widening
+  and publication-scoped projects_json/coverage_json text. One additive writer
+  migration, no new tables/enums, no historical backfill. Existing model and
+  storage-profile versions remain unchanged.
+- New implementation: lib/semantic/writer.ts, writer-rows.ts, writer-plan.ts,
+  writer-tables.ts; scripts/semantic-writer-db-support.ts,
+  semantic-writer-fixture.ts, test-semantic-writer.ts and
+  test-semantic-writer-db.ts; migration
+  20261115155856_publication_writer.sql. Existing changes are preserved.
+- Analysis-row locks serialize claim, write, failure and cancellation. New
+  attempts monotonically allocate under that lock, supersede previous staging
+  attempts and link active_publication_id to the staging attempt, hiding the
+  previous result without deleting it. This is not serving activation or seal.
+- Every chunk checks organization, analysis, publication, attempt and staging
+  state against the active pointer. Data, counts and receipt commit together.
+  SHA-256 covers the exact canonical payload; its envelope digest is bound at
+  creation. Equal retries return a checked receipt; conflicting retries fail.
+  One ordered multi-table stream uses the existing files receipt namespace;
+  actual per-collection counts are maintained separately.
+- Deterministic FK/SCC planning keeps mutually referring records together;
+  existing deferrable constraints are checked before recording the receipt.
+  Cross-chunk dependencies must already have committed. Provisional transport
+  bounds: 500 operations/512 KiB per chunk, 100,000 rows/64 MiB planning data,
+  plus existing envelope/codec safety bounds. Oversized indivisible groups
+  fail before attempt creation. These are not production capacity guarantees.
+- Normalized/control/supplement service DML is revoked; service-only fixed-path
+  definer RPCs own writes. Compatibility/analysis triggers reject legacy DML
+  against managed analyses, including NULL-scope inserts and analysis-wide
+  cleanup. File roles additionally fence their parent file in the chunk RPC.
+  Database owners remain trusted administrators; no client-set GUC bypass.
+- Numeric compatibility fields use bigint with managed safe-integer checks.
+  Canonical header text retains projects/coverage, skipped diagnostics, signed
+  zero and escaped NUL/lone surrogates. Native text placeholders are accompanied
+  by the approved typed residuals, or the original skipped diagnostic in
+  coverage_json. No duplicate complete ParseResult or transient candidate data.
+- Failure/cancellation stores bounded codes, marks the analysis failed and
+  rejects later writes. Ambiguous transport errors leave staging resumable with
+  the exact envelope; callers explicitly retry, fail or cancel.
+- No existing JS/TS SemanticFactsV1 producer was found in lib/parser or
+  lib/pipeline. The reusable writer accepts validated AnalysisEnvelopeV1; valid
+  contract fixtures prove SQL lowering, not a new language analyzer. Production
+  store/load/parser paths are untouched. The smallest producer follow-up is an
+  explicitly scoped JS/TS semantic extraction stage with honest coverage.
+- Disposable project anatomy-b453-7e915c24, DB 127.0.0.1:58322, API
+  127.0.0.1:58321. Combined 23-migration fresh/upgrade run: 38 grouped checks
+  pass, including pre-guard regression demonstration, all 30 semantic and 13
+  compatibility families, actual HTTP permissions, concurrent attempts/chunks,
+  rollback, stale workers, legacy protection, numeric boundaries and codecs.
+  The old schema-only runner is pinned to its historical 4B.5.2 migrations;
+  the new runner verifies the combined schema. Local types retain unrelated
+  declarations and synchronize five public function declarations plus headers.
+- Unit writer checks: 10/10; identity/coordinates/contract/serialization/
+  envelope/compatibility: 12/9/52/14/17/41; codec/profile: 41/34.
+  Closing checks after the final implementation/types: pnpm test and pnpm
+  typecheck exit 0; pnpm lint exits 0 (56 existing warnings, no errors);
+  pnpm check-links passes 265 links/37 files; git diff --check passes. All 14
+  fixture comparisons and existing QA/retrieval/IR/FrameworkView checks pass.
+- The final fresh combined run is 38/38, with another 36/36 post-generation
+  confirmation (fresh/upgrade proofs omitted only in the diagnostic resume).
+  Historical 4B.5.2 runner: 78/78 on its own fresh disposable project, without
+  regenerating types. Both disposable projects/volumes have been removed with
+  exact project IDs and --no-backup; persistent cartograph containers remain
+  running and were never queried. Durable logs are under the external
+  batch453-local-7e915c24 workdir.
+- Final Git: phase6-language-adapters at be7ef03, 15 tracked modifications and
+  55 untracked files (includes earlier batches), no staged files. This batch
+  changes seven existing files and adds nine; 451 other original files match
+  pre-batch SHA-256 snapshots. Settings remain byte-identical.
+- No remote/persistent database, production change, dependency installation,
+  fixture/baseline regeneration, staging, commit, push or deployment.
+  Stop after 4B.5.3. Freeze/read-back/seal/completion belong to separately
+  approved 4B.5.4; semantic loading belongs to 4B.5.5.
+
+### Batch 4B.5.2 checkpoint (2026-11-15)
+
+- HEAD/branch unchanged: `be7ef0309db7ec83ab5f34b77f0ef21acb0c16f4`,
+  `phase6-language-adapters`. Existing uncommitted changes are preserved.
+- Added migrations `20261115000000_semantic_schema.sql`,
+  `20261115000100_compatibility_publications.sql`,
+  `20261115000200_semantic_rls.sql` and
+  `scripts/test-semantic-schema-db.ts`. Amended only the storage profile, its
+  focused tests, local generated DB types and the four approved project docs.
+- Physical inventory: 30 semantic tables (including incomplete-target
+  witnesses), 3 publication/control tables and 4 compatibility supplement
+  tables. Legacy files/edges/symbols/routes/manifests/dependencies/config
+  references/entry points gain nullable publication ownership. File roles
+  inherit ownership through their sole file parent; no historical backfill.
+- Partial legacy/managed path indexes preserve NULL-publication uniqueness and
+  allow same-path versions. A checked reserved-zero publication key makes
+  composite child FKs NULL-safe. Original edge/route/file-role uniqueness is
+  retained. Guarded config/entry-point path FKs permit templates/unresolved
+  entries while enforcing managed parent scope.
+- RLS: ordinary reads require matching JWT organization and an active sealed
+  publication on a complete analysis. Unmanaged legacy reads retain their
+  old behavior. Nine restrictive compatibility policies supplement existing
+  organization policies. New tables deny anonymous reads and authenticated
+  writes; chunk receipts are service-only. Service role still bypasses RLS;
+  worker fencing and sealing guarantees are NOT operational.
+- Lossless fields use text, not authoritative JSONB: J/M, optional masks,
+  three span marker groups, coverage marker metadata, and allowlisted scalar
+  compatibility overrides with eight typed parent FKs. These physical
+  residuals are not a duplicate full ParseResult. SQL lowering/restoration
+  remains writer/loader work; never silently encode legacy native columns.
+- Isolated verification: CLI 2.121.0, project `anatomy-b452-59ce22d5`, DB
+  `127.0.0.1:58322`, API `127.0.0.1:58321`. The runner verifies Docker name,
+  project label, volume ownership, mapped port, actual database and fresh
+  schema before SQL. The persistent `cartograph` stack at 543xx is untouched.
+  Fresh migration and populated upgrade, catalog/FK/index checks, scoped
+  uniqueness, typed relationships, supplements, actual authenticated HTTP RLS,
+  legacy relation embeds and local type generation pass **79 checks**.
+- Closing verification: full `pnpm test` and `pnpm typecheck` pass (exit 0);
+  `pnpm lint` exits 0 with 56 existing warnings and no errors. Semantic
+  identity/coordinates/contract/serialization/envelope/compatibility pass
+  12/9/52/14/17/41 checks. Full tests include codec 41, profile 34, symbol
+  persistence 8, parser admission, adapter views, QA/retrieval regressions and
+  fixture byte comparisons. Link and whitespace checks pass.
+- The disposable project was stopped with its exact project ID and
+  `--no-backup`; its containers and volumes are gone. The persistent
+  cartograph containers remain running. No persistent database was queried.
+- Generated types come only from `supabase gen types --local --schema public`
+  in the disposable workdir: 46 affected table declarations and 4 constraint/
+  visibility helpers synchronized; unrelated definitions retained.
+- Reproduction: create a NEW temporary directory named
+  `batch452-local-<8 hex>`, initialize with `supabase init --workdir <dir>`, set
+  its project ID to `anatomy-b452-<same hex>`, replace default 543xx ports with
+  583xx and disable seed files. Keep Auth/API/PostgREST/postgres-meta enabled.
+  Start with `supabase start --workdir <dir> --exclude
+  'realtime,storage-api,imgproxy,mailpit,studio,edge-runtime,logflare,vector,supavisor'`.
+  Run `node scripts/test-semantic-schema-db.ts --workdir <dir> --generate-types`.
+  The opt-in `--resume-tests` is diagnostic-only; it skips fresh migration and
+  removes only known test organizations inside the verified disposable DB.
+  Cleanup: `supabase stop --project-id <exact disposable ID> --workdir <dir>
+  --no-backup`; never use `--all`, link, push, or the persistent database.
+- Remaining: ownership/container cycles beyond self-links, required child
+  counts, full canonical metadata/coordinates, source-byte verification and
+  evidence semantics require freeze/read-back/seal validation. Raw privileged
+  fixture seeding is not a real publication lifecycle. Do not enable managed
+  ingestion through the existing destructive writer before fencing and the
+  publication-aware reader are implemented under separate approval.
+- No remote database access, production operation, commit/push/deployment,
+  contract-version change, dependency install or fixture/baseline regeneration.
+  Stop after 4B.5.2; no 4B.5.3 implementation is authorized.
+
+### Batch 4B.5.1 checkpoint (2026-11-15)
+
+- Branch `phase6-language-adapters`, HEAD
+  `be7ef0309db7ec83ab5f34b77f0ef21acb0c16f4`; no staging/commit/push/deploy.
+- Added `lib/semantic/storage-codec.ts`, `lib/semantic/storage-profile.ts`,
+  `scripts/test-storage-codec.ts`, `scripts/test-storage-profile.ts`.
+  `package.json` registers the two new tests in `pnpm test`; no dependency or
+  lockfile change in this batch. This file, ROADMAP, DECISIONS and architecture
+  record the approved subphase. All other pre-existing work is preserved.
+- J stores canonical JSON string tokens in text, including escaped NUL/lone
+  surrogates. M is bounded canonical namespaced metadata text, preserving -0.
+  Numeric columns use explicit allowlists and sorted negative-zero markers;
+  operational publication counters reject negative zero. Presence helpers
+  distinguish absent/null/empty. Unknown or corrupt encodings fail explicitly.
+- The profile describes normalized tables and dependencies; its nested
+  column-value representation is a pure round-trip proof, **not SQL payloads**.
+  SQL lowering, FK linking passes, RLS, fencing, freeze/seal, DB writer/loader
+  integration and all language adapters remain unimplemented.
+- The supplement stores original root/configs/environment declarations,
+  optional public-API flags, original dependency projects and object-key layout,
+  not a duplicate ParseResult. Dependency project provenance is never inferred.
+  Main compatibility collections retain input ordinals and optional fields.
+  Transient `nonCodeCandidates`, even an empty property, require explicit
+  projection; exclusions report count/reason without bodies or absolute paths.
+- Existing uniqueness constraints still permit only one compatibility set per
+  analysis. MVP replacement may make the old result unavailable. The pure
+  metadata codec does not establish transactional publication guarantees.
+- Verification: `node scripts/test-storage-codec.ts` 41/41;
+  `node scripts/test-storage-profile.ts` 33/33; the new tests were demonstrated
+  to fail before the codec existed (ERR_MODULE_NOT_FOUND). Required semantic,
+  envelope and compatibility suites pass 12/9/52/14/17/41 respectively; symbol
+  persistence passes 8/8 in the full suite. Full `pnpm test` and
+  `pnpm typecheck` pass (exit 0); `pnpm lint` exits 0 with 56 pre-existing
+  warnings and no new warnings; `pnpm check-links` passes 265 links across 37
+  files; `git diff --check` passes. New tests are included in the full suite.
+  Fourteen fixtures are compared byte-for-byte without baseline regeneration.
+  Installed Tree-sitter is outside sandbox-readable storage; full checks use
+  existing dependencies with elevated read access, without installation.
+- No database, SQL, migration, RLS, generated DB types, content pipeline,
+  existing semantic contract or frozen version changes. Settings SHA-256:
+  `A05EEA30BE1C0B6624190814A8535428D6896183B14C3318910E720481B3B8FC`.
+- Next: review 4B.5.1; approve a specific 4B.5.2 schema/integrity sub-batch
+  before any migrations, physical SQL mapping or database operations.
 
 **Phase 5 (2026-11-12…14) delivered the language-neutral foundation in
 batches on `ravi`**: the canonical IR v1 contract (`59e320b`, `lib/ir/`,
@@ -88,26 +873,36 @@ comparison policy + update procedure also documented in
 
 ## 2. Verified Git state
 
-Verified 2026-11-15 during the Phase 6 hardening batch, via `git log --oneline`,
-`git branch --show-current`, `git status --porcelain`,
-`git rev-list --left-right --count origin/ravi...HEAD` and
-`git ls-remote origin ravi`:
+Verified 2026-11-15 during Batch 4B.5.3 with `git branch --show-current`,
+`git log --oneline -5`, `git status --porcelain`, and file hashes:
 
 | Fact | Value |
 |---|---|
-| Branch | `ravi` |
-| HEAD | `f14bb71` — *docs: close Phase 5 language-neutral intermediate representation*, preceded by `3f96a3a` — *refactor(adapters): make routesFromView the sole production route interface* (the Phase 5 Batch 3.3c.1+3.3c.2+3.3d.1 set, committed at closeout), then `b66350d` — *migrate NestJS routes to framework view* (3.3c), `b339713` — *migrate Express routes to framework view* (3.3b), `f7e7ea8` — *migrate role detection to framework view* (3.3a), `1aa9308` — *feat(adapters): introduce framework view contract* (Batch 3.1), `2a7e244` — *feat(ir): add language registry and extraction coverage* (Batch 2), `59e320b` — *feat(ir): introduce canonical repository IR contract* (Batch 1) |
-| Commits | the eight Phase 5 batch/closeout commits above · `651debb` Phase 4 closeout docs · `508dd03` Phase 4 Batch 5 · `0a61d77` Batch 4 · `a0c4466` Batch 3 · `c44cdf2` Batch 2 · `230c99a` Batch 1 · `d152ea5` Phase 3B measurements · `b3e469f` Phase 3A baseline + comparator · `2c86868` docs (Phase 3A record) · `56898dc` F5+F8 security hardening · `3e6c7ff` F7 retention · `9f4f942` Phase 2 consolidation · `e78ee56` docs/eval follow-up · `c51f018` feat(qa): Phase 1D · `7262316` fix(retrieval): Phase 1C · `c1ac975` Phases 1A+1B (preserved, untouched) |
-| Remote | `https://github.com/ravirraj/anatomy.git` (`origin`) |
-| Pushed | Through `f14bb71` (Phase 5 closeout docs) — verified via `git ls-remote origin ravi` = `f14bb71d5ec5c75918d46e20415f70126270dd05` (2026-11-15). Everything committed is pushed; the only unpushed state is the uncommitted working tree below (no push approved in the Phase 6 scope). |
-| Working tree | **Eleven modified files and three untracked files, nothing staged** — two user-owned batches: the Phase 6 prerequisite set (P8.1+P8.3: new `lib/parser/dispatch.ts`, `lib/parser/js-ts.ts`, `scripts/test-language-admission.ts`; modified `lib/parser/index.ts`, `lib/parser/walk.ts`, `lib/ir/languages.ts`, `package.json`) and the pre-commit hardening batch (modified `lib/parser/contract.ts`, `lib/ai/citations.ts`, `lib/ai/retrieval.ts`, `lib/parser/adapters/express.ts`, `scripts/test-citations.ts`, `scripts/test-retrieval.ts`, `scripts/test-adapter-view.ts`; `lib/ir/languages.ts` and `lib/parser/walk.ts` carry both batches' changes). Content and verification recorded in §3 Phase 6. |
-| Previous commits | `f05af36` (CLI flow/budget), `3fa177c` (cli-execution intent), `913e9d0`, `d1098bc`, `159dede`, `df85638` |
+| Branch | `phase6-language-adapters` |
+| HEAD | `be7ef03` — feat(parser): introduce language-stage dispatch and harden registry integration; parent `f14bb71` |
+| Batch 1, preserved | `lib/pipeline/store.ts`, `lib/analysis/load.ts` and `scripts/test-symbol-persistence.ts` unchanged byte-for-byte; its package test registration retained |
+| Batch 2, uncommitted | Modified `lib/parser/dispatch.ts`, `lib/parser/js-ts.ts`, `lib/parser/index.ts`, `scripts/test-language-admission.ts`, this file, `docs/ROADMAP.md`, `docs/architecture.md` |
+| Batch 3, uncommitted | New `lib/parser/tree-sitter/` foundation/assets and four test/support scripts; modified `next.config.ts`, `package.json`, `pnpm-lock.yaml`, and five documentation files (listed below) |
+| Unrelated local file | Untracked `.claude/settings.local.json`; untouched, SHA-256 `A05EEA30BE1C0B6624190814A8535428D6896183B14C3318910E720481B3B8FC` |
+| Batch 4B.5.3, uncommitted | Staging writer/RPC migration, tests and catalog; seven existing files amended, nine added; 15 tracked modifications and 55 untracked files across all batches |
+| Index | Nothing staged |
+| Remote state | Not re-queried in this batch; no commit, push or deployment performed |
 
-Commit-integrity note: before partitioning, the full intended state
-(including then-untracked files) was snapshotted as a dangling stash commit
-`342458e`; `git diff 342458e HEAD` differs only in four deliberately deleted
-review-temp files, proving the committed content equals the gate-certified
-working state.
+Earlier sections' commit/push statements describe their historical runs,
+not a new remote verification. The prerequisite set previously described as
+uncommitted is now in `be7ef03`; the three follow-up batches above are not.
+
+Re-verified 2026-11-18 at the Phase 6 Batch 2 close with
+`git branch --show-current`, `git log --oneline -5`, `git status
+--porcelain`, and file hashes:
+
+| Fact | Value |
+|---|---|
+| Branch / HEAD | `phase6-language-adapters` @ `be7ef03` (unchanged) |
+| Working tree | 68 porcelain entries = 46 untracked + 22 tracked modifications — the 67 pre-existing entries of Batches 4B.x + Batch 1 plus the one new Batch 2 script `scripts/test-semantic-js-ts-publication-e2e.ts` |
+| Settings | `.claude/settings.local.json` SHA-256 `A05EEA30BE1C0B6624190814A8535428D6896183B14C3318910E720481B3B8FC` (exact match); `supabase/config.toml` `git hash-object` == `git rev-parse HEAD:supabase/config.toml` |
+| Index | Nothing staged |
+| Remote | Not queried; no commit, push or deployment performed |
 
 ## 3. Work state
 
@@ -981,7 +1776,7 @@ was introduced. **Not implemented in this phase:** Python, Go, Rust, Java
 or C/C++ source parsing — the registry recognises these languages, but only
 JS/TS has a supported extraction adapter.
 
-### Phase 6 — Multi-language parser adapters: admission prerequisites + pre-commit hardening (2026-11-14…15, implemented and verified, uncommitted)
+### Phase 6 - Admission prerequisites and hardening (historical verification; now committed as be7ef03)
 
 **The prerequisite batches (P8.1 + P8.3, user-owned, implemented before the
 hardening batch):** registry-driven admission and the language-neutral stage
@@ -1046,49 +1841,125 @@ fixture mounts only `.js` modules.
   `expected.json` hashes unchanged.
 - Nothing staged, committed, pushed or deployed (git state in §2).
 
+### Phase 6 — Follow-up Batches 1 and 2 (2026-11-15, uncommitted)
+
+Batch 1 (reviewed) repairs symbol RPC key mapping and reloads existing
+symbol enrichment. Its four files are listed in §2 and were preserved
+byte-for-byte during Batch 2. ParseResult remains schema v7.
+
+Batch 2 replaces `LanguageStageOutput.resolver` with `configs: ConfigReport[]`.
+The JS/TS stage owns resolution and snapshots reports after its final
+resolver consumer. Dispatch and assembly no longer import or expose the
+JS/TS Resolver. Zero-stage output has empty reports and unchanged views.
+Merging sorts by path (with a lexical tie-break), collapses identical
+path/diagnostic-array pairs, rejects conflicting same-path arrays, preserves
+diagnostic order and duplicates, and copies arrays without mutating inputs.
+Other stage facts retain their existing merge/order rules.
+
+Evidence after the final source/test changes:
+
+- New regressions against the old boundary: admission 30 passed / 8 failed.
+- `node scripts/test-language-admission.ts`: 38 passed / 0 failed.
+- `node scripts/test-fixtures.ts`: all 14 outputs byte-identical.
+- `node scripts/test-adapter-view.ts`: 500 passed / 0 failed.
+- `npm.cmd run test`: exit 0, including Batch 1, QA, retrieval, IR and adapter checks.
+- `npm.cmd run typecheck`: exit 0.
+- `npm.cmd run lint`: exit 0, 0 errors / 56 existing warnings.
+- `npm.cmd run test:qa-eval`: exit 0, 15 PASS / 1 WARN / 0 FAIL;
+  facts 37/37, abstention 2/2. QA-05 remains the existing precision WARN.
+- `npm.cmd run test:qa-diff`: exit 0, NO REGRESSIONS, all 16 cases unchanged/accepted.
+- `npm.cmd run test:qa-retrieval`: exit 0, 64/64 checks passed.
+- `npm.cmd run check-links`: exit 0 after documentation updates.
+- `git diff --check`: exit 0.
+
+`pnpm` is unavailable on PATH; the same package scripts ran through
+`npm.cmd`, without dependency installation. No schema, SQL, migration,
+generated DB type, fixture or baseline change; no commit/push/deployment.
+No Python implementation or P9 spike. Configuration reports still are not
+persisted, as before. P8's broader persistence choice and P9 remain pending.
+
+### Phase 6 — Batch 3 WASM foundation (2026-11-15, uncommitted)
+
+User approval selected `web-tree-sitter@0.27.2` and the exact P9.1
+official grammar artifacts. Manifest SHA-256 checks passed before accepting
+all nine files; ABI checks run after real loading. Rust uses the official
+ABI-15 release, not the mismatched npm artifact. MIT notices are retained.
+Runtime package installed size: 4,685,681 bytes; grammars: 9,533,568 bytes;
+combined installed dependency/binary footprint: 14,219,249 bytes, excluding
+source/notice text. These are storage sizes, not runtime memory budgets.
+
+Files added: `lib/parser/tree-sitter/{manifest,errors,runtime,syntax,syntax-view}.ts`,
+`assets/{javascript,typescript,tsx,python,go,rust,java,c,cpp}.wasm`,
+`assets/LICENSES.md`, `scripts/{test-tree-sitter,test-tree-sitter-package,tree-sitter-support,verify-tree-sitter-assets}.ts`.
+Files modified by Batch 3: `package.json`, `pnpm-lock.yaml`, `next.config.ts`,
+this file, `docs/ROADMAP.md`, `docs/DECISIONS.md`, `docs/architecture.md`,
+`docs/features.md`. No files deleted. Batch 1/2 source/tests and unrelated
+local settings match the pre-batch SHA-256 snapshots.
+
+Entry-point inspection: `parseRepository` and `parseSelection` and the
+stage contract remain synchronous. `lib/pipeline/run.ts` already has an
+async selection/parse caller; CLI, fixture and evaluation callers retain
+their current behavior. No caller needs WASM today. A future adapter host
+must explicitly await `prepare(ids)`, acquire `withAnalysis`, then invoke
+synchronous stage parsing. No hidden initialization is added to dispatch.
+
+Evidence after final runtime/test changes (pnpm 10.32.1 via Corepack;
+pnpm is not directly on PATH; elevated execution was needed for the new
+pnpm-store dependency's sandbox permissions):
+
+- `pnpm test:tree-sitter`: nine artifact hashes plus runtime integrity,
+  version/license checks; 14 runtime/syntax/lifecycle checks pass. Real
+  worker isolation, deadline cancellation, malformed trees, anonymous
+  missing tokens and relocated deployment faults are exercised.
+- Trap test uses isolated fault injection against the real parser manager;
+  disabling its discard guard in the disposable copy causes the regression
+  assertion to fail. No working-tree reversion or fixture regeneration.
+  An unconfirmed tree deletion makes the owner terminal and does not
+  decrement the live-tree diagnostic; restarting the isolate is required.
+- `pnpm test`: exit 0; includes fixture byte-identity 14/14, admission
+  38/38, FrameworkView 500/500, symbol persistence 8/8, QA/retrieval and IR.
+- `pnpm typecheck`: exit 0. `pnpm lint`: exit 0, 0 errors / 56 existing warnings.
+- `pnpm test:qa-eval`: 15 PASS / 1 existing WARN / 0 FAIL, facts 37/37,
+  abstention 2/2. `pnpm test:qa-diff`: NO REGRESSIONS (16 cases).
+  `pnpm test:qa-retrieval`: 64/64 pass.
+- `pnpm build`: exit 0 (actual Next 16.3.6 Turbopack application), with
+  existing JS/TS filesystem tracing warnings; no foundation import scan.
+- `pnpm test:tree-sitter-package`: 8 real production page traces contain
+  all 21 required foundation/runtime/asset files; all 9 grammars parse in
+  a relocated Node worker from another cwd; removing Python fails explicitly.
+- `pnpm check-links`: 266 relative links across 37 Markdown files resolve.
+  `git diff --check`: exit 0. Nothing staged; branch/HEAD unchanged.
+- Linux smoke: WSL2 musl x64, official Node Alpine image digest
+  `sha256:d8d97e479cdc64f052f81f129362168717c59783ade8dcc1abd22e1cca8dbd7c`,
+  verified layer hashes and Node SHA-256
+  `7e027679034844bb06f53bead732673553cf5bb0de424bbbd257b35c989d34b0`;
+  all 9 relocated grammars parsed from cwd `/`, one reused parser,
+  cleanup passed. Temporary Linux runtime/package removed. This tested
+  Linux execution, not Docker Compose or a deployed cloud service.
+
+Foundation limits are provisional: one active analysis per isolate, FIFO
+queue of two, one parser/tree, 1 MiB UTF-8 source ceiling. No production
+worker pool is added; a future host must enforce one parsing worker per
+process. Deadline checks are cooperative during synchronous parsing;
+same-thread timer cancellation cannot preempt it. No 512 MiB global cap
+or measured leak-free claim. Grammar/runtime caches last for the isolate.
+Production relocated-source smoke uses Node 24 native TypeScript stripping;
+future worker hosting must preserve that runtime contract or compile workers.
+
+No schema, SQL, migration, generated DB type, ParseResult v7, IR v1,
+FrameworkView v1, fixture or baseline change. No DB operation, staging,
+commit, push or deployment. Existing JS/TS parsing/resolution unchanged.
+
 ## 4. Exact next approved task
 
-**Phase 5 is formally closed and pushed (2026-11-14…15).** All eight Phase 5
-batch/closeout commits (`59e320b`, `2a7e244`, `1aa9308`, `f7e7ea8`,
-`b339713`, `b66350d`, `3f96a3a`, `f14bb71`) are on `origin/ravi` (= HEAD,
-verified via `git ls-remote`). Phase 6's admission prerequisites and the
-pre-commit hardening batch are implemented and verified in the working tree
-(§3 Phase 6), all user-owned and uncommitted. Audits 5.4 and 5.5 closed with
-no implementation (decisions D12–D13).
-
-Awaiting explicit user approval for, in order:
-
-1. **Committing the Phase 6 working-tree change set** (the admission
-   prerequisite batches + the pre-commit hardening batch, §3 Phase 6 — if
-   approved as its own commit) and **pushing it to `origin/ravi`** —
-   neither executed; no commit or push occurred in the hardening scope.
-2. **Phase 6 — Multi-language parser adapters: the remaining scope**, which
-   starts from the implemented prerequisites and the required design
-   checkpoint:
-
-   **Implemented (uncommitted, §3 Phase 6):** the audit's three admission
-   gates are registry-aware through the one predicate — file admission in
-   `lib/parser/walk.ts`, parsed-file reconstruction in
-   `lib/analysis/load.ts:98`, and retrieval Stage 1 in
-   `lib/ai/retrieval.ts` — plus the stage dispatch seam, the FrameworkView
-   ownership boundary, and the contract/citation/retrieval/express
-   extension-list hardening.
-
-   **Required design checkpoint (pending decision P8):** resolve the
-   adapter-to-persistence seam before implementing the first language
-   adapter. `ParseResult` schema v7 remains the current persistence input
-   (`lib/pipeline/store.ts` `storeResult`); `toIr()` (`lib/ir/convert.ts`)
-   is currently not part of the production ingestion path; do not introduce
-   a second persistence path. Future schema changes stay conditional on
-   actual adapter requirements (known candidates: the `symbols.kind` CHECK
-   in `20261025000000_symbols.sql:12` and the `manifests.ecosystem` CHECK in
-   `20261103000000_repo_metadata.sql:29-31` — neither is required for a
-   Python adapter that maps onto the existing kind vocabulary).
-
-   **First-adapter recommendation: Python**, followed by end-to-end
-   retrieval and QA evaluation (extending `fixtures/golden-qa.json`'s
-   capabilityMatrix with source-level cases), proving the complete pipeline
-   with one adapter rather than implementing six languages in parallel.
+**Stop after the Phase 6 Batch 5 small-repository MVP stabilization.**
+The authenticated p-limit flow is verified on the local checkout. Rerunning
+can require a dashboard reload before the new publication is visible.
+Larger-repository capacity changes, including the measured `answerLoops`
+limits, await separate approval. The [release-readiness checkpoint and local
+runbook](LOCAL_MVP_V1.md) record the audited scope, final gates, local
+prerequisites and suggested commit boundaries. Wait for explicit commit
+authorization. Preserve all uncommitted work.
 
 Still pending from earlier phases, **not approved and not started** (each
 needs its own approval):
@@ -1109,7 +1980,7 @@ needs its own approval):
 | Item | Type | Note |
 |---|---|---|
 | Phase 5 — language-neutral IR | **Closed 2026-11-14; pushed 2026-11-15** | Batches 5.1–5.3 committed (`59e320b`…`b66350d`) plus the routes-contract set (`3f96a3a`) and closeout docs (`f14bb71`); full gate battery green, frozen baselines byte-identical; audits 5.4 and 5.5 closed with no implementation (decisions D12–D13). All pushed — `origin/ravi` = `f14bb71` = local HEAD. |
-| Phase 6 — multi-language parser adapters | **In progress — prerequisites implemented (uncommitted)** | The registry-admission prerequisite is implemented (§3 Phase 6): registry-driven `isCodeFile` + walker classification, the stage dispatch seam (`dispatch.ts`/`js-ts.ts`, JS/TS privately owning ts-morph and the views), all three audit-identified admission gates reading the one registry predicate, and the pre-commit hardening batch (contract round-trip; declarable, citation, retrieval and Express-mount extension lists registry-derived). Full battery green (2026-11-15), frozen baselines byte-identical. Remaining: the adapter-to-persistence seam checkpoint (pending decision P8) — `ParseResult` schema v7 stays the persistence input, `toIr()` is not on the ingestion path, no second persistence path; schema changes conditional on actual adapter requirements (`symbols.kind`, `manifests.ecosystem` CHECKs are the known candidates). First adapter: Python, then end-to-end retrieval + QA evaluation. Commit + push of the working-tree change set awaits approval (§4 item 1). |
+| Phase 6 - multi-language parser adapters | **In progress** | HEAD `be7ef03`; previous work preserved. Producer Batches 1–4 cover the opt-in JS/TS producer, disposable publication runner, managed ingestion and publication-pinned Q&A (§1 checkpoints). Batch 5 verified the small-repository local MVP. Larger-repository capacity work awaits separate approval. |
 | Phase 4 — search completion | **Closed 2026-11-12** | Five batches committed (`230c99a`…`508dd03`) + closeout docs commit; frozen golden baseline byte-identical throughout; NO REGRESSIONS. Known limitations recorded in §3 Phase 4 (zero unanchored discovery cases in the golden dataset; Express conservative withholding; uppercase-only method detection; `isPublicApi` deferred). |
 | `isPublicApi` — public-API surface | **Deferred** (decision needed) | The parser type field (`lib/parser/types.ts:121`) has no database column in any migration, so it is dead at the persistence boundary; no public-API persistence exists; reliable derivation would need entry-point + re-export-chain analysis. Deliberately **not** pulled into Phase 5 scope; any implementation requires a `symbols` migration decision first. |
 | Phase 3A — baseline versioning & regression detection | Resolved — committed as `b3e469f` and pushed | The 2026-11-10 uncommitted change set was committed and, with the Phase 3B measurements (`d152ea5`), pushed to `origin/ravi`; `pnpm test:qa-diff` is live in the `pnpm test` chain. |

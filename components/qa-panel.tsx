@@ -1,12 +1,13 @@
 "use client";
 
-import { useState, useTransition, type FormEvent } from "react";
-import { askQuestionAction, type QAResult } from "@/app/(workspace)/analyses/[id]/actions";
+import { useEffect, useRef, useState, useTransition, type FormEvent } from "react";
+import { askQuestionAction, readCitationSourceAction, type QAResult } from "@/app/(workspace)/analyses/[id]/actions";
 import { parseCitation, stripLineSuffix, type ParsedCitation } from "@/lib/ai/citations";
 import { ExplanationText } from "./explanation-text";
 
 type Props = {
   analysisId: string;
+  publicationId: string | null;
   onReveal: (path: string) => void;
   isPath: (path: string) => boolean;
 };
@@ -18,12 +19,18 @@ const SUGGESTIONS = [
   "How does request handling flow?",
 ];
 
-export function QAPanel({ analysisId, onReveal, isPath }: Props) {
+export function QAPanel({ analysisId, publicationId, onReveal, isPath }: Props) {
   const [question, setQuestion] = useState("");
   const [activeQuestion, setActiveQuestion] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
   const [result, setResult] = useState<Extract<QAResult, { ok: true }> | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [source, setSource] = useState<Awaited<ReturnType<typeof readCitationSourceAction>> | null>(null);
+  const sourceRequest = useRef(0);
+  const sourceFocus = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (source) sourceFocus.current?.focus();
+  }, [source]);
 
   const handleSubmit = (qToAsk?: string) => {
     const q = (qToAsk ?? question).trim();
@@ -31,9 +38,12 @@ export function QAPanel({ analysisId, onReveal, isPath }: Props) {
 
     setActiveQuestion(q);
     setError(null);
+    setResult(null);
+    sourceRequest.current++;
+    setSource(null);
 
     startTransition(async () => {
-      const res = await askQuestionAction(analysisId, q);
+      const res = await askQuestionAction(analysisId, q, publicationId);
       if (res.ok) {
         setResult(res);
       } else {
@@ -53,14 +63,31 @@ export function QAPanel({ analysisId, onReveal, isPath }: Props) {
     return isPath(base) || isPath(token);
   };
 
+  async function openCitation(citation: ParsedCitation) {
+    if (citation.startLine === undefined) {
+      onReveal(citation.path);
+      return;
+    }
+    const file = result?.retrieval.files.find(f => f.path === citation.path);
+    const identity = result?.sourceIdentity;
+    if (!file || !identity) return;
+    const request = ++sourceRequest.current;
+    setSource(null);
+    const response = await readCitationSourceAction(analysisId, publicationId, {
+      ...identity, path: citation.path, contentHash: file.contentHash,
+      startLine: citation.startLine, endLine: citation.endLine ?? citation.startLine,
+    }).catch(() => ({ ok: false as const, error: "Could not open the cited source." }));
+    if (request === sourceRequest.current) setSource(response);
+  }
+
   const renderCitation = (token: string) => {
-    const parsed: ParsedCitation = parseCitation(token);
+    const parsed = result?.citations.find(c => c.raw === token) ?? parseCitation(token);
     return (
       <button
         type="button"
-        onClick={() => onReveal(parsed.path)}
+        onClick={() => void openCitation(parsed)}
         className="inline-flex items-center gap-0.5 rounded-[2px] bg-raised px-1 py-0.2 font-mono text-[11px] text-accent hover:underline"
-        title={`Reveal ${parsed.path}${parsed.startLine ? ` at lines ${parsed.startLine}-${parsed.endLine}` : ""}`}
+        title={parsed.startLine === undefined ? `Reveal ${parsed.path} on the map` : `Open cited source in ${parsed.path}`}
       >
         <span>{parsed.path}</span>
         {parsed.startLine !== undefined && (
@@ -75,6 +102,26 @@ export function QAPanel({ analysisId, onReveal, isPath }: Props) {
 
   return (
     <div className="flex flex-col space-y-3 px-3 py-3 text-[11px]">
+      {source && (
+        <section ref={sourceFocus} tabIndex={-1} aria-label="Cited source" className="rounded border border-line bg-canvas p-2">
+          {source.ok ? (
+            <>
+              <h3 className="mb-2 font-medium">{source.source.path} · lines {source.source.startLine}–{source.source.endLine}</h3>
+              <pre className="overflow-x-auto">
+                {source.source.lines.map((line, offset) => {
+                  const number = source.source.firstLine + offset;
+                  return (
+                    <code key={number} data-cited={number >= source.source.startLine && number <= source.source.endLine}
+                      className="block data-[cited=true]:bg-raised data-[cited=true]:text-accent">
+                      <span className="mr-2 select-none text-fg-muted">{number}</span>{line || " "}
+                    </code>
+                  );
+                })}
+              </pre>
+            </>
+          ) : <p role="alert">{source.error}</p>}
+        </section>
+      )}
       <form onSubmit={handleForm} className="space-y-1.5">
         <label htmlFor="repo-qa-input" className="block text-fg font-medium">
           Ask this repository
@@ -178,9 +225,9 @@ export function QAPanel({ analysisId, onReveal, isPath }: Props) {
                   <button
                     key={`${c.raw}-${idx}`}
                     type="button"
-                    onClick={() => onReveal(c.path)}
+                    onClick={() => void openCitation(c)}
                     className="inline-flex items-center gap-1 rounded-[2px] border border-line bg-surface px-1.5 py-0.5 font-mono text-[10px] text-accent hover:bg-raised"
-                    title={`Highlight ${c.path} on canvas`}
+                    title={c.startLine === undefined ? `Reveal ${c.path} on the map` : `Open cited source in ${c.path}`}
                   >
                     <span>{c.path}</span>
                     {c.startLine !== undefined && (

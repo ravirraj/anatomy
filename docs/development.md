@@ -3,6 +3,10 @@
 Reproducible setup, the commands that exist, and how to extend each part of
 the system.
 
+For the accepted small-repository workflow, use the
+[Local MVP v1 runbook](LOCAL_MVP_V1.md). It covers local-only migrations,
+validator setup and the browser smoke test.
+
 ---
 
 ## 1. Prerequisites
@@ -155,7 +159,9 @@ re-runnable and will not double-apply.
 The Supabase dashboard's SQL editor accepts the migrations in filename order.
 They are ordinary SQL and need no extensions beyond what Supabase provides.
 
-The eight migrations, in order:
+The original eight migrations, in order. The
+[Local MVP runbook](LOCAL_MVP_V1.md#start-a-fresh-local-development-session)
+records the complete local migration requirement.
 
 | File | What it does |
 |---|---|

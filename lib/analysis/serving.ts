@@ -132,7 +132,7 @@ async function readAnnotations(db: Db, scope: FrozenScope, paths: ReadonlyMap<st
   }
 }
 
-export async function loadServingAnalysis(db: Db, pin: ManagedPointer) {
+export async function loadServingAnalysis(db: Db, pin: ManagedPointer, options?: { includeSemantics?: boolean }) {
   const initial = await readSnapshot(db, pin);
   const { snapshot, rowCount, physicalBytes } = initial;
   const { scope, freezeToken } = snapshot;
@@ -223,5 +223,8 @@ export async function loadServingAnalysis(db: Db, pin: ManagedPointer) {
   if (projected.size !== 0 || paths.size !== result.files.length) throw new AnalysisLoadError("physical-reconstruction");
   const modelRoles = await readAnnotations(db, scope, paths);
   await recheck();
-  return { result, modelRoles };
+  return {
+    result, modelRoles,
+    ...(options?.includeSemantics ? { semantics: validated.envelope.semantics } : {}),
+  };
 }

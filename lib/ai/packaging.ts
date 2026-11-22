@@ -1,3 +1,4 @@
+import { withinQuestionPublication, type QuestionPublication } from "../analysis/question-publication.ts";
 // Packaging, configuration and entry-point evidence for retrieval.
 //
 // This module answers one question: given a query and an analysis, which of
@@ -253,6 +254,7 @@ export async function loadPackagingEvidence(
   db: Db,
   analysisId: string,
   rawQuery: string,
+  publication?: QuestionPublication,
 ): Promise<PackagingEvidence> {
   const tokens = extractQueryTokens(rawQuery);
   if (tokens.length === 0) return NOT_RELEVANT;
@@ -263,7 +265,7 @@ export async function loadPackagingEvidence(
   type PackagingTable = "manifests" | "dependencies" | "config_references" | "entry_points";
   const read = async <T>(table: PackagingTable, columns: string): Promise<T[] | null> => {
     try {
-      const { data, error } = await db.from(table).select(columns).eq("analysis_id", analysisId);
+      const { data, error } = await withinQuestionPublication(db.from(table).select(columns).eq("analysis_id", analysisId), publication);
       if (error) return null;
       return (data ?? []) as T[];
     } catch {
@@ -304,10 +306,10 @@ export async function loadPackagingEvidence(
       .slice(0, MAX_MANIFESTS);
 
     const manifestPaths = ranked.map(({ m }) => m.path);
-    const { data: fileRows } = await db
+    const { data: fileRows } = await withinQuestionPublication(db
       .from("files")
       .select("path, content_status")
-      .eq("analysis_id", analysisId)
+      .eq("analysis_id", analysisId), publication)
       .in("path", manifestPaths);
     const statusByPath = new Map<string, ManifestStatus>(
       (fileRows ?? []).map((f) => [f.path, f.content_status as ManifestStatus]),

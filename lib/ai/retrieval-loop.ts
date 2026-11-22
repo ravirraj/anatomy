@@ -1,3 +1,6 @@
+import { withinQuestionPublication, type QuestionPublication } from "../analysis/question-publication.ts";
+import type { SemanticFactsV1 } from "../semantic/types.ts";
+import type { BackfillDeps } from "../content/read.ts";
 /**
  * Bounded iterative retrieval (Phase 6 of the coverage-driven Q&A plan).
  * Runs the existing deterministic retrieval pipeline, evaluates coverage
@@ -645,7 +648,10 @@ export async function retrieveWithCoverageLoop(
   analysisId: string,
   rawQuery: string,
   budget: RetrievalLoopBudget = {},
+  context?: { publication: QuestionPublication; semantics?: SemanticFactsV1; backfill?: Omit<BackfillDeps, "publication"> },
 ): Promise<IterativeRetrievalResult> {
+  const publication = context?.publication;
+  const backfill = { ...context?.backfill, publication };
   const startedAt = performance.now();
   const { maxPasses, scoreFloor, adaptive, conceptIndex: providedIndex, ...retrievalBudget } = budget;
   const useAdaptive = adaptive !== false;
@@ -660,7 +666,7 @@ export async function retrieveWithCoverageLoop(
       conceptIndex = providedIndex ?? null;
     } else {
       try {
-        conceptIndex = await buildConceptIndexForAnalysis(db, analysisId);
+        conceptIndex = await buildConceptIndexForAnalysis(db, analysisId, publication);
       } catch {
         conceptIndex = null;
       }
@@ -668,7 +674,7 @@ export async function retrieveWithCoverageLoop(
   }
 
   // Pass 0: the unchanged deterministic pipeline, now concept-aware.
-  const base = await retrieveGroundedContext(db, analysisId, rawQuery, retrievalBudget, conceptIndex);
+  const base = await retrieveGroundedContext(db, analysisId, rawQuery, retrievalBudget, conceptIndex, backfill, context?.semantics);
   let windows: RetrievedWindow[] = [...base.windows];
   let totalCharacters = base.totalCharacters;
 
@@ -896,6 +902,8 @@ export async function retrieveWithCoverageLoop(
         query,
         { ...retrievalBudget, isIterativePass: true },
         conceptIndex,
+        backfill,
+        context?.semantics,
       );
       // Absorb the focused pass's symbol rows so files newly introduced by
       // this pass carry their exact appendix cost at merge time (appendix
@@ -1073,10 +1081,10 @@ export async function retrieveWithCoverageLoop(
     } else {
       const idSet = new Set(ids);
       try {
-        const { data } = await (db as unknown as { from: (t: string) => { select: (c: string) => { eq: (k: string, v: string) => Promise<{ data: unknown; error: unknown }> } } })
+        const { data } = await withinQuestionPublication(db
           .from("symbols")
           .select("file_id, name, kind, line, end_line, exported, export_kind, signature, return_type, documentation")
-          .eq("analysis_id", analysisId);
+          .eq("analysis_id", analysisId), publication);
         const rows = (data ?? []) as Record<string, unknown>[];
         const pathById = new Map(windows.map((w) => [w.fileId, w.path]));
         symbolsState = rows

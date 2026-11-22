@@ -25,9 +25,9 @@ The approved ordering (November 2026):
 Long-term target: one shared ingestion infrastructure, multiple
 language-specific parser adapters, framework-specific adapters, one canonical
 repository model, one shared relationship graph, one shared retrieval and
-Q&A engine. Tree-sitter remains a *candidate* technology for future
-language adapters — it has **not** been selected (pending decision P9 in
-[DECISIONS.md](DECISIONS.md)).
+Q&A engine. Tree-sitter WASM is selected for future adapters by the approved
+Batch 3 foundation (decision D14); existing JS/TS remains on ts-morph.
+No additional language adapter has been implemented.
 
 ### The phases
 
@@ -38,7 +38,7 @@ language adapters — it has **not** been selected (pending decision P9 in
 | 3 | **Retrieval quality & performance measurement** | **Complete** — 3A baseline + comparator (`b3e469f`) and 3B retrieval measurements (`d152ea5`), committed and pushed; the 2026-11-09 audit's further plan items (P2/P3/P5, O1–O4) were recorded as candidates and never approved | Phase 1 |
 | 4 | **Source-content & search completion** (symbol and full-text search) | **Complete** (2026-11-12, branch `ravi`) | Phase 1 |
 | 5 | **Language-neutral intermediate representation** | **Complete** (2026-11-14, branch `ravi`) | Phase 1 |
-| 6 | **Multi-language parser adapters** (Python, Go, Java, Rust) | **In progress** — admission prerequisite batches implemented, uncommitted (branch `ravi`) | Phase 5 |
+| 6 | **Multi-language parser adapters** (Python, Go, Java, Rust) | **In progress** — prerequisites committed as `be7ef03`; follow-up Batches 1/2/3 uncommitted on `phase6-language-adapters` | Phase 5 |
 | 7 | **Framework adapters** (Django, FastAPI, Gin, Spring) | Planned | Phase 6, per language |
 | 8 | **Product completion & public release** (demo deployment, licence, repository evolution) | Planned | Phases 1–4 |
 
@@ -221,42 +221,100 @@ language-specific semantics belong in adapters and IR extensions, never
 flattened into misleading common edges; and no speculative persistence
 abstraction or database migration was introduced. No new parsing
 technology was adopted in this phase; tree-sitter remains an unselected
-candidate (pending decision P9).
+candidate at Phase 5 closure (subsequently adopted in D14).
 
-### Phase 6 — Multi-language parser adapters (in progress: prerequisite batches implemented, uncommitted)
+### Phase 6 — Multi-language parser adapters (managed ingestion and publication-pinned Q&A)
 
 One parser adapter per language, each producing the Phase 5 representation
 with its own resolver reasons, symbol extraction, graph integration and
 fixture corpus ([TODO.md](../TODO.md) §4.2): **Python, Go, Java, Rust**, in
 that order of demand. Nothing is promised before its fixtures demonstrate it.
 
-**Progress (2026-11-15, verified but uncommitted on `ravi`):** the
-registry-admission prerequisite is implemented — registry-driven
-`isCodeFile` and walker classification (`lib/parser/walk.ts`), the
-language-neutral stage dispatch seam (`lib/parser/dispatch.ts` +
-`lib/parser/js-ts.ts`, the JS/TS stage privately owning the ts-morph handle
-and the view builder), and the pre-commit hardening batch (contract
-round-trip stability; the declarable, citation, retrieval and Express-mount
-extension lists all derived from the registry). All three audit-identified
-admission gates (`walk.ts`, `lib/analysis/load.ts:98`, retrieval Stage 1)
-read the one registry-derived predicate. Full evidence:
+**Progress (2026-11-15):** registry-aware admission, stage dispatch,
+FrameworkView ownership and prerequisite hardening are committed as `be7ef03`.
+All three admission gates use the registry-derived predicate. On
+`phase6-language-adapters`, Batch 1 symbol persistence repair is reviewed
+and uncommitted. Batch 2 is implemented and verified, also uncommitted:
+stages emit `ConfigReport[]`, keeping resolvers private. Reports merge in
+stable path order; identical duplicates collapse and contradictory reports
+fail loudly without losing diagnostic order or content. JS/TS fixtures stay
+byte-identical (14/14), admission tests pass (38/38), adapter-view tests pass
+(500/500), and full tests/typecheck/lint/links pass. The existing QA baseline
+remains 15 PASS / 1 WARN / 0 FAIL. Evidence:
 [PROJECT_STATE.md](PROJECT_STATE.md) §3 Phase 6.
 
-Prerequisites verified by the Phase 5 audits (5.4/5.5; decisions D12–D13):
+Batch 3 integrates the approved pinned WASM runtime and nine reviewed
+grammars, strict syntax gate, exclusive leases, lifecycle tests and scoped
+Next production tracing. All 14 foundation checks pass; the actual build
+packages all 21 required files in 8 page traces, and relocated execution
+passes on Windows and musl Linux. Existing 14 fixtures remain byte-identical.
+No adapter is registered and no API/schema/version change was introduced.
+Full evidence and limits: [PROJECT_STATE.md](PROJECT_STATE.md) §3 Batch 3.
 
-1. **Registry-aware file admission** — `lib/parser/walk.ts` —
-   **implemented (uncommitted)**.
-2. **Registry-aware parsed-file reconstruction** — `lib/analysis/load.ts` —
-   **implemented (uncommitted)** through the shared registry predicate.
-3. **Registry-aware retrieval Stage 1 admission** — `lib/ai/retrieval.ts` —
-   **implemented (uncommitted)** through the shared registry predicate; the
-   citation and derived-reference extension lists additionally read the
-   registry directly.
+Batch 4B.4 subsequently approved dedicated semantic storage and fenced
+staging/freeze/seal publication. Batch 4B.5.1 implements only pure codecs and a
+typed storage profile: J/M text, signed-zero and presence handling, a bounded
+compatibility supplement and explicit transient projection. New tests are
+41/41 and 33/33, including all fourteen fixture round trips. Production storage,
+loading, admission and all contract versions remain unchanged. Physical SQL
+mapping and database integrity/publication work require Batch 4B.5.2 approval.
+**Batch 4B.5.2 is implemented, uncommitted:** amended publication profile,
+37 additive tables, compatibility ownership/uniqueness, typed integrity, RLS,
+local generated types and 79 disposable database checks. Multiple attempts may
+coexist; only active sealed data is visible. Historical NULL ownership remains
+compatible. **Batch 4B.5.3 adds staging writer/fencing RPCs**, one approved migration,
+bigint compatibility measurements and publication-scoped lossless headers.
+All 30 semantic and 13 compatibility families are exercised in 38 grouped
+disposable database checks; 10 writer unit checks pass. No production JS/TS
+semantic producer is integrated. No freeze, seal, completion, loading or remote
+operation. Batch 4B.5.4A audited lifecycle semantics. Batch 4B.5.4B adds
+separate serving and candidate pointers, an immutable expected chunk manifest
+and atomic freeze. 4B.5.4C adds the bounded physical inverse and validation of
+frozen rows. Batch 4B.5.4D adds independent attestation and atomic serving
+cutover. The 4B.5.5A design separates model classifications from immutable
+publication data. 4B.5.5B.1 adds the Node PostgreSQL transport for the
+dedicated backend identity. 4B.5.5B adds annotation storage and its isolated
+insert-once operation. 4B.5.5C.1 adds the caller-authorized serving snapshot
+and complete-key page RPCs. 4B.5.5C integrates canonical loading with the
+exact-file annotation projection. 4B.5.5D integrates publication-scoped
+lookup and persistence for explanations. The producer and its ingestion
+integration are tracked in the following batches.
 
-Plus one design checkpoint before the first adapter: resolve the
-adapter-to-persistence seam (pending decision P8) — `ParseResult` schema v7
-stays the persistence input, `toIr()` is not added to the ingestion path
-without an explicit decision, and no second persistence path is introduced.
+**Producer Batch 1 (2026-11-17, uncommitted):** the opt-in JS/TS
+SemanticFacts v1 producer behind `parseRepositoryEnvelope`/
+`parseSelectionEnvelope` — 18 producer checks green; production parsing,
+storage and loading unchanged (evidence: [PROJECT_STATE.md](PROJECT_STATE.md)
+§1 Batch 1 checkpoint). **Producer Batch 2 (2026-11-18, uncommitted):** the
+disposable end-to-end publication runner
+`scripts/test-semantic-js-ts-publication-e2e.ts` drives real producer facts
+through the existing lifecycle — create, install, chunks, freeze,
+independent physical validation, attestation, atomic seal, canonical
+serving reconstruction — plus the §8 failure matrix; 30/30 checks green
+twice on a task-owned disposable project that was then removed without
+backup (zero containers/volumes). It adds no schema, contract, storage,
+serving, writer or loader surface and is not registered in `package.json`.
+Production integration was outside Batch 2. Evidence:
+[PROJECT_STATE.md](PROJECT_STATE.md) §1 Batch 2 checkpoint.
+
+**Producer Batch 3** wires newly submitted and explicitly rerun repositories
+through managed publication. A database lease fences execution while the
+prior result remains eligible. The service writer stages and freezes the
+candidate. A subprocess with the dedicated validator login verifies the
+physical rows, attests, and atomically seals.
+
+**Producer Batch 4** pins the shared Q&A path to the serving publication
+and scopes its reads, citations and answer cache to that identity. Validated
+JS/TS declaration locations supplement existing retrieval when their source
+hashes match. Historical analyses keep their compatibility path.
+Batch 5 verified the local small-repository MVP through fresh sign-in,
+submission and rerun, real Gemini Q&A, pinned citation excerpts and
+failure recovery. A rerun can require a dashboard reload. The independent
+answerLoops ingestion budget limits remain open for separate capacity work.
+All existing follow-up changes remain uncommitted.
+
+The P8 persistence design is approved (D15). The production envelope
+contains the durable `ParseResult` schema v7 and JS/TS SemanticFacts.
+`toIr()` is outside ingestion.
 Schema changes stay conditional on actual adapter requirements (the
 `symbols.kind` and `manifests.ecosystem` constraints are the known
 candidates). First-adapter recommendation: **Python**, followed by

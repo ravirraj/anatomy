@@ -238,8 +238,13 @@ shared settings), and a stage that cannot parse an admitted candidate fails
 loudly instead of silently dropping it. The JS/TS stage (`lib/parser/js-ts.ts`)
 privately owns the ts-morph handle and the FrameworkView builder; the generic
 assembly (`index.ts`) imports no parser library and reads no syntax handle.
+The stage boundary carries `configs: ConfigReport[]`, never a resolver.
+The JS/TS stage snapshots reports after all resolution consumers finish.
+Dispatch sorts reports by path, collapses exact same-path/diagnostic-array
+duplicates, rejects conflicting same-path reports, and preserves diagnostic
+order. Zero-stage runs emit empty reports; other merge ordering is unchanged.
 
-`parseSelection` creates one ts-morph `Project` with `skipFileDependencyResolution`
+The JS/TS stage creates one ts-morph `Project` with `skipFileDependencyResolution`
 and `noResolve`, so the compiler does not resolve anything: **every import
 outcome is classified by Anatomy's own resolver, not by the compiler's.**
 
@@ -637,6 +642,35 @@ again is instant even if the browser forgot.
 - A Clerk application.
 - A model provider.
 
+The optional annotation transport is a Node-only PostgreSQL connection with
+a separate login. It exposes a fixed identity probe, annotation persistence
+and cleanup. The annotation table binds each model role to a single managed
+file. Members can read annotations for the current sealed publication.
+The fixed writer operation takes the analysis lock, checks its serving
+pointer and returns the first committed role for the file. An isolated
+non-login role owns the function. Set ANATOMY_ANNOTATION_DATABASE_URL only in the server environment
+and provide ANATOMY_ANNOTATION_DATABASE_CA when the endpoint's certificate
+requires an explicit PEM trust root. Verified TLS is required outside
+literal loopback. Each Node process has at most two pooled connections.
+Select and verify the endpoint and total connection budget for the eventual
+deployment before provisioning credentials.
+
+The serving read RPCs run as the authenticated Clerk-token caller under
+the existing policies. The snapshot verifies serving eligibility, returns
+PostgreSQL's commitment preimage and measures bounded physical input.
+The page RPC rechecks the pinned publication and freeze token and returns
+complete-key pages from the immutable writer catalog, with explicit byte
+limits. The canonical loader validates those pages using the physical
+inverse, projects ParseResult v7 and reads annotations by exact file ID.
+It rechecks the serving identity after both reads. Analyses with a null
+serving pointer use the legacy reader.
+
+Explanation actions scope file, neighbor and folder reads to the same
+serving publication. A target convention role takes precedence over its
+annotation. On classification, the dedicated writer returns the stored
+winner before the explanation prompt is built. Managed source reads retain
+the sealed file's status, and a final serving recheck gates the response.
+
 ### 10.2 Trade-offs taken
 
 | Decision | Why | What it costs |
@@ -662,13 +696,8 @@ retention/pruning policy documented in §11.6.
 
 ## 11. Current state of the retrieval and Q&A path (as implemented)
 
-> This section records the *implemented* state of the repository-wide Q&A
-> path, last verified on branch `ravi` at `e78ee56` (2026-11-06), with the
-> answer-cache retention path (§11.6) verified against the uncommitted F7
-> work and the running local Supabase (2026-11-09); see
-> [PROJECT_STATE.md](PROJECT_STATE.md). The
-> rest of this document describes the system paragraphs above it; the only
-> future-tense text in this section is §11.5. Deep design narrative lives in
+> The Phase 6 Batch 4 verification is recorded in
+> [PROJECT_STATE.md](PROJECT_STATE.md). Deep design narrative lives in
 > [ai-system.md](ai-system.md) and [coverage-audit.md](coverage-audit.md);
 > decision reasoning lives in [DECISIONS.md](DECISIONS.md).
 
@@ -677,6 +706,7 @@ retention/pruning policy documented in §11.6.
 ```
 UI question
   → askQuestionAction            app/(workspace)/analyses/[id]/actions.ts
+  → pin serving identity         lib/analysis/question-publication.ts
   → retrieveWithCoverageLoop     lib/ai/retrieval-loop.ts   (deterministic, no LLM)
       pass 0: retrieveGroundedContext   lib/ai/retrieval.ts
       evaluateCoverage                  lib/ai/coverage.ts
@@ -686,7 +716,7 @@ UI question
       budget enforced across passes)
   → formatRetrievedContext       lib/ai/retrieval.ts
   → answerQuestion               lib/ai/tasks.ts
-      cache read (sha256 of task + PROMPT_VERSION + model + normalised input)
+      cache read (task, prompt version, model, rendered input and serving identity)
         hit  → citations re-verified before serving
         miss → complete() LLM call → verify → cache write
   → verifyCitationsEvidence      lib/ai/citations.ts     (line- + hash-bound)
@@ -702,6 +732,26 @@ entry points. A missing-category evaluation drives the focused follow-up
 queries; their vocabulary comes from `CATEGORY_QUERY_WORDS` in
 `lib/ai/retrieval-loop.ts`, which carries both planner categories and
 taxonomy role ids.
+
+For Q&A, the page sends the publication ID of its map. The server compares it
+with the caller-authorized serving identity. Concept discovery, focused
+retrieval passes, packaging, source windows and the citation allowlist all
+filter rows by organization, analysis and publication. Historical analyses
+use null publication ownership and their revision and run timestamps.
+Source reads check the indexed hash and revision before backfill. A managed
+file may keep its immutable `absent` marker even when the content store has
+the bytes. Q&A resolves that exact file under caller RLS, reads hash-verified
+bytes through the existing backend client, then rechecks the file under caller
+RLS before using the bytes. Answer-cache entries are isolated by serving
+identity. The request rechecks identity and source eligibility around cache
+and model operations and before returning an answer.
+
+The existing managed serving loader supplies validated SemanticFacts once
+per question. Query-matched repository declaration sites can seed up to 32
+additional candidates per retrieval pass when the source path and SHA-256
+match an eligible file. They use the existing symbol ranking and verified
+source windows. Citation syntax, range checks, and package budgets still apply.
+Managed requests currently pay the cost of bounded envelope reconstruction.
 
 ### 11.2 The role taxonomy
 
@@ -757,15 +807,234 @@ What exists today (Phase 5, committed): the canonical IR contract
 extraction coverage (`lib/ir/languages.ts` — only JS/TS has an extraction
 adapter), the FrameworkView contract, and the view-fed adapter migration
 (decision D13: one shared retrieval/graph/Q&A engine; registry-aware
-admission). Implemented on top of it, uncommitted (Phase 6 prerequisites):
-registry-driven file admission and the language-neutral stage dispatch seam
-(`lib/parser/dispatch.ts`, `lib/parser/js-ts.ts`) — the walker admits by the
-registry, groups candidates by stage, and the JS/TS stage privately owns the
-ts-morph handle and the view builder. Still outstanding before the first
-adapter persists files: registry-aware parsed-file reconstruction in
-`lib/analysis/load.ts`, the retrieval Stage 1 admission gate, and the
-adapter-to-persistence seam checkpoint (pending decision P8).
-Tree-sitter remains an unselected candidate (pending decision P9).
+admission). Registry-driven admission and stage dispatch are committed as
+`be7ef03`; loading and retrieval already use the shared admission predicate.
+The uncommitted Batch 2 cleanup removes the JS/TS Resolver from dispatch
+and assembly, replacing it with deterministically merged configuration facts.
+Batch 1 symbol persistence repair remains separately reviewed and uncommitted.
+No additional language parser exists. The P8 semantic persistence design is
+approved in D15; production integration remains pending. ParseResult v7 stays
+the production persistence input without adding IR-first persistence.
+
+Batch 4B.5.1 adds pure `lib/semantic/storage-codec.ts` and `storage-profile.ts`.
+J is a JSON string token in text; M is canonical validated metadata text.
+Explicit presence flags and allowlisted signed-zero markers preserve DTO
+representation. The profile describes publication/context ownership, unchanged
+semantic IDs, deterministic subordinate ordinals, typed dependencies and order.
+Nested encoded values support pure reconstruction tests; they are not the
+future physical relational rows or a second semantic model. SQL lowering and
+FK dependency planning are implemented by the staging writer described below.
+
+The compatibility supplement stores original root, config reports, environment
+declarations, optional public-API flags, original dependency projects and
+object-key layout. It does not
+duplicate a full ParseResult. Main collections retain their input order and
+optional fields. Transient candidates require explicit projection with a
+payload-free exclusion report. No current store/load/content code calls these
+modules. All five existing model/envelope versions remain unchanged.
+
+The approved MVP keeps one analysis row per repository and one replacement
+compatibility set per analysis; old results may be unavailable during rebuild.
+The explicitly approved 4B.5.2 amendment supersedes that storage restriction:
+multiple publication attempts may coexist, with only an active sealed result
+readable. Application publication switching remains later work. A checked
+publication key represents legacy NULL for composite uniqueness/FKs; this is
+an internal relational discriminator, not a semantic ID.
+Before 4B.5.2, file/edge/route/manifest uniqueness did not permit concurrent
+staged compatibility versions. The publication-scoped indexes below supersede
+that restriction. Atomic freeze/seal remains future database work.
+The sealed-metadata codec validates representation, not a real commit or proof
+of semantic correctness. It introduces no writer or loader integration.
+
+Batch 4B.5.2 adds the physical schema in three ordered 20261115 migrations:
+30 normalized semantic tables, 3 publication/control tables and 4 compatibility
+supplement tables. Organization/analysis/publication and context keys use real
+composite FKs; relation endpoints and evidence premises use typed nullable
+columns, not polymorphic strings. Input/subordinate ordinals preserve ordering.
+Declarations/signatures/calls retain their deterministic IDs and distinct
+occurrences. J/M text, optional masks, position-specific zero markers and typed
+scalar residuals preserve information PostgreSQL text/JSONB otherwise loses.
+Coverage zero markers are metadata, not a second copy of coverage facts.
+
+Compatibility tables retain native reader columns. Separate legacy-NULL and
+managed path indexes allow same-path staging versions. A checked reserved-zero
+publication key makes NULL-safe child ownership enforceable. File roles derive
+scope from their sole file parent. Templates/unresolved entries use guarded
+nullable path references; resolved managed records cannot borrow another
+publication's files/manifests. No historical data is rewritten or backfilled.
+
+Explicit RLS/grants and a fixed-search-path, organization-authorized visibility
+helper hide managed data unless its publication is active/sealed and the
+analysis is complete. Restrictive policies tighten existing compatibility
+policies; legacy unmanaged behavior remains. Service-role bypass is intentional
+and alone does not imply fencing. The 4B.5.3 RPC/guard layer below supplies
+staging orchestration; freeze/seal remains unimplemented.
+Canonical metadata, raw-byte spans, ownership cycles beyond self-links, child
+cardinalities and semantic evidence still require the future validation/seal
+boundary. Existing multi-request loaders are not atomic publication readers.
+
+Migrations/type generation are verified only in a positively identified
+disposable local Supabase project, with authenticated HTTP RLS requests and
+legacy relationship embeds (79 checks). No production schema or runtime
+integration is changed. Later rollout must plan existing-table lock/index costs,
+validate old data without rewriting it, and keep managed ingestion disabled
+until fencing/sealing/loading is approved. Rollback is feature-disable/forward
+repair: do not drop populated tables or restore global path uniqueness while
+multiple publication versions exist. No operational garbage collector is added.
+Batch 4B.5.3 implements only publication staging and SQL lowering. Its one
+additive migration widens compatibility measurements to bigint (managed values
+remain JavaScript safe integers) and adds projects_json/coverage_json text to
+the publication supplement. The columns remain nullable for old rows; new
+writer payloads require both. Canonical codec text preserves exact headers,
+signed zero, escaped NUL/lone surrogates and skipped-file diagnostics. Typed
+residuals retain exceptional native text leaves without changing legacy readers.
+
+The reusable writer service lives in lib/semantic/writer.ts. Separate lowering,
+physical table/FK catalog and deterministic SCC chunk planning keep database
+logic out of analyzers. The planner bounds the lowered graph and sends at most
+500 rows/512 KiB per transaction. Recursive dependency groups commit together;
+missing dependencies or oversized groups fail before creation. These limits
+are provisional safety budgets, not measured production capacity.
+
+Service-only fixed-search-path RPCs lock the analysis before its publication,
+allocate attempts, supersede prior staging attempts and link the current
+staging pointer. Linking hides earlier results; it is not serving activation.
+Every chunk verifies exact ownership/attempt/state and the declared envelope
+digest. Static SQL dispatch writes data and per-collection counts, forces all
+deferred FKs immediate and then inserts the chunk receipt in the same
+transaction. A global ordered stream uses collection=files for receipts;
+normalized collection counts remain independently named. Equal retries return
+the receipt, conflicting retries fail, and failed transactions leave neither
+data nor receipt. Failure/cancellation serialize on the same locks and cannot
+be revived by workers. Ambiguous transport errors remain explicitly resumable.
+
+Direct service writes to normalized/control/supplement tables are revoked.
+Database guards stop legacy inserts/updates/deletes on managed analyses while
+leaving unmanaged ingestion available. File-role writes additionally validate
+their sole parent publication inside the RPC. Function owners are trusted
+administrators; a client-set session flag cannot bypass the guards.
+
+All 30 semantic and 13 compatibility table families are exercised using valid
+contract fixtures. At the end of Batch 4B.5.3, production parsing and legacy
+storage still used the historical pipeline.
+This batch does not add freeze, read-back validation, seal, completion, semantic
+loading, retrieval/graph integration or any language adapter. Those require
+separate approvals beginning with the lifecycle work below.
+
+Batch 4B.5.4B reserves active_publication_id for serving. The private
+candidate_publication_id fences the replacement independently. Completed
+analysis metadata continues to describe the prior result during replacement,
+including the legacy NULL-publication result before the first managed seal.
+Candidate termination clears only its fence. Initial attempts record failed
+analysis status when they terminate without a prior complete result.
+
+The writer allocates against a caller request UUID and installs an immutable
+versioned plan. It records the complete ordered chunk descriptors and explicit
+counts for all physical table families. The database checks each chunk against
+its descriptor and writes the data, receipt and logical counters atomically.
+Freeze locks analysis then publication, compares the full ordered receipts
+and verifies logical and physical counts. It records the commitment and
+frozen timestamp in the same transaction as the state change. Frozen rows
+remain hidden.
+
+Batch 4B.5.4C adds a backend query interface with exact organization,
+analysis, publication and attempt scope and primary-key pagination. The
+pure inverse restores semantic facts and ParseResult from stored physical
+rows. It restores compatibility layout, validates the DTO and hashes
+UTF-8 canonicalJson with array order and no newline. It then replays
+planner/mapping version 1 and compares chunk descriptors and every
+normalized physical row. The comparison accounts for database defaults
+and the managed absent/excluded content status. The validator rechecks
+candidate eligibility before returning. This verification runs under
+bounded row, field, query and memory estimates.
+
+Batch 4B.5.4D separates attestation and sealing privileges from the writer's
+service role. The NOLOGIN validator role grants reads limited to current
+frozen candidates and execution of the attestation and seal functions.
+A separate login is provisioned outside these migrations. It is supplied
+only to the process that runs the existing physical read-back, with no
+writer membership or authenticator grant.
+
+Immutable attestations bind exact scope, frozen commitment, actual ordered
+receipts, digest, versions and prior serving identity. Both RPCs lock analysis
+then publication. Seal verifies the stored proof and commits publication
+state, serving cutover, candidate clearing and completion metadata together.
+Repeated sealing returns the stored publication outcome. The compatibility
+completion projection keeps legacy JSONB representable while the frozen
+header preserves exact source values and layout. The application loader
+is a later gate.
+
+#### Managed production ingestion
+
+Repository submission, explicit reruns and the CLI share
+`claimAnalysis` and `continueRun` in [run.ts](../lib/pipeline/run.ts).
+The claim RPC locks the analysis before retiring a stale candidate. It
+keeps the last completed status, revision and metadata intact during a
+replacement. The run UUID also serves as the publisher request UUID.
+Only one callback can execute a claim. Candidate creation checks that
+same lease under the row lock. Existing candidate fences govern all
+subsequent writes. Taking over a stale run fences its candidate before a
+new run can begin.
+
+The pinned GitHub revision and repository key enter the existing opt-in
+JS/TS producer. The durable projection removes transient non-code
+candidates according to the existing storage contract. Source bodies use
+the existing hash-addressed writer. Physical publication rows use the
+existing compatibility content state and preserve the durable ParseResult
+v7 shape.
+
+After freeze the application starts a Node 24 subprocess with only the
+publication scope and dedicated validator connection settings. The
+subprocess checks its database identity, uses bounded physical reads,
+and calls the existing attestor and seal RPC. It receives no service
+writer credential. The application process supplies the validator
+connection settings, so both credentials are trusted at the application
+host boundary. Atomic seal and candidate termination release the lease
+alongside the pointer update. A failed replacement leaves the previous
+completed result eligible, including an unmanaged legacy result.
+
+The backend must be run from the application root with the validator
+source and dependencies installed. Apply the reviewed migrations in the
+target environment and provision a dedicated database login named
+`anatomy_publication_validator_login` with only the
+`anatomy_publication_validator` role inherited. Configure
+`ANATOMY_PUBLICATION_VALIDATOR_DATABASE_URL` as a server-side direct
+PostgreSQL connection and optionally set
+`ANATOMY_PUBLICATION_VALIDATOR_DATABASE_CA`. Non-loopback connections
+require verified TLS. A deployment must provision these settings before
+starting managed ingestion. The existing five-minute stale-run window
+still applies, and the child has a two-minute deadline.
+
+Batch 3 adds the private Tree-sitter WASM foundation (decision D14), not an
+adapter. `lib/parser/tree-sitter/manifest.ts` pins nine official grammar
+variants and `web-tree-sitter@0.27.2`; assets and MIT notices live under
+`lib/parser/tree-sitter/assets/`. Hashes are verified before loading, then
+ABIs are checked exactly. No automatic substitution occurs.
+
+`runtime.ts` owns one initialization promise and one loading promise per
+reviewed grammar per isolate. A future asynchronous host awaits `prepare`
+before entering `withAnalysis`; synchronous `withParser` borrows read-only
+syntax for neutral fact extraction. No Web Parser/Tree/Node escapes the
+infrastructure. Trees are deleted in finally, parsers reset between files,
+and parsing traps discard the affected parser. Whole-file rejection includes
+root mismatch, ERROR, root.hasError, and any missing token, including anonymous
+children. Operational failures throw typed errors, never syntax skips.
+
+The active analysis is exclusive, with two FIFO waiting slots; parsing is
+non-reentrant with at most one live tree and the existing 1 MiB file ceiling.
+No production worker pool or memory watchdog is added. Future hosts must
+enforce one parsing worker per process. Deadlines poll synchronously; event-loop
+timers cannot preempt synchronous parsing. Cache lifetime is the isolate,
+and releasing handles does not establish leak-free RSS behavior.
+
+Current parser entrypoints/callers stay synchronous and JS/TS never initializes
+WASM. The pipeline's existing async runner is a future preparation point;
+standalone callers will need explicit preparation when a new stage is admitted.
+Next's literal, scoped tracing includes carry the foundation, runtime and
+grammars in the actual build. Relocated Node 24 workers (native TypeScript
+stripping) run on Windows and musl Linux from unrelated working directories.
+Standalone output is not enabled; no Dockerfile/Compose exists or is added.
+These tests establish packaging, not cloud deployment or full self-hosting.
 Tracking and status: [ROADMAP.md](ROADMAP.md), Phases 5–8.
 
 ### 11.6 Answer-cache retention (as implemented)
@@ -812,12 +1081,10 @@ normally applications pass an explicit `organizationId` — a `null` scope
 (all organizations) is an operator-only mode. The production wiring,
 `pruneRetiredAnswers(db, analysisId, organizationId)`
 (`lib/pipeline/run.ts`), reuses the pipeline's service-role writer and is
-called from `continueRun` immediately after the durable
-`update(… status: "complete", …)` that ends every successful analysis —
-so pruning runs *only* when persistence succeeded, never on the failure
-path (the catch marks the run failed before that line is reachable) and
-never on supersession (`SupersededError` is rethrown first). Exactly one
-RPC per completion.
+called from `continueRun` after successful seal. An exact active-pointer
+match also confirms seal when the subprocess result was lost. A failed or
+superseded attempt exits before pruning. There is one pruning RPC per
+confirmed completion.
 
 **Failure isolation and logging.** The wrapper never rethrows. A failure
 is caught inside `pruneRetiredAnswers` and recorded as one structured JSON

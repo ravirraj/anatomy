@@ -13,6 +13,7 @@
 // caller chooses the client and thereby the policies.
 
 import { countLines } from "../parser/walk.ts";
+import { withinQuestionPublication, type QuestionPublication } from "../analysis/question-publication.ts";
 import { fetchFileAt, type Repository } from "../pipeline/github.ts";
 import { createAdminSupabase } from "../supabase/admin.ts";
 import { cachedGetContent, getContentCache, type ContentCache } from "./cache.ts";
@@ -35,6 +36,10 @@ export type BackfillDeps = {
   fetchFile?: typeof fetchFileAt;
   /** Optional content cache; defaults to the process-wide singleton. Pass null to bypass. */
   cache?: ContentCache | null;
+  /** A sealed file keeps its publication-owned status during source retrieval. */
+  preserveFileStatus?: boolean;
+  publication?: QuestionPublication;
+  expectedHash?: string;
 };
 
 /**
@@ -73,15 +78,18 @@ type FileRecord = {
  * backfill — with both in hand, content is fetchable from exactly the
  * checkout this analysis parsed, never from a branch someone points at.
  */
-async function resolveFile(db: Db, fileId: string): Promise<FileRecord | null> {
-  const { data, error } = await db
+async function resolveFile(db: Db, fileId: string, pin?: QuestionPublication): Promise<FileRecord | null> {
+  const query = db
     .from("files")
     .select(
       "id, path, hash, lines, content_status, organization_id, analysis:analyses(commit_sha, project:projects(repo_owner, repo_name))",
     )
-    .eq("id", fileId)
-    .maybeSingle();
+    .eq("id", fileId);
+  const { data, error } = await (pin
+    ? withinQuestionPublication(query.eq("analysis_id", pin.analysisId), pin)
+    : query).maybeSingle();
   if (error) throw new Error(`Reading the file failed: ${error.message}`);
+  if (pin && data?.analysis?.commit_sha !== pin.revision) return null;
   return data ?? null;
 }
 
@@ -93,8 +101,9 @@ async function resolveFile(db: Db, fileId: string): Promise<FileRecord | null> {
  * below) null when the row's own identity moved while this was working.
  */
 async function loadSource(db: Db, fileId: string, deps: BackfillDeps): Promise<FileSource | null> {
-  const file = await resolveFile(db, fileId);
+  const file = await resolveFile(db, fileId, deps.publication);
   if (!file) return null;
+  if (deps.expectedHash !== undefined && file.hash !== deps.expectedHash) return null;
   // The parser sets hash only on files it indexed (an indexed file is
   // exactly a storeable one); skipped rows carry no hash and no content.
   const { hash } = file;
@@ -102,6 +111,11 @@ async function loadSource(db: Db, fileId: string, deps: BackfillDeps): Promise<F
 
   const text = await sourceOfCheckedRows(db, { ...file, hash }, deps);
   if (text === null) return null;
+  if (deps.publication?.publicationId) {
+    const current = await resolveFile(db, fileId, deps.publication);
+    if (current?.hash !== hash || current.path !== file.path
+      || (current.content_status !== "stored" && current.content_status !== "absent")) return null;
+  }
   // The decode is the parser's own (bytes → utf8), so line N here is the
   // line N the parser recorded, without inventing a second convention.
   return {
@@ -145,13 +159,18 @@ async function sourceOfCheckedRows(db: Db, file: FileRecord & { hash: string }, 
   // content but died before its metadata update leaves exactly this state,
   // and a concurrent backfill may have landed between our read and now.
   // The content table, not the status, is the record.
-  const bytes = await getContent(db, file.organization_id, file.hash);
+  // The member content policy requires a stored reference, while a managed
+  // reference can remain absent after ingestion. This backend read is only
+  // reached after resolving the exact pinned file under the member's RLS.
+  const contentDb = deps.publication?.publicationId ? writerFor(deps) : db;
+  const bytes = await getContent(contentDb, file.organization_id, file.hash);
   if (bytes !== null) {
     // Content is there and verified; the status is bookkeeping. A failure
     // of bookkeeping would not make the read worse, so a failed update is
     // warned about — the next read flips it again — never a reason to
     // reject what was already verified.
-    const outcome = await flagStored(deps, { id: file.id, organizationId: file.organization_id, hash: file.hash });
+    const outcome = deps.preserveFileStatus || deps.publication?.publicationId ? { state: "done" as const }
+      : await flagStored(deps, { id: file.id, organizationId: file.organization_id, hash: file.hash });
     if (outcome.state === "blocked" || outcome.state === "stale" || outcome.state === "vanished") return null;
     if (deps.cache !== null) {
       (deps.cache ?? fromCacheSingleton()).set(file.organization_id, file.hash, bytes);
@@ -198,7 +217,8 @@ async function backfillFromGitHub(db: Db, file: FileRecord & { hash: string }, d
     throw new Error(`putContents reported success but ${file.hash}'s content row is not there`);
   }
 
-  const outcome = await flagStored(deps, { id: file.id, organizationId: file.organization_id, hash: file.hash });
+  const outcome = deps.preserveFileStatus || deps.publication?.publicationId ? { state: "done" as const }
+    : await flagStored(deps, { id: file.id, organizationId: file.organization_id, hash: file.hash });
   switch (outcome.state) {
     case "done":
     case "failed":

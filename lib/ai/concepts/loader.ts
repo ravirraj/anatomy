@@ -1,3 +1,4 @@
+import { withinQuestionPublication, type QuestionPublication } from "../../analysis/question-publication.ts";
 import type { Db } from "../retrieval.ts";
 import type { DiscoveryInput } from "./discovery.ts";
 import { buildConceptIndex } from "./discovery.ts";
@@ -16,11 +17,12 @@ import type { ConceptIndex } from "./types.ts";
 export async function buildConceptIndexForAnalysis(
   db: Db,
   analysisId: string,
+  publication?: QuestionPublication,
 ): Promise<ConceptIndex | null> {
-  const { data: filesData, error: filesError } = await db
+  const { data: filesData, error: filesError } = await withinQuestionPublication(db
     .from("files")
     .select("id, path, file_roles(role, source)")
-    .eq("analysis_id", analysisId)
+    .eq("analysis_id", analysisId), publication)
     .is("skip_reason", null);
   if (filesError) throw new Error(`loading files for concept index failed: ${filesError.message}`);
 
@@ -33,10 +35,10 @@ export async function buildConceptIndexForAnalysis(
   }
   if (files.length === 0) return null;
 
-  const { data: symbolsData, error: symbolsError } = await db
+  const { data: symbolsData, error: symbolsError } = await withinQuestionPublication(db
     .from("symbols")
     .select("file_id, name, kind, exported")
-    .eq("analysis_id", analysisId);
+    .eq("analysis_id", analysisId), publication);
   if (symbolsError) throw new Error(`loading symbols for concept index failed: ${symbolsError.message}`);
 
   const symbols: DiscoveryInput["symbols"] = (symbolsData ?? []).map((s) => ({
@@ -46,10 +48,10 @@ export async function buildConceptIndexForAnalysis(
     exported: s.exported ?? false,
   }));
 
-  const { data: routesData, error: routesError } = await db
+  const { data: routesData, error: routesError } = await withinQuestionPublication(db
     .from("routes")
     .select("file_id, method, path")
-    .eq("analysis_id", analysisId);
+    .eq("analysis_id", analysisId), publication);
   if (routesError) throw new Error(`loading routes for concept index failed: ${routesError.message}`);
 
   const routes: DiscoveryInput["routes"] = (routesData ?? []).map((r) => ({
@@ -62,10 +64,10 @@ export async function buildConceptIndexForAnalysis(
   let edges: DiscoveryInput["edges"] = [];
   if (fileIds.length > 0) {
     const idList = fileIds.join(",");
-    const { data: edgesData, error: edgesError } = await db
+    const { data: edgesData, error: edgesError } = await withinQuestionPublication(db
       .from("edges")
       .select("source_file_id, target_file_id")
-      .eq("analysis_id", analysisId)
+      .eq("analysis_id", analysisId), publication)
       .or(`source_file_id.in.(${idList}),target_file_id.in.(${idList})`);
     if (edgesError) throw new Error(`loading edges for concept index failed: ${edgesError.message}`);
     edges = (edgesData ?? []).map((e) => ({

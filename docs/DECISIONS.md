@@ -329,6 +329,119 @@ coverage-loop drills once it is served (Phase 1D, V10)
   support-only: recognised-but-unsupported languages stay declarable and
   honest ("not indexed"), never parsed.
 
+### D14. Tree-sitter WASM foundation for future language adapters (P9)
+
+- **Status:** adopted by explicit Batch 3 user approval, 2026-11-15;
+  implementation verified and uncommitted. P8 remains unresolved.
+- **Code:** `lib/parser/tree-sitter/`, `next.config.ts`, `pnpm-lock.yaml`.
+- **Selection:** exact `web-tree-sitter@0.27.2`, lockfile SHA-512 integrity,
+  nine P9.1 official release WASM artifacts with manifest SHA-256, ABI and
+  MIT provenance. Rust uses the reviewed official ABI-15 asset. No native
+  bindings, floating versions, fallback grammars or automatic substitutions.
+- **Boundary:** explicit asynchronous `prepare`, synchronous parsing under
+  exclusive analysis ownership, borrowed read-only syntax, facts extracted
+  before tree deletion. Dispatch still receives neutral facts, never a
+  runtime parser/tree. Existing JS/TS stays on ts-morph.
+- **Trade-offs:** module-lifetime bounded caches and cooperative deadlines;
+  parser/tree release is not proof of allocator/RSS reclamation. A future
+  worker host must enforce one parsing worker per process and choose its
+  watchdog policy. No global 512 MiB cap is adopted. Relocated source-worker
+  packaging is verified on Node 24; lower Node versions are not validated.
+- **Scope:** foundation only; no new admitted languages, adapter semantics,
+  persistence model, schema/version change, IR-first ingestion or deployment.
+  Native bindings avoid some WASM overhead but add native packaging and
+  Windows toolchain maintenance; they were not selected for this batch.
+- **Evidence:** [PROJECT_STATE.md](PROJECT_STATE.md) §3 Batch 3.
+
+### D15. Semantic persistence architecture and pure storage profile
+
+- **Approval:** Batch 4B.4 architecture explicitly approved by the Batch
+  4B.5.1 request. This supersedes D12's restriction on dedicated semantic
+  tables for the approved rich semantic model; D12's in-process IR and D13's
+  shared graph/retrieval/Q&A direction remain intact.
+- **Design:** normalized SemanticFactsV1 records scoped by organization,
+  analysis and publication; deterministic semantic IDs remain unchanged.
+  Existing files/symbols/edges remain compatibility records. Fenced chunk
+  writes, freeze/read-back validation and one atomic seal are future database
+  work, not implemented by the pure codec.
+- **MVP availability:** keep one analysis per repository. Replacement can
+  make the old result unavailable. Existing compatibility uniqueness does not
+  support concurrent staged versions; later schema/guards must enforce the
+  single-replacement-set strategy explicitly. **Superseded by the explicit
+  4B.5.2 amendment:** multiple publication attempts may coexist. Keep one
+  analysis per project and expose only its active sealed publication. A checked
+  non-null publication key (reserved zero UUID for legacy NULL) supports
+  uniqueness and null-safe composite child ownership. File roles derive scope
+  from their sole file parent rather than duplicating publication ownership.
+- **4B.5.1 implementation:** canonical J string tokens and M metadata text,
+  explicit optional presence and approved numeric signed-zero restoration.
+  Operational counters reject -0. A compatibility supplement retains lost
+  fields/layout (including original dependency projects) without duplicating
+  the full ParseResult. Transient candidates
+  require rejection or explicit projection with an exclusion report.
+- **Boundary:** storage-profile records are pure value round-trip proofs and
+  a relational mapping specification, not SQL/RPC payloads. No migration,
+  generated DB type, writer, loader, parser, language adapter or version change.
+- **Evidence:** PROJECT_STATE Batch 4B.5.1 checkpoint; 41 codec checks and 33
+  profile checks, with existing fixture and contract regressions.
+- **4B.5.2:** additive migrations and 79 isolated database checks implement the
+  physical foundation, not publication orchestration. Existing path uniqueness
+  becomes separate NULL-legacy and managed indexes; typed composite FKs use
+  the checked publication key. Parent-only file roles retain their existing
+  key. No historical UPDATE/backfill is used. New scalar residuals and coverage
+  marker metadata preserve codec information without duplicating ParseResult;
+  path/position guards mirror the TypeScript contract, including its exact
+  Unicode treatment. All ordinary managed reads require active/sealed scope.
+- **Boundary:** self cycles reject locally; longer owner/container cycles,
+  graph completeness, canonical encodings and evidence correctness remain
+  validation/sealing invariants. The 4B.5.2 service-role DML grants alone were
+  not worker fencing; 4B.5.3 adds the explicit RPC/guard layer below.
+- **4B.5.3:** approved RPC/write-protection migration plus bigint compatibility
+  measurements and publication-scoped projects/coverage text. Analysis locks
+  fence claims, bounded chunk transactions and terminal failure/cancellation.
+  A dependency-ordered multi-table stream uses the existing files receipt
+  namespace; per-collection counts are separate. Identical retries are safe;
+  conflicting retries fail. Service direct DML is revoked for normalized and
+  control records; compatibility guards protect managed analyses.
+- **Boundary:** inserted rows remain staging. No production semantic producer,
+  freeze/read-back validation, seal, completion or semantic loading is added.
+  Transport/planner bounds are provisional safety limits, not capacity claims.
+- **4B.5.4B:** Option B reserves the active pointer for serving and uses a private
+  candidate pointer for writes. Request UUIDs make creation recoverable.
+  Completed legacy or sealed results remain readable while candidates run.
+  Freeze compares the installed ordered descriptors and counts for all 43
+  physical tables before recording an immutable commitment.
+- **4B.5.4C:** bounded physical reconstruction reuses the writer catalog,
+  codecs and validation contract. Every table is compared after relowering.
+  Frozen verification uses the writer’s ordered canonical envelope digest
+  and descriptor list. Optional trusted revision-bound bytes strengthen
+  coordinate checks when available.
+- **4B.5.4D:** an independently provisioned PostgreSQL login inherits the
+  dedicated validator role. The writer and PostgREST authenticator have no
+  membership. SQL verifies immutable attestation evidence and the actual
+  receipt sequence before atomically completing the analysis and switching
+  serving. Sealed publications remain available until cutover commits.
+- **4B.5.5A and 4B.5.5B.1:** model classifications belong in a separate
+  publication-scoped application table. The Node PostgreSQL connection uses
+  an isolated credential with a server-only fixed probe. The production
+  connection endpoint and credential provisioning remain rollout decisions.
+- **4B.5.5B:** model roles use an exact file/publication foreign key and
+  serving-member reads. The dedicated writer can execute one insert-once
+  operation owned by a separate non-login executor. It locks the analysis
+  before checking the serving publication and returns the committed winner.
+- **4B.5.5C.1:** bounded serving reads use authenticated SECURITY INVOKER
+  RPCs under existing RLS. PostgreSQL returns the original commitment
+  preimage and deterministic catalog-scoped keyset pages.
+- **4B.5.5C:** the application loader uses caller-authorized serving reads,
+  the existing publication validator and the v7 compatibility projection.
+  Model roles remain a separate application projection. A final serving
+  recheck gates the combined result. A null pointer selects the legacy path.
+- **4B.5.5D:** explanations use exact serving file annotations and the same
+  classification workflow. The dedicated writer's stored winner supplies
+  the explanation role. Serving rechecks reject stale work and historical
+  analyses retain their legacy role path.
+- **Next approval:** end-to-end producer and rollout work.
+
 ## Pending (unresolved — do not decide unilaterally)
 
 | # | Decision | Where it is discussed |
@@ -340,8 +453,7 @@ coverage-loop drills once it is served (Phase 1D, V10)
 | P5 | **Phase 1D scope and follow-on answer-quality questions** — Phase 1D is implemented and verified 2026-11-06 (batches B, E, C, A, D, G, F), committed and pushed (`e78ee56` at `origin/ravi`; approval for that commit/push was recorded at closure). Open follow-ups: whether to schedule a fresh full answer-quality run (the scorer's fact gaps were fixed after the first baseline run), and a QA-07 retry to replace its final state (the original run's FAIL was pure provider 429 quota exhaustion). | [PROJECT_STATE.md](PROJECT_STATE.md), [phase-1d-qa-audit.md](phase-1d-qa-audit.md) |
 | P6 | **Where the pipeline runs** for large repositories. | [architecture.md](architecture.md) §10.3 |
 | P7 | **Prompt-injection defence design** for retrieved repository content. | [ROADMAP.md](ROADMAP.md) Phase 2 |
-| P8 | **Adapter-to-persistence seam** — resolve before the first non-JS/TS language adapter: how adapter output reaches `storeResult` (`ParseResult` schema v7 stays the persistence input; `toIr()` is not on the ingestion path today; no second persistence path). Phase 6 must not start implementation before this checkpoint. | [PROJECT_STATE.md](PROJECT_STATE.md) §4, [DECISIONS.md](DECISIONS.md) D12 |
-| P9 | **Parsing technology for non-JS/TS adapters** — Phase 5 adopted no new technology; ts-morph covers JS/TS only. Tree-sitter remains a candidate, not a selection; the decision belongs to Phase 6 scoping. | [PROJECT_STATE.md](PROJECT_STATE.md), [ROADMAP.md](ROADMAP.md) Phase 6 |
+| P8 | **Adapter-to-persistence seam integration** — architecture approved as D15. Producer Batch 3 integrates JS/TS SemanticFacts into managed production ingestion. Batch 4 uses the same serving identity across retrieval, citations and answer caching, and feeds validated declaration locations to the existing retrieval engine. IR stays outside ingestion. | [PROJECT_STATE.md](PROJECT_STATE.md), [architecture.md](architecture.md) |
 
 ## Historical (context for earlier work)
 
@@ -358,4 +470,4 @@ coverage-loop drills once it is served (Phase 1D, V10)
 - **Tree-sitter is a candidate, not a selection** — Phase 5 completed
   without adopting a new parsing technology (the JS/TS parser remains
   ts-morph-based); the technology decision for other languages belongs to
-  Phase 6 scoping (pending decision P9).
+  Phase 6 scoping (subsequently adopted in D14).

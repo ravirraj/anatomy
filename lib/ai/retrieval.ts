@@ -1,3 +1,5 @@
+import { withinQuestionPublication } from "../analysis/question-publication.ts";
+import type { SemanticFactsV1 } from "../semantic/types.ts";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getFileLines, type BackfillDeps } from "../content/read.ts";
 import type { Database } from "../supabase/database.types.ts";
@@ -906,7 +908,12 @@ export async function retrieveGroundedContext(
    * today's behavior untouched.
    */
   backfillDeps: BackfillDeps = {},
+  semantics?: SemanticFactsV1,
 ): Promise<RetrievalResult> {
+  const { publication } = backfillDeps;
+  if (publication && publication.analysisId !== analysisId) throw new Error("Retrieval publication does not belong to the analysis");
+  const readWindow = (file: Pick<TargetWindow, "fileId" | "contentHash">, start: number, end: number) =>
+    getFileLines(db, file.fileId, start, end, publication ? { ...backfillDeps, expectedHash: file.contentHash } : backfillDeps);
   const config = { ...DEFAULT_BUDGET, ...budget };
   const tokens = extractQueryTokens(rawQuery);
   const plan = planQuestion(rawQuery, conceptIndex ?? undefined);
@@ -934,10 +941,10 @@ export async function retrieveGroundedContext(
   }
 
   // Stage 1: Load indexed files for this analysis
-  const { data: filesData, error: filesError } = await db
+  const { data: filesData, error: filesError } = await withinQuestionPublication(db
     .from("files")
     .select("id, path, hash, lines, content_status, file_roles(role, source)")
-    .eq("analysis_id", analysisId)
+    .eq("analysis_id", analysisId), publication)
     .is("skip_reason", null);
 
   if (filesError) {
@@ -1056,31 +1063,52 @@ export async function retrieveGroundedContext(
   let symbolRows: Record<string, unknown>[] = [];
   {
     try {
-      const full = await (db as unknown as {
-        from: (t: string) => {
-          select: (c: string) => {
-            eq: (k: string, v: string) => Promise<{ data: unknown; error: unknown }>;
-          };
-        };
-      })
+      const full = await withinQuestionPublication(db
         .from("symbols")
         .select("file_id, name, kind, line, end_line, exported")
-        .eq("analysis_id", analysisId);
+        .eq("analysis_id", analysisId), publication);
       if (!full.error && Array.isArray(full.data)) symbolRows = full.data as Record<string, unknown>[];
     } catch {
       symbolRows = [];
     }
     if (symbolRows.length === 0) {
-      const { data, error } = await db
+      const { data, error } = await withinQuestionPublication(db
         .from("symbols")
         .select("file_id, name, kind, line, exported")
-        .eq("analysis_id", analysisId);
+        .eq("analysis_id", analysisId), publication);
       if (!error && data) symbolRows = data as unknown as Record<string, unknown>[];
     }
   }
 
-  if (symbolRows.length > 0) {
-    for (const row of symbolRows) {
+  const declarationRows: Record<string, unknown>[] = [];
+  if (publication?.publicationId && semantics) {
+    const sources = new Map(semantics.sources.map(source => [source.id, source]));
+    const byPath = new Map([...fileMap.values()].map(file => [file.path, file]));
+    const seen = new Set(symbolRows.map(row => JSON.stringify([row.file_id, row.name, row.line])));
+    for (const declaration of semantics.declarations) {
+      if (declaration.origin.kind !== "repository" || !declaration.name) continue;
+      const name = declaration.name.toLowerCase();
+      const parts = identifierSubtokens(declaration.name);
+      if (!tokens.some(token => domainTokens.has(token) && (name === token || parts.includes(token)))) continue;
+      for (const site of declaration.origin.sites) {
+        const source = sources.get(site.extent.source);
+        const file = source && byPath.get(source.path);
+        const line = (site.name ?? site.extent).start.line;
+        const key = JSON.stringify([file?.id, declaration.name, line]);
+        if (!file || file.hash !== source?.sha256 || line < 1 || line > file.lines || seen.has(key)) continue;
+        declarationRows.push({
+          file_id: file.id, name: declaration.name, kind: declaration.kind, line,
+          exported: declaration.exported === true, semantic: true,
+        });
+        seen.add(key);
+        if (declarationRows.length >= 32) break;
+      }
+      if (declarationRows.length >= 32) break;
+    }
+  }
+
+  if (symbolRows.length || declarationRows.length) {
+    for (const row of [...symbolRows, ...declarationRows]) {
       const sym = {
         file_id: row.file_id as string,
         name: row.name as string,
@@ -1184,7 +1212,7 @@ export async function retrieveGroundedContext(
           endLine,
           score: bestScore,
           strategies: ["symbol"],
-          reason: `symbol "${sym.name}" (${sym.kind}) matches token "${matchedToken}"${genericOnly ? " (generic verb only, demoted)" : ""}`,
+          reason: `${row.semantic ? "indexed declaration" : "symbol"} "${sym.name}" (${sym.kind}) matches token "${matchedToken}"${genericOnly ? " (generic verb only, demoted)" : ""}`,
           coreStart: sym.line,
           coreEnd,
         });
@@ -1213,10 +1241,10 @@ export async function retrieveGroundedContext(
   }
 
   // B. Search routes
-  const { data: routesData, error: routesError } = await db
+  const { data: routesData, error: routesError } = await withinQuestionPublication(db
     .from("routes")
     .select("file_id, method, path, line")
-    .eq("analysis_id", analysisId);
+    .eq("analysis_id", analysisId), publication);
 
   // HTTP methods the query spells out in upper case ("GET /users"); see the
   // demotion in the loop below.
@@ -1425,10 +1453,10 @@ export async function retrieveGroundedContext(
       resolved: boolean;
     }[] = [];
     try {
-      const { data, error } = await db
+      const { data, error } = await withinQuestionPublication(db
         .from("entry_points")
         .select("path, kind, source, manifest_path, detail, resolved")
-        .eq("analysis_id", analysisId);
+        .eq("analysis_id", analysisId), publication);
       if (!error && Array.isArray(data)) {
         entryRows = data as typeof entryRows;
       }
@@ -1630,10 +1658,10 @@ export async function retrieveGroundedContext(
 
   const loadEdgeRows = async (focus: string[]) => {
     if (focus.length === 0) return [];
-    const { data, error } = await db
+    const { data, error } = await withinQuestionPublication(db
       .from("edges")
       .select("source_file_id, target_file_id, kind")
-      .eq("analysis_id", analysisId)
+      .eq("analysis_id", analysisId), publication)
       .or(
         `source_file_id.in.(${focus.join(",")}),target_file_id.in.(${focus.join(",")})`,
       );
@@ -1772,7 +1800,7 @@ export async function retrieveGroundedContext(
       inspectedIds.add(seed.fileId);
       let source: string | null = null;
       try {
-        source = await getFileLines(db, seed.fileId, seed.startLine, seed.endLine, backfillDeps);
+        source = await readWindow(seed, seed.startLine, seed.endLine);
       } catch {
         source = null;
       }
@@ -1898,7 +1926,7 @@ export async function retrieveGroundedContext(
 
   // Packaging facts ride alongside the code windows. Loaded upfront so the evidence
   // budget accounts for packaging text before candidate window selection.
-  const packagingEvidence = await loadPackagingEvidence(db, analysisId, rawQuery);
+  const packagingEvidence = await loadPackagingEvidence(db, analysisId, rawQuery, publication);
   let packagingText = formatPackagingEvidence(packagingEvidence);
 
   const hasExplicitCodeTarget = /[a-zA-Z0-9_\-./]+\.(?:tsx?|jsx?|mjs|cjs|py|rs|go)\b/i.test(rawQuery) || hasExplicitFileMatch;
@@ -2095,7 +2123,7 @@ export async function retrieveGroundedContext(
     }
 
     try {
-      const text = await getFileLines(db, win.fileId, win.startLine, win.endLine, backfillDeps);
+      const text = await readWindow(win, win.startLine, win.endLine);
       if (text === null) continue;
 
       const candidateCost = windowCostOf(win.path, win.contentHash, win.startLine, win.endLine, text);
@@ -2269,7 +2297,7 @@ export async function retrieveGroundedContext(
           cost: windowCostOf(miss.path, miss.contentHash, miss.coreStart, miss.coreEnd, coreText),
         });
       } else if (miss.coreStart !== undefined && miss.coreEnd !== undefined) {
-        const coreText = await getFileLines(db, miss.fileId, miss.coreStart, miss.coreEnd, backfillDeps);
+        const coreText = await readWindow(miss, miss.coreStart, miss.coreEnd);
         if (coreText !== null) {
           variants.push({
             startLine: miss.coreStart,
@@ -2394,7 +2422,7 @@ export async function retrieveGroundedContext(
           if (isNewFile && includedFilesMap.size >= limits.maxFiles) continue;
 
           try {
-            const text = await getFileLines(db, win.fileId, win.startLine, win.endLine, backfillDeps);
+            const text = await readWindow(win, win.startLine, win.endLine);
             if (text === null) continue;
 
             const candidateCost = windowCostOf(win.path, win.contentHash, win.startLine, win.endLine, text);
@@ -2436,16 +2464,16 @@ export async function retrieveGroundedContext(
   if (retrievedFileIds.length > 0) {
     let symData: Record<string, unknown>[] = [];
     try {
-      const { data, error } = await (db as unknown as { from: (t: string) => { select: (c: string) => { eq: (k: string, v: string) => Promise<{ data: unknown; error: unknown }> } } })
+      const { data, error } = await withinQuestionPublication(db
         .from("symbols")
         .select("file_id, name, kind, line, end_line, exported, export_kind, signature, return_type, documentation")
-        .eq("analysis_id", analysisId);
+        .eq("analysis_id", analysisId), publication);
       if (!error && data) symData = data as Record<string, unknown>[];
     } catch {
-      const { data } = await db
+      const { data } = await withinQuestionPublication(db
         .from("symbols")
         .select("file_id, name, kind, line, exported")
-        .eq("analysis_id", analysisId);
+        .eq("analysis_id", analysisId), publication);
       symData = (data ?? []) as Record<string, unknown>[];
     }
     if (symData) {
@@ -2615,7 +2643,7 @@ export function mergeCandidateWindows(windows: TargetWindow[]): TargetWindow[] {
 /**
  * Formats retrieved code windows into structured markdown context for the prompt.
  */
-export function formatRetrievedContext(result: RetrievalResult): string {
+export function formatRetrievedContext(result: RetrievalResult, options?: { numberLines?: boolean }): string {
   if (result.windows.length === 0 && !result.packaging) {
     return "No relevant code snippets were found in the stored analysis for this query.";
   }
@@ -2637,7 +2665,10 @@ export function formatRetrievedContext(result: RetrievalResult): string {
   }
 
   for (const win of result.windows) {
-    let section = `--- File: ${win.path} (lines ${win.startLine}-${win.endLine}) [hash: ${win.contentHash}] ---\n${win.text}`;
+    const text = options?.numberLines
+      ? win.text.split("\n").map((line, offset) => `${win.startLine + offset} | ${line}`).join("\n")
+      : win.text;
+    let section = `--- File: ${win.path} (lines ${win.startLine}-${win.endLine}) [hash: ${win.contentHash}] ---\n${text}`;
     const syms = symbolsByFile.get(win.path);
     if (syms && syms.length > 0 && win.startLine === 1) {
       // Append the API surface once, on the first window of the file. The

@@ -6,6 +6,7 @@ import { ai, MODELS, openAIOnly, traceConfig } from "./client.ts";
 import { verifyCitations, CitationError, extractCitations, type FileEvidence, type ManifestFile, type ParsedCitation } from "./citations.ts";
 import {
   assertPromptBudget,
+  evaluatePromptBudget,
   resolveModelProfile,
   fallbackProfileNotice,
   BudgetExhaustedError,
@@ -188,6 +189,9 @@ export async function answerQuestion(
     allAnalysisFiles?: Set<string>;
     manifestsByPath?: Map<string, ManifestFile>;
     analysisId?: string;
+    cacheScope?: readonly (string | number | null)[];
+    recheck?: () => Promise<void>;
+    numberedContext?: string;
   },
 ): Promise<QuestionAnswer> {
   const model = MODELS.question;
@@ -239,18 +243,31 @@ export async function answerQuestion(
     // lower case — the model still receives the original text — so a casing
     // difference keeps hitting the same answer, as before. Both renders come
     // from the same questionMessage; only the question field differs.
+    const profile = resolveModelProfile(model, resolveBaseUrl());
+    let system = QUESTION_SYSTEM;
+    if (deps.numberedContext !== undefined) {
+      const numbered = { ...question, contextText: deps.numberedContext };
+      const numberedSystem = QUESTION_SYSTEM + "\nSource prefixes of the form N | are exact line numbers. Cite the numbered executable lines for behavior. Cite comments when they support intent or documentation.";
+      if (evaluatePromptBudget(profile, numberedSystem, questionMessage(numbered)).valid) {
+        question = numbered;
+        system = numberedSystem;
+      }
+    }
     const key = cacheKey("answer-question", model, {
-      system: QUESTION_SYSTEM,
+      system,
       body: questionMessage({
         ...question,
         question: question.question.trim().toLowerCase(),
       }),
+      ...(deps.cacheScope ? { publication: deps.cacheScope } : {}),
     });
 
+    await deps.recheck?.();
     const hit = await deps.cache.read(key);
     if (hit !== null) {
       try {
         verifyCitationsEvidence(hit, allowedEvidence, deps.allAnalysisFiles, deps.manifestsByPath, deps.analysisId);
+        await deps.recheck?.();
         return {
           body: hit,
           model,
@@ -269,6 +286,7 @@ export async function answerQuestion(
         // hit path never recurses into itself, so a poisoned entry cannot
         // loop.
         if (!(error instanceof CitationError)) throw error;
+        await deps.recheck?.();
         try {
           await deps.cache.delete(key);
         } catch {
@@ -281,14 +299,14 @@ export async function answerQuestion(
       }
     }
 
-    const profile = resolveModelProfile(model, resolveBaseUrl());
     warnFallbackProfileOnce(profile);
-    const system = QUESTION_SYSTEM;
     const user = questionMessage(question);
     assertPromptBudget(profile, system, user);
 
     const completer = deps.complete ?? ((m, s, u) => complete(m, s, u, { task: "answer-question" }));
+    await deps.recheck?.();
     const body = await completer(model, system, user);
+    await deps.recheck?.();
     verifyCitationsEvidence(body, allowedEvidence, deps.allAnalysisFiles, deps.manifestsByPath, deps.analysisId);
     await deps.cache.write({ key, task: "answer-question", model, body });
     return {

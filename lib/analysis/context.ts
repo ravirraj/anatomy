@@ -6,6 +6,7 @@ import { isModelRole } from "../roles.ts";
 import type { Database } from "../supabase/database.types.ts";
 import { readAll } from "./load.ts";
 import type { ExplanationPublication } from "./explanation-publication.ts";
+import { withinQuestionPublication, type QuestionPublication } from "./question-publication.ts";
 import { AnalysisLoadError } from "./serving.ts";
 
 type Db = SupabaseClient<Database>;
@@ -117,11 +118,11 @@ export async function loadFileInput(
 // backfill that puts it in the answer's evidence map. The join runs against
 // db under the caller's policies, so another organization's analysis is not
 // in the set.
-export async function allowedAnalysisPaths(db: Db, analysisId: string): Promise<Set<string>> {
-  const { data, error } = await db
+export async function allowedAnalysisPaths(db: Db, analysisId: string, publication?: QuestionPublication): Promise<Set<string>> {
+  const { data, error } = await withinQuestionPublication(db
     .from("files")
     .select("path")
-    .eq("analysis_id", analysisId)
+    .eq("analysis_id", analysisId), publication)
     .is("skip_reason", null)
     .eq("content_status", "stored");
   if (error) throw new Error(`Reading the citation allowlist failed: ${error.message}`);

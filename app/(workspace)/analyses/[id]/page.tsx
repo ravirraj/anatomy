@@ -21,7 +21,7 @@ export default async function AnalysisPage({ params }: PageProps<"/analyses/[id]
   if (!loaded) notFound();
 
   if (loaded.kind === "map") {
-    const { result, modelRoles, header } = loaded;
+    const { result, modelRoles, header, publicationId } = loaded;
     // Only what the pane shows crosses to the browser, not the whole coverage report.
     return (
       <div className="flex h-full flex-col">
@@ -35,6 +35,7 @@ export default async function AnalysisPage({ params }: PageProps<"/analyses/[id]
           modelRoles={modelRoles}
           analysisId={header.analysisId}
           commitSha={header.commitSha}
+          publicationId={publicationId}
           repository={{
             name: header.repository.name,
             projects: result.projects,
@@ -67,7 +68,7 @@ export default async function AnalysisPage({ params }: PageProps<"/analyses/[id]
 }
 
 type Loaded =
-  | ({ kind: "map"; header: ComponentProps<typeof AnalysisHeader> } & Awaited<ReturnType<typeof loadStoredAnalysis>>)
+  | ({ kind: "map"; publicationId: string | null; header: ComponentProps<typeof AnalysisHeader> } & Awaited<ReturnType<typeof loadStoredAnalysis>>)
   | { kind: "outdated"; header: ComponentProps<typeof AnalysisHeader> }
   | { kind: "progress"; props: ComponentProps<typeof AnalysisProgress> };
 
@@ -77,10 +78,10 @@ async function loadAnalysis(id: string): Promise<Loaded | null> {
   const supabase = await createServerSupabase();
   const { data: analysis, error } = await supabase
     .from("analyses")
-    .select("id, status, stage, stage_message, error, commit_sha, schema_version, coverage, detected_projects, created_at, started_at, project:projects(repo_owner, repo_name)")
+    .select("id, status, stage, stage_message, error, commit_sha, schema_version, coverage, detected_projects, created_at, started_at, active_publication_id, project:projects(repo_owner, repo_name)")
     .eq("id", id)
     .maybeSingle();
-  if (error) throw new Error(`Couldn't load analysis: ${error.message}`);
+  if (error) throw new Error("Couldn't load analysis.");
   if (!analysis?.project) return null;
   const repository = { owner: analysis.project.repo_owner, name: analysis.project.repo_name };
 
@@ -89,11 +90,12 @@ async function loadAnalysis(id: string): Promise<Loaded | null> {
     if (analysis.schema_version !== SCHEMA_VERSION) return { kind: "outdated", header };
     const stored = await loadStoredAnalysis(supabase, {
       id: analysis.id,
+      expectedPublicationId: analysis.active_publication_id,
       label: `${repository.owner}/${repository.name}`,
       coverage: analysis.coverage,
       projects: analysis.detected_projects,
     });
-    return { kind: "map", ...stored, header };
+    return { kind: "map", ...stored, header, publicationId: analysis.active_publication_id };
   }
 
   // Stale is a fact about the moment of the request, worked out once here.

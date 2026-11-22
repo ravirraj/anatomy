@@ -4,11 +4,17 @@ import { createHash } from "node:crypto";
 import { MODELS, tracingStatus, type TracingStatus } from "@/lib/ai/client";
 import { type ManifestFile, type ParsedCitation } from "@/lib/ai/citations";
 import { type QuestionInput } from "@/lib/ai/prompts";
-import { formatRetrievedContext } from "@/lib/ai/retrieval";
+import { computeEvidenceLimits, formatRetrievedContext } from "@/lib/ai/retrieval";
 import { retrieveWithCoverageLoop, type IterativeRetrievalResult } from "@/lib/ai/retrieval-loop";
 import { answerQuestion, classifyFile, explainFile, explainFolder, INSUFFICIENT_EVIDENCE_ANSWER } from "@/lib/ai/tasks";
 import { allowedAnalysisPaths, loadFileInput, loadFolderInput } from "@/lib/analysis/context";
+import { loadCitationSource, type CitationSourceTarget } from "@/lib/analysis/citation-source";
+import { checkExplanationPublication, pinExplanationPublication } from "@/lib/analysis/explanation-publication";
+import { checkQuestionFiles, checkQuestionPublication, pinQuestionPublication } from "@/lib/analysis/question-publication";
+import { classifyManagedExplanation } from "@/lib/analysis/managed-classification";
+import { AnalysisLoadError, loadServingAnalysis } from "@/lib/analysis/serving";
 import { getFileContent } from "@/lib/content/read";
+import { persistAnnotationRole } from "@/lib/db/annotation-writer";
 import { fetchFileAt, resolveHeadCommit } from "@/lib/pipeline/github";
 import type { ModelRole } from "@/lib/roles";
 import { createAdminSupabase } from "@/lib/supabase/admin";
@@ -39,7 +45,7 @@ export type QAResult =
       citations: ParsedCitation[];
       retrieval: {
         totalCharacters: number;
-        files: { fileId: string; path: string; totalLines: number }[];
+        files: { fileId: string; path: string; totalLines: number; contentHash: string }[];
         insufficientEvidence: boolean;
         /** Category counts from the coverage evaluation of the final package. */
         coverage: { found: number; partial: number; unknown: number };
@@ -47,6 +53,7 @@ export type QAResult =
         stoppedBecause: IterativeRetrievalResult["stoppedBecause"];
         passes: number;
       };
+      sourceIdentity?: Pick<CitationSourceTarget, "revision" | "startedAt" | "finishedAt">;
     }
   | { ok: false; error: string };
 
@@ -57,20 +64,35 @@ type Db = Awaited<ReturnType<typeof createServerSupabase>>;
 type Analysis = { id: string; organizationId: string; commitSha: string; repository: { owner: string; name: string } };
 
 export async function explainFileAction(analysisId: string, path: string): Promise<ExplainResult> {
+  let checkManaged: (() => Promise<void>) | undefined;
   try {
     const db = await createServerSupabase();
     const analysis = await readAnalysis(db, analysisId);
-    const loaded = await loadFileInput(db, analysis.id, path);
+    const pin = await pinExplanationPublication(db, analysis.id, analysis.organizationId);
+    const managed = pin.publicationId !== null;
+    if (managed) checkManaged = () => checkExplanationPublication(db, pin);
+    const loaded = await loadFileInput(db, analysis.id, path, pin);
+    const recheck = () => checkExplanationPublication(db, pin, loaded?.file);
+    if (managed) checkManaged = recheck;
+    await recheck();
     if (!loaded) return { ok: false, error: `${path} isn't a file in this analysis` };
     const cache = cacheFor(db, analysis.organizationId);
-    const source = sourceForFile(db, loaded.file.id, path);
+    const source = sourceForFile(db, loaded.file.id, path, managed ? recheck : undefined);
 
     // Labelling comes first so the explanation's question includes the role,
     // and asks the same question next time, when the role is read back stored.
     let labelled: { role: ModelRole | null } | null = null;
     let labelError: string | null = null;
     const input = loaded.input;
-    if (input.role === null) {
+    if (input.role === null && pin.publicationId !== null) {
+      const target = { ...pin, publicationId: pin.publicationId, fileId: loaded.file.id };
+      ({ labelled, labelError } = await classifyManagedExplanation({
+        classify: () => classifyFile(loaded.classify, { cache, source }),
+        persist: role => persistAnnotationRole(target, role),
+        recheck,
+      }));
+      input.role = labelled?.role ?? null;
+    } else if (input.role === null) {
       try {
         const { role } = await classifyFile(loaded.classify, { cache, source });
         labelled = { role };
@@ -83,29 +105,37 @@ export async function explainFileAction(analysisId: string, path: string): Promi
       }
     }
 
+    if (managed) await recheck();
     const answer = await explainFile(input, { cache, source });
+    await recheck();
     return { ok: true, ...answer, tracing: tracingStatus(), labelled, labelError };
   } catch (error) {
     console.error(`Explaining ${path} failed:`, error);
-    return { ok: false, error: messageOf(error) };
+    return explainFailure(error, checkManaged, "The file explanation could not be loaded.");
   }
 }
 
 export async function explainFolderAction(analysisId: string, dir: string): Promise<ExplainResult> {
+  let checkManaged: (() => Promise<void>) | undefined;
   try {
     const db = await createServerSupabase();
     const analysis = await readAnalysis(db, analysisId);
-    const input = await loadFolderInput(db, analysis.id, dir);
+    const pin = await pinExplanationPublication(db, analysis.id, analysis.organizationId);
+    const recheck = () => checkExplanationPublication(db, pin);
+    if (pin.publicationId !== null) checkManaged = recheck;
+    const input = await loadFolderInput(db, analysis.id, dir, pin);
+    await recheck();
     if (!input) return { ok: false, error: `${dir} isn't a folder on this map` };
     const answer = await explainFolder(input, { cache: cacheFor(db, analysis.organizationId) });
+    await recheck();
     return { ok: true, ...answer, tracing: tracingStatus(), labelled: null, labelError: null };
   } catch (error) {
     console.error(`Explaining folder ${dir} failed:`, error);
-    return { ok: false, error: messageOf(error) };
+    return explainFailure(error, checkManaged, "The folder explanation could not be loaded.");
   }
 }
 
-export async function askQuestionAction(analysisId: string, question: string): Promise<QAResult> {
+export async function askQuestionAction(analysisId: string, question: string, expectedPublicationId?: string | null): Promise<QAResult> {
   const t0 = performance.now();
   try {
     const trimmed = question.trim();
@@ -113,21 +143,34 @@ export async function askQuestionAction(analysisId: string, question: string): P
       return { ok: false, error: "Question cannot be empty" };
     }
 
-    const db = await createServerSupabase();
-    const analysis = await readAnalysis(db, analysisId);
+    const db = await createServerSupabase({ renewForLongRequest: true });
+    const publication = await pinQuestionPublication(db, analysisId, expectedPublicationId);
+    const managed = publication.publicationId !== null
+      ? await loadServingAnalysis(db, { ...publication, kind: "managed" }, { includeSemantics: true })
+      : undefined;
+    const semantics = managed?.semantics?.status === "present" ? managed.semantics.facts : undefined;
 
     // 1. Deterministic retrieval, then bounded targeted passes for any
     //    category the coverage evaluation could not establish. No model call.
-    const loop = await retrieveWithCoverageLoop(db, analysis.id, trimmed, {
+    const evidenceLimits = computeEvidenceLimits({ model: MODELS.question }, trimmed);
+    const loop = await retrieveWithCoverageLoop(db, analysisId, trimmed, {
       model: MODELS.question,
-    });
+      // Leave room for original line prefixes in the formatted evidence.
+      maxCharacters: Math.floor(evidenceLimits.maxCharacters * 0.8),
+      maxTokens: Math.floor(evidenceLimits.maxTokens * 0.75),
+    }, { publication, semantics });
     const retrieved = loop.result;
+    const recheck = async () => {
+      await checkQuestionFiles(db, publication, retrieved.files);
+      await checkQuestionPublication(db, publication);
+    };
     const tRetrieval = performance.now();
 
     // Deterministic abstention: when retrieval finds genuinely no usable evidence
     // (zero code windows AND zero packaging facts), return immediately without
     // dispatching an LLM request or writing to cache.
     if (retrieved.insufficientEvidence) {
+      await recheck();
       const tTotal = performance.now();
       console.log(
         `[Q&A Timing] analysisId=${analysisId} retrievalMs=${Math.round(tRetrieval - t0)} llmMs=0 totalMs=${Math.round(tTotal - t0)} retrievedFiles=0 insufficientEvidence=true passes=${loop.passes.length} stop=${loop.stoppedBecause} (abstained)`,
@@ -172,7 +215,7 @@ export async function askQuestionAction(analysisId: string, question: string): P
     // never in this set, and an absent path only becomes citable by being
     // successfully read into the answer's evidence map (the first tier of the
     // verification below).
-    const allAnalysisFiles = await allowedAnalysisPaths(db, analysis.id);
+    const allAnalysisFiles = await allowedAnalysisPaths(db, analysisId, publication);
     const manifestsByPath = new Map<string, ManifestFile>(
       (retrieved.manifests ?? []).map((m) => [m.path, m]),
     );
@@ -196,14 +239,22 @@ export async function askQuestionAction(analysisId: string, question: string): P
       insufficientEvidence: retrieved.insufficientEvidence,
     };
 
-    const cache = cacheFor(db, analysis.organizationId);
+    const cache = cacheFor(db, publication.organizationId);
     const tLlm = performance.now();
     const answer = await answerQuestion(questionInput, {
       cache,
       allAnalysisFiles,
       manifestsByPath,
-      analysisId: analysis.id,
+      analysisId,
+      cacheScope: [
+        publication.organizationId, analysisId, publication.publicationId, publication.revision,
+        publication.startedAt, publication.finishedAt,
+        ...(publication.publicationId === null ? [] : [publication.attempt, publication.freezeToken]),
+      ],
+      recheck,
+      numberedContext: formatRetrievedContext(retrieved, { numberLines: true }),
     });
+    await recheck();
     const tLlmEnd = performance.now();
     const tTotal = performance.now();
 
@@ -218,12 +269,14 @@ export async function askQuestionAction(analysisId: string, question: string): P
       cached: answer.cached,
       tracing: tracingStatus(),
       citations: answer.citations,
+      sourceIdentity: { revision: publication.revision, startedAt: publication.startedAt, finishedAt: publication.finishedAt },
       retrieval: {
         totalCharacters: retrieved.totalCharacters,
         files: retrieved.files.map((f) => ({
           fileId: f.fileId,
           path: f.path,
           totalLines: f.totalLines,
+          contentHash: f.contentHash,
           ...(f.windows ? { windows: f.windows } : {}),
         })),
         insufficientEvidence: retrieved.insufficientEvidence,
@@ -235,6 +288,15 @@ export async function askQuestionAction(analysisId: string, question: string): P
   } catch (error) {
     console.error(`Asking question on ${analysisId} failed:`, error);
     return { ok: false, error: messageOf(error) };
+  }
+}
+
+export async function readCitationSourceAction(analysisId: string, publicationId: string | null, target: CitationSourceTarget) {
+  try {
+    const db = await createServerSupabase();
+    return { ok: true as const, source: await loadCitationSource(db, analysisId, publicationId, target) };
+  } catch (error) {
+    return { ok: false as const, error: error instanceof AnalysisLoadError ? error.message : "Could not open the cited source." };
   }
 }
 
@@ -274,7 +336,7 @@ async function readAnalysis(db: Db, analysisId: string): Promise<Analysis> {
     .select("id, organization_id, status, commit_sha, project:projects(repo_owner, repo_name)")
     .eq("id", analysisId)
     .maybeSingle();
-  if (error) throw new Error(`Reading the analysis failed: ${error.message}`);
+  if (error) throw new Error("Reading the analysis failed.");
   if (!data?.project) throw new Error("Analysis not found");
   if (data.status !== "complete" || !data.commit_sha) throw new Error("This analysis isn't complete");
   return {
@@ -298,11 +360,13 @@ async function storeModelRole(organizationId: string, fileId: string, role: Mode
 // Fetched at most once per request, and only if a cache miss needs it. The
 // bytes must be the ones the parser read; if GitHub's copy hashes differently,
 // explaining it would describe code that isn't on the map.
-function sourceForFile(db: Db, fileId: string, path: string): () => Promise<string> {
+function sourceForFile(db: Db, fileId: string, path: string, recheck?: () => Promise<void>): () => Promise<string> {
   let pending: Promise<string> | null = null;
   return () => {
     pending ??= (async () => {
-      const text = await getFileContent(db, fileId);
+      await recheck?.();
+      const text = await getFileContent(db, fileId, { preserveFileStatus: recheck !== undefined });
+      await recheck?.();
       if (text === null) {
         throw new Error(`Content for ${path} is unavailable in this analysis`);
       }
@@ -318,4 +382,19 @@ function sha256(bytes: Buffer): string {
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+async function explainFailure(error: unknown, checkManaged: (() => Promise<void>) | undefined, fallback: string): Promise<ExplainResult> {
+  if (error instanceof AnalysisLoadError && error.code === "publication-turnover") return { ok: false, error: error.message };
+  if (checkManaged) {
+    try {
+      await checkManaged();
+    } catch (current) {
+      if (current instanceof AnalysisLoadError && current.code === "publication-turnover") {
+        return { ok: false, error: current.message };
+      }
+    }
+    if (!(error instanceof AnalysisLoadError)) return { ok: false, error: fallback };
+  }
+  return { ok: false, error: messageOf(error) };
 }

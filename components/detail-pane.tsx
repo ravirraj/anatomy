@@ -48,6 +48,7 @@ type Props = {
   modelRoles: ReadonlyMap<string, ModelRole>;
   analysisId: string;
   commitSha: string;
+  publicationId: string | null;
   explanations: ReadonlyMap<string, ExplanationState>;
   freshness: ReadonlyMap<string, Freshness>;
   onExplain: (target: ExplainTarget) => void;
@@ -86,7 +87,9 @@ export function DetailPane(props: Props) {
 
   const qaPanel = (
     <QAPanel
+      key={props.publicationId ?? props.commitSha}
       analysisId={props.analysisId}
+      publicationId={props.publicationId}
       onReveal={props.onReveal}
       isPath={(p) => byPath.has(p)}
     />
@@ -155,6 +158,8 @@ function RepositorySummary({
   onInsightsOpen,
   paths,
   analysisId,
+  publicationId,
+  commitSha,
 }: Props & { paths: PathActions }) {
   const ranked = useMemo(() => rankRepository(files), [files]);
   const rootAdapter = repository.projects[0]?.adapter ?? "none";
@@ -201,7 +206,7 @@ function RepositorySummary({
       </header>
 
       {repoTab === "qa" ? (
-        <QAPanel analysisId={analysisId} onReveal={paths.onReveal} isPath={(p) => byPath.has(p)} />
+        <QAPanel key={publicationId ?? commitSha} analysisId={analysisId} publicationId={publicationId} onReveal={paths.onReveal} isPath={(p) => byPath.has(p)} />
       ) : (
         <>
 

@@ -27,9 +27,16 @@ export function AnalysisProgress({ analysisId, repository, commitSha, initial, s
   // Stored is the last stage; once it lands the server has a map to render at
   // this same address, so the page is re-rendered into it.
   const complete = progress.status === "complete";
+  const following = progress.status === "queued" || progress.status === "running";
   useEffect(() => {
     if (complete) router.refresh();
   }, [complete, router]);
+  useEffect(() => {
+    if (!following) return;
+    // Realtime can miss an update even when the channel reports no error.
+    const timer = window.setInterval(() => router.refresh(), 5_000);
+    return () => window.clearInterval(timer);
+  }, [following, router]);
   const stale = staleAtRender && sameProgress(progress, initial);
   const current = STAGES.findIndex((s) => s.stage === progress.stage);
   const canRerun = stale || progress.status === "complete" || progress.status === "failed";

@@ -26,6 +26,10 @@ first, so the recorded sha is the code that was parsed. The archive is streamed
 through `tar` with `strip: 1`. The commit is fetched with **no token**: only
 public repositories are analysed, and no credential is stored.
 
+The commit-pinned checkout feeds the existing JS/TS parser and SemanticFacts
+producer. The analysis becomes eligible when an independent validator
+attests the frozen candidate and the database seals it.
+
 **Files.** `lib/pipeline/github.ts`, `lib/pipeline/run.ts`, `lib/pipeline/submit.ts`.
 
 **How to test it.**
@@ -327,7 +331,11 @@ useless.
 traced function, so a cache hit is a recorded run containing no model call —
 a cache nobody can verify is just a cache. The cache key includes the task,
 the prompt version, **the model** and the question. Answers are stored in
-`ai_cache`, scoped to the organization.
+`ai_cache`, scoped to the organization. Repository Q&A also keys by
+serving publication and checks that publication before returning a cached
+or generated answer. Historical analyses use their analysed revision and
+run generation. Q&A can use validated declaration locations to find source
+for citations when SemanticFacts are available.
 
 Freshness compares the repository's current HEAD against the analysed commit,
 and for a file compares GitHub's bytes against the hash the parser stored.
@@ -434,19 +442,19 @@ until the stale window passes.
 **What it does.** Notices that a run has been abandoned, and lets it be
 started again.
 
-**The problem it solves.** There is no queue and no worker, so a run can die.
+**The problem it solves.** The background callback can stop mid-run.
 
 **How it works internally.** `STALE_AFTER_MS` is 5 minutes. A queued row is
-measured from when it was created; a running one from when it began. A claim
-is a conditional update, so a live run cannot be claimed twice. Every later
-write by a run is scoped by the run's own claim timestamp, so a run that has
-been taken over stops rather than overwriting the newer one.
+measured from when it was created. The database reserves one execution per
+run lease. A stale takeover retires the old candidate and advances the
+lease before the next callback begins. Publication fences protect candidate
+writes, and the previous completed result remains eligible during a rerun.
 
 **Files.** `lib/pipeline/run.ts`, `lib/pipeline/stages.ts`,
 `components/progress/rerun-button.tsx`.
 
-**Limitations.** The file, edge, route and role writes are not scoped by the
-claim, so two overlapping runs can still interfere.
+**Limitations.** The previous result stays visible during replacement, and
+the result page shows the new publication when reloaded after seal.
 
 ---
 
@@ -552,15 +560,21 @@ Nothing in this list is implemented. The list is the authority on that.
 
 **Python, Go, Java, Rust, C#, Ruby, PHP** — and every other language.
 
-**Why.** The parser is built on ts-morph, the TypeScript compiler API. There
-is no tree-sitter, no second grammar, and no language field anywhere in the
-data model. A repository written in Go contributes **zero files** — those files
-are not "skipped with a reason", they are never considered, because
-`CODE_EXTENSIONS` rejects them before the found count is incremented.
+**Why.** Only JS/TS has an extraction adapter, using ts-morph. The language
+registry and canonical IR already carry language identity; recognition alone
+does not admit source parsing. Non-JS/TS manifests can contribute metadata,
+but their source files do not produce symbols or graph edges. Declared
+unsupported source targets remain honestly marked as not indexed.
 
-**What it would take.** A per-language parser producing a common intermediate
-representation, so the graph engine and the adapters do not change. Detailed
-in [TODO.md](../TODO.md#4-multi-language-and-framework-support).
+Batch 3 adds a private Tree-sitter WASM foundation with nine pinned grammars,
+strict syntax rejection and verified packaging. It registers no additional
+adapter and does not change this supported-language list.
+
+**What it would take.** A separately approved per-language adapter and its
+fixtures, explicit async preparation at its host boundary, and resolution of
+the broader P8 persistence checkpoint before admission. See
+[TODO.md](../TODO.md#4-multi-language-and-framework-support) and
+[PROJECT_STATE.md](PROJECT_STATE.md).
 
 ### Frameworks not listed in the adapter table
 

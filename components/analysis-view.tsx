@@ -37,6 +37,7 @@ export function AnalysisView({
   modelRoles: storedModelRoles,
   analysisId,
   commitSha,
+  publicationId,
   repository,
 }: {
   files: ParsedFile[];
@@ -48,6 +49,7 @@ export function AnalysisView({
   modelRoles: Record<string, ModelRole>;
   analysisId: string;
   commitSha: string;
+  publicationId: string | null;
   repository: Omit<RepositoryFacts, "routes">;
 }) {
   const folding = useMemo(() => foldDirectories(files), [files]);
@@ -252,6 +254,7 @@ export function AnalysisView({
           modelRoles={modelRoles}
           analysisId={analysisId}
           commitSha={commitSha}
+          publicationId={publicationId}
           explanations={explanations}
           freshness={freshness}
           onExplain={explain}
