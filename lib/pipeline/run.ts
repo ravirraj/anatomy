@@ -3,12 +3,13 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { garbageCollectExpiredAnswers } from "../content/gc.ts";
-import { parseSelection, selectFiles } from "../parser/index.ts";
-import { SCHEMA_VERSION } from "../parser/types.ts";
+import { validateAndSealPublication } from "../db/publication-validator-client.ts";
+import { parseSelectionEnvelope, selectFiles } from "../parser/index.ts";
+import { projectDurableEnvelope } from "../semantic/storage-profile.ts";
+import { semanticWriter, type PublicationRpc } from "../semantic/writer.ts";
 import type { Database, Enums } from "../supabase/database.types.ts";
 import { downloadArchive, resolveHeadCommit, type Repository } from "./github.ts";
-import { STALE_AFTER_MS } from "./stages.ts";
-import { storeResult, storedCoverage } from "./store.ts";
+import { storeFileContents } from "./store.ts";
 
 type Db = SupabaseClient<Database>;
 type Stage = Enums<"analysis_stage">;
@@ -21,85 +22,86 @@ export class SupersededError extends Error {
   override name = "SupersededError";
 }
 
-/**
- * claimedStartedAt is this run's own claim on the row. Every later write is
- * scoped to it, so a stale run that was taken over can't change the row the
- * newer run now owns.
- */
-export type ClaimedRun = { analysisId: string; organizationId: string; repository: Repository; claimedStartedAt: string };
+export type ClaimedRun = {
+  analysisId: string;
+  organizationId: string;
+  repository: Repository;
+  runId: string;
+  replacing: boolean;
+};
 
 export async function runAnalysis(db: Db, analysisId: string): Promise<void> {
   await continueRun(db, await claimAnalysis(db, analysisId));
 }
 
-// Everything after the claim. Any failure, in any stage, ends with the row
-// marked failed with its reason, in the stage it happened in.
-export async function continueRun(db: Db, claimed: ClaimedRun): Promise<void> {
-  const { analysisId, organizationId, repository } = claimed;
+type ArchiveSource = {
+  resolveHeadCommit: typeof resolveHeadCommit;
+  downloadArchive: (...args: Parameters<typeof downloadArchive>) => Promise<unknown>;
+};
+
+export async function continueRun(
+  db: Db, claimed: ClaimedRun, source: ArchiveSource = { resolveHeadCommit, downloadArchive },
+): Promise<void> {
+  const { analysisId, organizationId, repository, runId } = claimed;
+  const fence = { p_analysis: analysisId, p_org: organizationId, p_run: runId };
+  const begun = await db.rpc("begin_managed_ingestion", fence);
+  if (begun.error) throw Error(begun.error.message);
+  // A duplicate callback or a callback superseded before execution owns no work.
+  if (!begun.data) return;
+
   let workdir: string | null = null;
+  let publicationId: string | undefined;
   try {
     workdir = await mkdtemp(path.join(tmpdir(), "anatomy-"));
-    await enter(db, claimed, "fetch", `Resolving the latest commit of ${repository.owner}/${repository.name}`);
-    const sha = await resolveHeadCommit(repository);
-    await update(db, claimed, {
-      commit_sha: sha,
-      stage_message: `Downloading ${repository.owner}/${repository.name} at ${sha.slice(0, 7)}`,
-    });
-    await downloadArchive(repository, sha, workdir);
+    await enter(db, claimed, "fetch", "Resolving repository revision");
+    const sha = await source.resolveHeadCommit(repository);
+    await source.downloadArchive(repository, sha, workdir);
 
     await enter(db, claimed, "select", "Walking the repository for TypeScript and JavaScript files");
     const selection = selectFiles(workdir);
-
-    const { candidates, skipped, nonCodeCandidates } = selection.walk;
-    await enter(db, claimed, "parse", `Parsing ${count(candidates.length, "file")}${skipped.length ? `, ${skipped.length} skipped` : ""}`);
-    const result = parseSelection(selection);
-
-    // What content storage will need: the text each candidate still holds,
-    // keyed the way the parsed files name themselves. Referenced, not copied.
-    const contents = new Map<string, string>(candidates.map((c) => [c.path, c.content]));
-    for (const c of nonCodeCandidates) {
-      contents.set(c.path, c.content);
-    }
-
-    await enter(
-      db,
-      claimed,
-      "store",
-      `Storing ${count(result.coverage.files.found, "file")}, ${count(result.edges.length, "edge")} and ${count(result.routes.length, "route")}`,
-    );
-    const contentStats = await storeResult(db, { id: analysisId, organizationId }, result, contents, nonCodeCandidates);
-    await update(db, claimed, {
-      status: "complete",
-      finished_at: new Date().toISOString(),
-      coverage: storedCoverage(result.coverage),
-      detected_projects: result.projects,
-      schema_version: SCHEMA_VERSION,
-      stage_message: `Mapped ${count(result.files.length, "file")} and ${count(result.edges.length, "edge")}; content stored for ${count(contentStats.stored, "file")}${contentStats.absent > 0 ? `, ${count(contentStats.absent, "file")} without content` : ""}`,
+    await enter(db, claimed, "parse", "Parsing JavaScript and TypeScript");
+    const parsed = parseSelectionEnvelope(selection, {
+      repositoryKey: "https://github.com/" + repository.owner.toLowerCase() + "/" + repository.name.toLowerCase(),
+      revision: sha,
     });
+    const { envelope } = projectDurableEnvelope(parsed);
 
-    // The row is durable-complete only once that update succeeded. Retention
-    // pruning happens here, exactly once per successful run, after
-    // persistence: the same service-role writer, scoped to this analysis's
-    // organization. pruneRetiredAnswers isolates its own failures, so this
-    // call can never make the catch below mark a completed run failed.
-    await pruneRetiredAnswers(db, analysisId, organizationId);
+    await enter(db, claimed, "store", "Staging and validating publication");
+    const contents = new Map(selection.walk.candidates.map(c => [c.path, c.content]));
+    // Content remains immutable and hash-addressed. Publication rows retain
+    // the content state prescribed by the compatibility writer.
+    await storeFileContents(db, { id: analysisId, organizationId }, envelope.base, contents);
+
+    const writer = semanticWriter((rpc, args) => rpc === "create_analysis_publication"
+      ? db.rpc("create_managed_ingestion_publication", args as Database["public"]["Functions"]["create_managed_ingestion_publication"]["Args"])
+      : db.rpc(rpc, args as Database["public"]["Functions"][Exclude<PublicationRpc, "create_analysis_publication">]["Args"]));
+    const candidate = await writer.create({ analysisId, organizationId }, envelope, {
+      revision: sha, validationPolicy: { id: "anatomy-physical-readback", version: "1" },
+    }, runId);
+    publicationId = candidate.publicationId;
+
+    const staged = await writer.write(candidate, envelope);
+    await writer.freeze(candidate, staged.manifestDigest);
+    await validateAndSealPublication(candidate);
   } catch (error) {
-    // A newer run owns the row now; its outcome is the one to record.
-    if (error instanceof SupersededError) throw error;
-    // The stage stays where it was, so the row says where the run stopped.
-    const message = error instanceof Error ? error.message : String(error);
-    const failed = await db
-      .from("analyses")
-      .update({ status: "failed", error: message, finished_at: new Date().toISOString() })
-      .eq("id", analysisId)
-      .eq("started_at", claimed.claimedStartedAt);
-    if (failed.error) {
-      throw new Error(`Run failed (${message}), and recording the failure failed too: ${failed.error.message}`, { cause: error });
+    // A lost subprocess result may follow a committed seal. An active pointer
+    // to this exact publication proves that the transaction committed.
+    const active = publicationId === undefined ? null : await db.from("analyses")
+      .select("active_publication_id").eq("id", analysisId).eq("organization_id", organizationId).maybeSingle();
+    if (publicationId === undefined || active?.data?.active_publication_id !== publicationId) {
+      const ended = await db.rpc("end_managed_ingestion", { ...fence, p_cancel: false });
+      if (ended.error) throw Error("Recording managed ingestion failure failed.", { cause: error });
+      throw error;
     }
-    throw error;
   } finally {
-    if (workdir) await rm(workdir, { recursive: true, force: true });
+    if (workdir) {
+      await rm(workdir, { recursive: true, force: true }).catch(() => {
+        console.warn("Could not remove an analysis checkout", analysisId);
+      });
+    }
   }
+
+  await pruneRetiredAnswers(db, analysisId, organizationId);
 }
 
 // Answer-cache retention is maintenance, never part of answer correctness:
@@ -139,58 +141,27 @@ export async function pruneRetiredAnswers(
   }
 }
 
-// Moves the row to running and clears the last run's outcome in one update, so
-// two runs of the same analysis can't overlap. A stale run can be taken over.
-// Separate from the rest so a request can claim before it responds, and the
-// page it lands on already says the run has started.
 export async function claimAnalysis(db: Db, analysisId: string): Promise<ClaimedRun> {
-  const staleBefore = new Date(Date.now() - STALE_AFTER_MS).toISOString();
-  const { data, error } = await db
-    .from("analyses")
-    .update({
-      status: "running",
-      stage: "fetch",
-      stage_message: "Starting",
-      started_at: new Date().toISOString(),
-      finished_at: null,
-      error: null,
-      coverage: null,
-      detected_projects: null,
-      schema_version: null,
-    })
-    .eq("id", analysisId)
-    .or(`status.neq.running,started_at.lt.${staleBefore}`)
-    .select("organization_id, started_at, projects!inner(repo_owner, repo_name)")
-    .maybeSingle();
-  if (error) throw new Error(`Starting analysis ${analysisId} failed: ${error.message}`);
-  if (!data) throw new AlreadyRunningError(`Analysis ${analysisId} is already running, or doesn't exist`);
-  // The claim just set it, so a null here means the update didn't do what it says.
-  if (!data.started_at) throw new Error(`Starting analysis ${analysisId} left it without a start time`);
+  const { data, error } = await db.rpc("claim_managed_ingestion", { p_analysis: analysisId });
+  if (error) throw Error("Claiming managed ingestion failed: " + error.message);
+  if (data === null) throw new AlreadyRunningError("Analysis is already running, or doesn't exist");
+  if (typeof data !== "object" || Array.isArray(data) || typeof data.runId !== "string"
+    || typeof data.organizationId !== "string" || typeof data.owner !== "string"
+    || typeof data.name !== "string" || typeof data.replacing !== "boolean") {
+    throw Error("Invalid managed ingestion lease response");
+  }
   return {
-    analysisId,
-    organizationId: data.organization_id,
-    repository: { owner: data.projects.repo_owner, name: data.projects.repo_name },
-    // As the database stored it, so matching on it later compares like with like.
-    claimedStartedAt: data.started_at,
+    analysisId, organizationId: data.organizationId, runId: data.runId, replacing: data.replacing,
+    repository: { owner: data.owner, name: data.name },
   };
 }
 
-async function enter(db: Db, claimed: ClaimedRun, stage: Stage, message: string): Promise<void> {
-  await update(db, claimed, { stage, stage_message: message });
-}
-
-// No row matched means a newer run has claimed the analysis, so this one stops.
-async function update(db: Db, claimed: ClaimedRun, values: Database["public"]["Tables"]["analyses"]["Update"]): Promise<void> {
-  const { data, error } = await db
-    .from("analyses")
-    .update(values)
-    .eq("id", claimed.analysisId)
-    .eq("started_at", claimed.claimedStartedAt)
-    .select("id");
-  if (error) throw new Error(`Updating analysis ${claimed.analysisId} failed: ${error.message}`);
-  if (data.length === 0) throw new SupersededError(`Analysis ${claimed.analysisId} was taken over by a newer run`);
-}
-
-function count(n: number, noun: string): string {
-  return `${n.toLocaleString("en-US")} ${noun}${n === 1 ? "" : "s"}`;
+async function enter(db: Db, claim: ClaimedRun, stage: Stage, stageMessage: string): Promise<void> {
+  const analyses = db.from("analyses");
+  const stageQuery = claim.replacing ? analyses.select("id") : analyses.update({ stage, stage_message: stageMessage }).select("id");
+  const { data, error } = await stageQuery
+    .eq("id", claim.analysisId).eq("organization_id", claim.organizationId)
+    .eq("managed_run_id", claim.runId).eq("managed_run_executing", true);
+  if (error) throw Error("Updating managed ingestion failed: " + error.message);
+  if (data.length === 0) throw new SupersededError("Analysis no longer owns its managed run");
 }

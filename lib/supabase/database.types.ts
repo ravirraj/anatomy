@@ -45,14 +45,14 @@ isOneToOne: false
                   ]
                 },"analyses": {
                   Row: {
-                    "active_publication_id": string | null,"candidate_publication_id": string | null,"commit_sha": string | null,"coverage": Json | null,"created_at": string,"detected_projects": Json | null,"error": string | null,"finished_at": string | null,"id": string,"organization_id": string,"project_id": string,"schema_version": number | null,"stage": Database["public"]['Enums']["analysis_stage"] | null,"stage_message": string | null,"started_at": string | null,"status": Database["public"]['Enums']["analysis_status"]
+                    "active_publication_id": string | null,"candidate_publication_id": string | null,"managed_run_id": string | null,"managed_run_claimed_at": string | null,"managed_run_executing": boolean,"commit_sha": string | null,"coverage": Json | null,"created_at": string,"detected_projects": Json | null,"error": string | null,"finished_at": string | null,"id": string,"organization_id": string,"project_id": string,"schema_version": number | null,"stage": Database["public"]['Enums']["analysis_stage"] | null,"stage_message": string | null,"started_at": string | null,"status": Database["public"]['Enums']["analysis_status"]
                   }
                   ComputedFields: never
                   Insert: {
-                    "active_publication_id"?: string | null,"candidate_publication_id"?: string | null,"commit_sha"?: string | null,"coverage"?: Json | null,"created_at"?: string,"detected_projects"?: Json | null,"error"?: string | null,"finished_at"?: string | null,"id"?: string,"organization_id": string,"project_id": string,"schema_version"?: number | null,"stage"?: Database["public"]['Enums']["analysis_stage"] | null,"stage_message"?: string | null,"started_at"?: string | null,"status"?: Database["public"]['Enums']["analysis_status"]
+                    "active_publication_id"?: string | null,"candidate_publication_id"?: string | null,"managed_run_id"?: string | null,"managed_run_claimed_at"?: string | null,"managed_run_executing"?: boolean,"commit_sha"?: string | null,"coverage"?: Json | null,"created_at"?: string,"detected_projects"?: Json | null,"error"?: string | null,"finished_at"?: string | null,"id"?: string,"organization_id": string,"project_id": string,"schema_version"?: number | null,"stage"?: Database["public"]['Enums']["analysis_stage"] | null,"stage_message"?: string | null,"started_at"?: string | null,"status"?: Database["public"]['Enums']["analysis_status"]
                   }
                   Update: {
-                    "active_publication_id"?: string | null,"candidate_publication_id"?: string | null,"commit_sha"?: string | null,"coverage"?: Json | null,"created_at"?: string,"detected_projects"?: Json | null,"error"?: string | null,"finished_at"?: string | null,"id"?: string,"organization_id"?: string,"project_id"?: string,"schema_version"?: number | null,"stage"?: Database["public"]['Enums']["analysis_stage"] | null,"stage_message"?: string | null,"started_at"?: string | null,"status"?: Database["public"]['Enums']["analysis_status"]
+                    "active_publication_id"?: string | null,"candidate_publication_id"?: string | null,"managed_run_id"?: string | null,"managed_run_claimed_at"?: string | null,"managed_run_executing"?: boolean,"commit_sha"?: string | null,"coverage"?: Json | null,"created_at"?: string,"detected_projects"?: Json | null,"error"?: string | null,"finished_at"?: string | null,"id"?: string,"organization_id"?: string,"project_id"?: string,"schema_version"?: number | null,"stage"?: Database["public"]['Enums']["analysis_stage"] | null,"stage_message"?: string | null,"started_at"?: string | null,"status"?: Database["public"]['Enums']["analysis_status"]
                   }
                   Relationships: [
                     {
@@ -1979,6 +1979,13 @@ isOneToOne: false
 "cancel_analysis_publication":
 { Args: { "p_analysis_id": string,"p_attempt": number,"p_organization_id": string,"p_publication_id": string }; Returns: undefined
                            },
+"claim_managed_ingestion": { Args: { p_analysis: string }; Returns: Json }
+"begin_managed_ingestion": { Args: { p_analysis: string; p_org: string; p_run: string }; Returns: boolean }
+"end_managed_ingestion": { Args: { p_analysis: string; p_org: string; p_run: string; p_cancel: boolean }; Returns: undefined }
+"create_managed_ingestion_publication": {
+  Args: { p_analysis_id: string; p_organization_id: string; p_request_id: string; p_metadata: Json; p_counts: Json };
+  Returns: Json
+}
 "fail_analysis_publication":
 { Args: { "p_analysis_id": string,"p_attempt": number,"p_code": string,"p_organization_id": string,"p_publication_id": string }; Returns: undefined
                            },

@@ -254,7 +254,7 @@ export async function storeResult(
  * written under the stale identity. Candidates' contents are referenced, not
  * copied, so beyond the request's own chunk this adds no memory.
  */
-async function storeFileContents(
+export async function storeFileContents(
   db: Db,
   analysis: { id: string; organizationId: string },
   result: ParseResult,

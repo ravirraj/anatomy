@@ -192,19 +192,19 @@ async function run() {
   {
     const source = readFileSync(new URL("../lib/pipeline/run.ts", import.meta.url), "utf8");
 
-    const completionMarker = 'status: "complete"';
+    const completionMarker = "await validateAndSealPublication(candidate);";
     const completionAt = source.indexOf(completionMarker);
     const catchMarker = "} catch (error) {";
     const catchAt = source.indexOf(catchMarker, completionAt);
     const pruneCall = "await pruneRetiredAnswers(db, analysisId, organizationId);";
     const pruneAt = source.indexOf(pruneCall);
 
-    check("the completion update occurs in the source", completionAt !== -1);
+    check("the independent publication seal occurs in the source", completionAt !== -1);
 
     const pruneCount = source.split(pruneCall).length - 1;
     check("the continueRun wiring calls the prune exactly once (no duplicate cleanup)", pruneCount === 1);
-    check("the prune call sits after the durable `status: \"complete\"` update (only the success path reaches it)", pruneAt > completionAt);
-    check("the prune call sits inside the try, before the catch that marks failures", catchAt !== -1 && pruneAt < catchAt);
+    check("the prune call sits after the publication seal", pruneAt > completionAt);
+    check("the prune call follows failure reconciliation", catchAt !== -1 && pruneAt > catchAt);
 
     const gcCallCount = source.split("garbageCollectExpiredAnswers(").length - 1;
     check("the only answer-prune invocation in the pipeline is inside pruneRetiredAnswers", gcCallCount === 1);
