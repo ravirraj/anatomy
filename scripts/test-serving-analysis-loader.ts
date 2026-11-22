@@ -180,6 +180,15 @@ await check("annotation errors, wrong owners, unknown files, invalid roles and d
   test.behavior.annotationError = true;
   await rejects(test.load,"annotation-read");
 });
+await check("a new pointer between the initial lookup and first snapshot is authenticated turnover", async () => {
+  const test = serving();
+  test.behavior.snapshotHook = row => {
+    test.behavior.pointer = { ...test.behavior.pointer, active_publication_id: otherId };
+    return { ...row, publicationId: otherId };
+  };
+  await rejects(test.load, "publication-turnover");
+  assert.equal(test.behavior.pages.size, 0);
+});
 await check("final authenticated recheck occurs after annotation projection and rejects turnover", async () => {
   const test = serving();
   let annotationRead = false;

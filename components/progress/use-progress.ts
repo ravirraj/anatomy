@@ -1,11 +1,21 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { progressTopic, type Progress, type Stage, type Status } from "@/lib/pipeline/stages";
 import { useBrowserSupabase } from "@/lib/supabase/browser";
 
 const STATUSES: readonly Status[] = ["queued", "running", "complete", "failed"];
 const STAGE_NAMES: readonly Stage[] = ["fetch", "select", "parse", "store"];
+
+export function useProgressRefresh(following: boolean) {
+  const router = useRouter();
+  useEffect(() => {
+    if (!following) return;
+    const timer = window.setInterval(() => router.refresh(), 5_000);
+    return () => window.clearInterval(timer);
+  }, [following, router]);
+}
 
 // Follows one analysis's channel while it's unfinished. Starts from what the
 // server rendered; after joining, reads the row once, because a stage that

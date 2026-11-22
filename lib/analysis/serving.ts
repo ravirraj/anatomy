@@ -81,6 +81,13 @@ async function readSnapshot(db: Db, pin: ManagedPointer, recheck = false): Promi
   const response = data as Record<string, unknown>;
   const { organizationId, analysisId, publicationId, attempt, frozenAt, freezeToken, planDigest, envelopeDigest,
     revisionJ, planPreimage, semanticsStatus, absentReason, rowCount, physicalBytes } = response;
+  if (!recheck && organizationId === pin.organizationId && analysisId === pin.analysisId &&
+    typeof publicationId === "string" && uuid.test(publicationId) && publicationId !== pin.publicationId) {
+    const current = await resolveAnalysisPointer(db, pin.analysisId);
+    if (current.organizationId === pin.organizationId && current.publicationId === publicationId) {
+      throw new AnalysisLoadError("publication-turnover");
+    }
+  }
   if (organizationId !== pin.organizationId || analysisId !== pin.analysisId || publicationId !== pin.publicationId
     || !integer(attempt, 1, Number.MAX_SAFE_INTEGER) || typeof frozenAt !== "string" || !Number.isFinite(Date.parse(frozenAt))
     || typeof freezeToken !== "string" || !digest.test(freezeToken) || typeof planDigest !== "string" || !digest.test(planDigest)

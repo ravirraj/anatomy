@@ -5,7 +5,7 @@ import { useEffect } from "react";
 import { StateMark } from "@/components/state-mark";
 import { STAGES, STALE_AFTER_MS, type Progress } from "@/lib/pipeline/stages";
 import { RerunButton } from "./rerun-button";
-import { sameProgress, useProgress } from "./use-progress";
+import { sameProgress, useProgress, useProgressRefresh } from "./use-progress";
 
 type Props = {
   analysisId: string;
@@ -31,12 +31,7 @@ export function AnalysisProgress({ analysisId, repository, commitSha, initial, s
   useEffect(() => {
     if (complete) router.refresh();
   }, [complete, router]);
-  useEffect(() => {
-    if (!following) return;
-    // Realtime can miss an update even when the channel reports no error.
-    const timer = window.setInterval(() => router.refresh(), 5_000);
-    return () => window.clearInterval(timer);
-  }, [following, router]);
+  useProgressRefresh(following);
   const stale = staleAtRender && sameProgress(progress, initial);
   const current = STAGES.findIndex((s) => s.stage === progress.stage);
   const canRerun = stale || progress.status === "complete" || progress.status === "failed";

@@ -30,6 +30,17 @@ navigation. Its re-run switched the serving pointer to a second independently
 sealed publication. The browser did not show progress during the replacement.
 The separate default `cartograph` database still has 19 migrations.
 
+The follow-up re-run UX patch is separate from the staged Docker
+candidate. It uses the existing lease and serving pointer with the
+shared analysis progress refresh interval. Both dashboard re-run buttons
+share one submission guard. The current publication stays visible during
+replacement. A released lease with no new publication is shown as a failure,
+and an authenticated publication turnover during a refresh is retried once
+with fresh reads. No database migrations or privilege changes are needed.
+The signed-in Windows Docker browser retest showed progress and refreshed
+automatically. Server logs showed successful dashboard refreshes, and the
+database recorded independently sealed attempt 5 as active.
+
 The product's shipped capability set matches [features.md](features.md).
 Development is on the delivery programme ([ROADMAP.md](ROADMAP.md)).
 **Phase 5 — Language-neutral intermediate representation is complete**

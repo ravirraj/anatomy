@@ -34,7 +34,7 @@ export async function submitAnalysis(_previous: FormState, form: FormData): Prom
 }
 
 // Re-running is only ever this: a deliberate act from the analysis itself.
-export async function rerunAnalysis(analysisId: string): Promise<FormState> {
+export async function rerunAnalysis(analysisId: string): Promise<{ error: string } | { error: null; acceptedAt: number }> {
   // Visibility is the policy's call: another organization's analysis isn't
   // there to re-run. The writer below bypasses policies, so this read comes first.
   const supabase = await createServerSupabase();
@@ -48,7 +48,7 @@ export async function rerunAnalysis(analysisId: string): Promise<FormState> {
     if (error instanceof AlreadyRunningError) return { error: "It's already running" };
     throw error;
   }
-  return { error: null };
+  return { error: null, acceptedAt: Date.now() };
 }
 
 // The run outlives the response. It records its own failure on the row; this
