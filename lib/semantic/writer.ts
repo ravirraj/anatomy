@@ -1,6 +1,6 @@
 import { encodeJ } from "./storage-codec.ts";
 import { RELATIONAL_PROFILE, COMPATIBILITY_COLLECTIONS, type PublicationScope } from "./storage-profile.ts";
-import { canonicalJson } from "./safety.ts";
+import { canonicalEnvelope, limits } from "./safety.ts";
 import { durableInput, compatibilityRows, semanticRows, digest, type WriteRow } from "./writer-rows.ts";
 import { planChunks, type Chunk } from "./writer-plan.ts";
 import type { AnalysisEnvelopeV1 } from "./types.ts";
@@ -25,13 +25,13 @@ export class StagingWriteError extends Error {
     super("Publication remains staging; retry the exact envelope or explicitly fail/cancel it", { cause }); this.publication = publication;
   }
 }
-function* rows(e: AnalysisEnvelopeV1, publicationId: string): Generator<WriteRow> {
-  yield* compatibilityRows(e, publicationId);
+function* rows(e: AnalysisEnvelopeV1, publicationId: string, encoding: "auto" | "legacy"): Generator<WriteRow> {
+  yield* compatibilityRows(e, publicationId, encoding);
   if (e.semantics.status === "present") yield* semanticRows(e.semantics.facts);
 }
-export function preparePublication(input: unknown, owner: PublicationScope, options: ValidationOptions = {}) {
-  const envelope = durableInput(input, options), inputDigest = digest(canonicalJson(envelope));
-  const planned = planChunks(rows(envelope, owner.publicationId), owner, inputDigest);
+export function preparePublication(input: unknown, owner: PublicationScope, options: ValidationOptions = {}, encoding: "auto" | "legacy" = "auto", ownership: "detached" | "exclusive" = "detached") {
+  const envelope = durableInput(input, options, ownership), inputDigest = digest(canonicalEnvelope(envelope, limits(options.limits)));
+  const planned = planChunks(rows(envelope, owner.publicationId, encoding), owner, inputDigest);
   const counts = Object.fromEntries([...Object.keys(RELATIONAL_PROFILE), ...COMPATIBILITY_COLLECTIONS].map(k => [k, planned.counts[k] ?? 0]));
   return { envelope, inputDigest, counts, chunks: planned.chunks, physicalCounts: planned.physicalCounts };
 }

@@ -1,5 +1,5 @@
 import { validateAnalysisEnvelope, validateSemanticFacts, type ValidationOptions } from "./contract.ts";
-import { canonicalJson, fail, limits } from "./safety.ts";
+import { canonicalEnvelope, canonicalJson, fail, limits } from "./safety.ts";
 import type { AnalysisEnvelopeV1, DeclarationId, DiagnosticId, SemanticFactsV1, Span } from "./types.ts";
 
 const cmp = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
@@ -52,7 +52,7 @@ export function serializeSemanticFacts(value: unknown, options: ValidationOption
 export function serializeAnalysisEnvelope(value: unknown, options: ValidationOptions = {}): string {
   const result = validateAnalysisEnvelope(value, options);
   if (result.semantics.status === "present") ordered(result.semantics.facts);
-  return `${canonicalJson(result, limits(options.limits))}\n`;
+  return `${canonicalEnvelope(result, limits(options.limits))}\n`;
 }
 function parseText(text: string, options: ValidationOptions): unknown {
   const budget = limits(options.limits);
@@ -85,7 +85,15 @@ function parseText(text: string, options: ValidationOptions): unknown {
   try { return JSON.parse(text); } catch { return fail("$", "malformed JSON"); }
 }
 export function deserializeSemanticFacts(text: string, options: ValidationOptions = {}): SemanticFactsV1 { return validateSemanticFacts(parseText(text, options), options); }
-export function deserializeAnalysisEnvelope(text: string, options: ValidationOptions = {}): AnalysisEnvelopeV1 { return validateAnalysisEnvelope(parseText(text, options), options); }
+export function deserializeAnalysisEnvelope(text: string, options: ValidationOptions = {}): AnalysisEnvelopeV1 { return validateAnalysisEnvelope(parseAnalysisInputJson(text, options), options); }
+
+/** Bounded scan for a possible two-component envelope; the subsequent reader
+ * enforces the original per-component caps, including for bare v7 and IR.
+ */
+export function parseAnalysisInputJson(text: string, options: ValidationOptions = {}): unknown {
+  const budget = limits(options.limits);
+  return parseText(text, { ...options, limits: { ...budget, maxNodes: budget.maxNodes * 2 + 3 } });
+}
 
 // Compatibility readers share the same bounded, duplicate-key-rejecting JSON
 // decoder. Parsing alone does not validate any analysis format.

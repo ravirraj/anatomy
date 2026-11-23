@@ -4,8 +4,8 @@ import { IR_VERSION, type Ir } from "../ir/types.ts";
 import { SCHEMA_VERSION, type ParseResult } from "../parser/types.ts";
 import { validateAnalysisEnvelope, type ValidationOptions } from "./contract.ts";
 import { createLegacyEnvelope } from "./envelope.ts";
-import { assertJson, canonicalJson, limits } from "./safety.ts";
-import { parseAnalysisJson } from "./serialize.ts";
+import { assertAnalysisJson, canonicalEnvelope, canonicalJson, limits } from "./safety.ts";
+import { parseAnalysisInputJson } from "./serialize.ts";
 import type { AnalysisEnvelopeV1, SemanticSection } from "./types.ts";
 
 export class AnalysisReadError extends Error {
@@ -50,7 +50,7 @@ function envelopeResult(value: AnalysisEnvelopeV1): ReadAnalysisSuccess {
  */
 export function readAnalysis(value: unknown, options: ValidationOptions = {}): ReadAnalysisResult {
   try {
-    const budget = limits(options.limits); assertJson(value, budget);
+    const budget = limits(options.limits); assertAnalysisJson(value, budget);
     const o = record(value);
     if (!o) throw new AnalysisReadError("invalid-data", "Expected an analysis record");
     const envelope = Object.hasOwn(o, "format") || Object.hasOwn(o, "formatVersion");
@@ -66,7 +66,7 @@ export function readAnalysis(value: unknown, options: ValidationOptions = {}): R
         const facts = record(section.facts); if (facts) version(facts.semanticVersion, 1, "semantic");
       }
       const checked = validateAnalysisEnvelope(value, options);
-      if (canonicalJson(value, budget) !== canonicalJson(checked, budget)) throw new AnalysisReadError("invalid-data", "Envelope validation would change its input");
+      if (canonicalEnvelope(value, budget) !== canonicalEnvelope(checked, budget)) throw new AnalysisReadError("invalid-data", "Envelope validation would change its input");
       return envelopeResult(structuredClone(value) as AnalysisEnvelopeV1);
     }
     if (bare) {
@@ -86,7 +86,7 @@ export function readAnalysis(value: unknown, options: ValidationOptions = {}): R
 }
 
 export function readAnalysisJson(text: string, options: ValidationOptions = {}): ReadAnalysisResult {
-  try { return readAnalysis(parseAnalysisJson(text, options), options); } catch (error) { return errorResult(error); }
+  try { return readAnalysis(parseAnalysisInputJson(text, options), options); } catch (error) { return errorResult(error); }
 }
 
 function success(result: ReadAnalysisResult): ReadAnalysisSuccess {

@@ -1,8 +1,9 @@
 // SQL lowering only. Analyzers never import this database-specific module.
 import { createHash } from "node:crypto";
 import { encodeJ, encodeM, encodeNumericFields } from "./storage-codec.ts";
-import { COMPATIBILITY_NUMBERS, SEMANTIC_NUMBERS, compatibilityUniqueKey, requireDurableEnvelope } from "./storage-profile.ts";
+import { COMPATIBILITY_NUMBERS, SEMANTIC_NUMBERS, compactLayout, compatibilityUniqueKey, requireDurableEnvelope } from "./storage-profile.ts";
 import { canonicalJson } from "./safety.ts";
+import { fragmentMetadata, METADATA_FRAGMENT_TABLE } from "./metadata-fragments.ts";
 import type { ValidationOptions } from "./contract.ts";
 import type { AnalysisEnvelopeV1, Span, TypeUse, Evidence, Resolution, DeclarationId, SemanticFactsV1 } from "./types.ts";
 
@@ -15,8 +16,8 @@ function numbers(v: SqlRow, semantic = true): SqlRow {
   const n = encodeNumericFields(v, semantic ? SEMANTIC_NUMBERS : COMPATIBILITY_NUMBERS);
   return { ...n.values, negative_zero_fields: n.negative_zero_fields };
 }
-export function durableInput(input: unknown, options: ValidationOptions = {}): AnalysisEnvelopeV1 {
-  const e = requireDurableEnvelope(input, options);
+export function durableInput(input: unknown, options: ValidationOptions = {}, ownership: "detached" | "exclusive" = "detached"): AnalysisEnvelopeV1 {
+  const e = requireDurableEnvelope(input, options, ownership);
   // Native text identity columns are never rewritten or used with a sentinel.
   // A 1024-byte ceiling also leaves room for ownership in composite indexes.
   const identityPath = (value: string | null) => {
@@ -134,7 +135,7 @@ export function* semanticRows(f: SemanticFactsV1): Generator<WriteRow> {
 
 // SQL text/JSONB cannot carry NUL or lone surrogates. Preserve those leaves
 // through the approved typed residual table, with a harmless native placeholder.
-export function* compatibilityRows(e: AnalysisEnvelopeV1, publicationId: string): Generator<WriteRow> {
+export function* compatibilityRows(e: AnalysisEnvelopeV1, publicationId: string, encoding: "auto" | "legacy" = "auto"): Generator<WriteRow> {
   const b = e.base;
   // Apply the profile's SQL uniqueness discriminator without materializing a
   // second, wrapper-encoded copy of every compatibility record.
@@ -158,7 +159,12 @@ export function* compatibilityRows(e: AnalysisEnvelopeV1, publicationId: string)
   safeHeader(b.coverage, "");
   // Header fields are retained in the publication creation request, not a
   // duplicate full ParseResult. The supplement stores only its approved fields.
-  yield { table: "analysis_compatibility_metadata", row: { root_j: encodeJ(b.root), projects_json: canonicalJson(b.projects), coverage_json: canonicalJson(b.coverage), configs_json: canonicalJson(b.configs), env_declarations_json: canonicalJson(b.envDeclarations), layout_json: canonicalJson(layout), coverage_zero_markers_json: canonicalJson(zeros) } };
+  const originalLayout = canonicalJson(layout);
+  const layoutJson = encoding === "auto" && Buffer.byteLength(originalLayout) > 256 * 1024 ? canonicalJson(compactLayout(layout)) : originalLayout;
+  const header = { root_j: encodeJ(b.root), projects_json: canonicalJson(b.projects), coverage_json: canonicalJson(b.coverage), configs_json: canonicalJson(b.configs), env_declarations_json: canonicalJson(b.envDeclarations), layout_json: layoutJson, coverage_zero_markers_json: canonicalJson(zeros) };
+  const metadata = encoding === "legacy" ? { header, fragments: [] } : fragmentMetadata(header);
+  yield { table: "analysis_compatibility_metadata", row: metadata.header };
+  for (const row of metadata.fragments) yield { table: METADATA_FRAGMENT_TABLE, row };
   for (const collection of Object.keys(tables) as (keyof typeof tables)[]) {
     for (const [input_ordinal, original] of b[collection].entries()) {
       const overrides: WriteRow[] = [];

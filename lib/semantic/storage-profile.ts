@@ -222,7 +222,16 @@ export function decodeSemanticStorage(input: unknown, owner: PublicationScope, o
   return validateSemanticFacts(facts, options);
 }
 
-export function requireDurableEnvelope(input: unknown, options: ValidationOptions = {}): AnalysisEnvelopeV1 {
+export function requireDurableEnvelope(input: unknown, options: ValidationOptions = {}, ownership: "detached" | "exclusive" = "detached"): AnalysisEnvelopeV1 {
+  if (ownership === "exclusive") {
+    const checked = validateAnalysisEnvelope(input, options);
+    const original = input as AnalysisEnvelopeV1;
+    if (canonicalJson(original.base, limits(options.limits)) !== canonicalJson(checked.base, limits(options.limits))) fail("$.base", "legacy validation would change the compatibility projection");
+    if (Object.hasOwn(original.base, "nonCodeCandidates")) fail("$.base.nonCodeCandidates", "transient candidates require explicit durable projection, including an empty list");
+    // Only the independent read-back caller owns this freshly reconstructed
+    // graph exclusively. Validation is identical; no detached copy is needed.
+    return original;
+  }
   validateAnalysisEnvelope(input, options);
   const original = input as AnalysisEnvelopeV1;
   const e = createAnalysisEnvelope(original.base, original.semantics, options);
@@ -258,18 +267,58 @@ function layoutOf(value: unknown): Record<string, string[]> {
     for (const [k, x] of Object.entries(v)) visit(x, pointer(p, k));
   }; visit(value, ""); return result;
 }
-export function restoreLayout(value: unknown, layout: Record<string, string[]>): unknown {
+type CompactLayout = {
+  format: "anatomy.property-layout.v2";
+  orders: string[][];
+  overrides: Record<string, string[]>;
+};
+export function compactLayout(layout: Record<string, string[]>): CompactLayout {
+  const defaults = new Map<string, string[]>();
+  const overrides: Record<string, string[]> = {};
+  for (const [path, order] of Object.entries(layout)) {
+    const key = JSON.stringify([...order].sort());
+    const current = defaults.get(key);
+    if (!current) defaults.set(key, order);
+    else if (JSON.stringify(current) !== JSON.stringify(order)) overrides[path] = order;
+  }
+  return { format: "anatomy.property-layout.v2", orders: [...defaults.values()], overrides };
+}
+export function restoreLayout(value: unknown, layout: Record<string, string[]> | CompactLayout): unknown {
   const seen = new Set<string>();
+  const compact = Reflect.get(layout, "format") === "anatomy.property-layout.v2" ? layout as CompactLayout : null;
+  const defaults = new Map<string, string[]>();
+  if (compact) {
+    if (Object.keys(compact).sort().join(",") !== "format,orders,overrides" ||
+      !Array.isArray(compact.orders) || !compact.overrides || typeof compact.overrides !== "object" || Array.isArray(compact.overrides)) {
+      fail("$layout", "invalid layout dictionary");
+    }
+    for (const order of compact.orders) {
+      if (!Array.isArray(order) || order.some(key => typeof key !== "string") || new Set(order).size !== order.length) {
+        fail("$layout", "invalid dictionary order");
+      }
+      const key = JSON.stringify([...order].sort());
+      if (defaults.has(key)) fail("$layout", "duplicate dictionary order");
+      defaults.set(key, order);
+    }
+  }
+  const usedDefaults = new Set<string>();
   const visit = (v: unknown, p: string): unknown => {
     if (!v || typeof v !== "object") return v;
     if (Array.isArray(v)) return v.map((x, i) => visit(x, pointer(p, String(i))));
-    const keys = layout[p];
+    const signature = JSON.stringify(Object.keys(v).sort());
+    const override = compact && Object.hasOwn(compact.overrides, p);
+    const keys = compact ? override ? compact.overrides[p] : defaults.get(signature) : (layout as Record<string, string[]>)[p];
     if (!Array.isArray(keys) || keys.some(k => typeof k !== "string") || new Set(keys).size !== keys.length || keys.length !== Object.keys(v).length || keys.some(k => !Object.hasOwn(v, k))) fail("$layout", "invalid property layout");
-    seen.add(p); const out: Record<string, unknown> = {};
+    if (!compact || override) seen.add(p);
+    else usedDefaults.add(signature);
+    const out: Record<string, unknown> = {};
     for (const k of keys) Object.defineProperty(out, k, { value: visit(Reflect.get(v, k), pointer(p, k)), enumerable: true, writable: true, configurable: true });
     return out;
   };
-  const result = visit(value, ""); if (Object.keys(layout).length !== seen.size) fail("$layout", "unknown layout path"); return result;
+  const result = visit(value, "");
+  if (Object.keys(compact ? compact.overrides : layout).length !== seen.size ||
+    (compact && usedDefaults.size !== defaults.size)) fail("$layout", "unknown layout path or dictionary order");
+  return result;
 }
 function uniqueCompatibility(base: ParseResult) {
   const check = (rows: readonly unknown[], key: (r: unknown) => unknown) => {

@@ -30,6 +30,9 @@ export function planChunks(input: Iterable<WriteRow>, owner: PublicationScope, i
       if (map.has(value) && map.get(value) !== index) throw Error(`duplicate ${item.table} identity`); map.set(value, index);
     }
   }
+  // Existing sealed manifests contain 43 families. Preserve their exact
+  // commitment and chunk bytes when the header needs no fragmentation.
+  if (physicalCounts.analysis_compatibility_metadata_fragments === 0) delete physicalCounts.analysis_compatibility_metadata_fragments;
   const deps = rows.map(({ table: name, row }) => {
     const set = new Set<number>();
     for (const key of WRITER_TABLES[name].keys.filter(k => k.type === "f" && WRITER_TABLES[k.parent!])) {
@@ -62,23 +65,41 @@ export function planChunks(input: Iterable<WriteRow>, owner: PublicationScope, i
   const groupDeps = groups.map(g => new Set(g.flatMap(n => deps[n].map(p => component[p])).filter(c => c !== component[g[0]])));
   const dependents = groups.map(() => [] as number[]); groupDeps.forEach((ds, n) => ds.forEach(d => dependents[d].push(n)));
   const ready = groups.map((_, i) => i).filter(i => !groupDeps[i].size), sorted: number[][] = [];
-  while (ready.length) { const id = ready.shift()!; sorted.push(groups[id]); for (const p of dependents[id]) { groupDeps[p].delete(id); if (!groupDeps[p].size) ready.push(p); } }
+  for (let next = 0; next < ready.length; next++) {
+    const id = ready[next]; sorted.push(groups[id]);
+    for (const p of dependents[id]) { groupDeps[p].delete(id); if (!groupDeps[p].size) ready.push(p); }
+  }
   if (sorted.length !== groups.length) throw Error("invalid dependency graph");
-  const serialize = (ids: number[]) => canonicalJson({ inputDigest, operations: ids.map(n => {
+  const operation = (n: number) => {
     const { table, row } = rows[n]; const data = { ...row };
     for (const key of ["organization_id", "analysis_id", "publication_id", "publication_key"]) delete data[key]; return { table, row: data };
-  }) });
+  };
+  const serialize = (ids: number[]) => canonicalJson({ inputDigest, operations: ids.map(operation) });
+  const envelopeBytes = Buffer.byteLength(serialize([]));
+  // Each operation adds its canonical JSON bytes and one separator, except
+  // the first. Count it once rather than reserializing every growing chunk.
+  const groupBytes = sorted.map(group => group.reduce((sum, id) =>
+    sum + Buffer.byteLength(canonicalJson(operation(id))) + 1, 0));
+  for (const [index, group] of sorted.entries()) {
+    if (group.length > WRITER_LIMITS.chunkRows || envelopeBytes + groupBytes[index] - 1 > WRITER_LIMITS.chunkBytes) {
+      throw Error("recursive dependency group exceeds transaction budget");
+    }
+  }
   function* chunks(): Generator<Chunk> {
-    let ids: number[] = [], chunkNo = 0;
+    let ids: number[] = [], operationBytes = 0, chunkNo = 0;
     const chunk = (members: number[]): Chunk => { const payload = serialize(members); return { collection: "files", chunkNo: chunkNo++, payload, digest: digest(payload), rows: members.length, bytes: Buffer.byteLength(payload) }; };
-    for (const group of sorted) {
-      if (group.length > WRITER_LIMITS.chunkRows || Buffer.byteLength(serialize(group)) > WRITER_LIMITS.chunkBytes) throw Error("recursive dependency group exceeds transaction budget");
-      const combined = [...ids, ...group];
-      if (combined.length > WRITER_LIMITS.chunkRows || Buffer.byteLength(serialize(combined)) > WRITER_LIMITS.chunkBytes) { yield chunk(ids); ids = [...group]; } else ids = combined;
+    for (const [index, group] of sorted.entries()) {
+      const size = groupBytes[index];
+      if (ids.length + group.length > WRITER_LIMITS.chunkRows ||
+        envelopeBytes + operationBytes + size - 1 > WRITER_LIMITS.chunkBytes) {
+        yield chunk(ids);
+        ids = [];
+        operationBytes = 0;
+      }
+      ids.push(...group);
+      operationBytes += size;
     }
     if (ids.length) yield chunk(ids);
   }
-  // Force only SCC budget validation before any database mutation.
-  for (const group of sorted) if (group.length > WRITER_LIMITS.chunkRows || Buffer.byteLength(serialize(group)) > WRITER_LIMITS.chunkBytes) throw Error("recursive dependency group exceeds transaction budget");
   return { chunks: { [Symbol.iterator]: chunks }, counts, physicalCounts };
 }
