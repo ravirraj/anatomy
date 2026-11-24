@@ -54,8 +54,17 @@ async function main(scope: FrozenScope) {
       return result.rows[0]?.value;
     };
     const attestor = publicationAttestor(reader, validatorRpc);
-    const outcome = await attestor.validateAndAttest(scope);
-    if (outcome.status !== "attested") throw Error("Frozen publication failed physical validation");
+    const outcome = await attestor.validateAndAttest(scope, {
+      isolatedProcess: true,
+      onBudgetExceeded: (limit, usage) => {
+        console.error("publication-validation:validation-budget:" + limit);
+        console.error("publication-resources:" + JSON.stringify(usage));
+      },
+    });
+    if (outcome.status !== "attested") {
+      console.error("publication-validation:" + outcome.code);
+      throw Error("Frozen publication failed physical validation");
+    }
     await attestor.seal(scope, outcome.receipt);
   } finally {
     await client.end();

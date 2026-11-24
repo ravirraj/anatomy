@@ -2,17 +2,18 @@ import assert from "node:assert/strict";
 import { envelope, fixture } from "./semantic-test-support.ts";
 import { writerFixture } from "./semantic-writer-fixture.ts";
 import { preparePublication, publicationManifest } from "../lib/semantic/writer.ts";
-import { compareCursor, cursorFor, normalizePhysicalRow, validateFrozenPublication, type FrozenScope, type PublicationReader } from "../lib/semantic/publication-validation.ts";
+import { compareCursor, cursorFor, normalizePhysicalRow, validateFrozenPublication, READBACK_LIMITS, type FrozenScope, type PublicationReader } from "../lib/semantic/publication-validation.ts";
 import { digest, type SqlRow } from "../lib/semantic/writer-rows.ts";
 import { WRITER_TABLES } from "../lib/semantic/writer-tables.ts";
 import { serializeAnalysisEnvelope } from "../lib/semantic/serialize.ts";
 import { contextId } from "../lib/semantic/identity.ts";
-import { publicationAttestor } from "../lib/semantic/publication-attestation.ts";
+import { attestationCoverage, publicationAttestor } from "../lib/semantic/publication-attestation.ts";
 import type { Mutable } from "./semantic-test-support.ts";
+import { canonicalJson } from "../lib/semantic/safety.ts";
 
 const scope: FrozenScope = { organizationId: "org-test", analysisId: "10000000-0000-0000-0000-000000000001", publicationId: "20000000-0000-0000-0000-000000000001", attempt: 1 };
-function physical(input = writerFixture()) {
-  const plan = preparePublication(input, scope);
+function physical(input = writerFixture(), encoding: "auto" | "legacy" = "auto") {
+  const plan = preparePublication(input, scope, {}, encoding);
   const tables: Record<string, SqlRow[]> = Object.fromEntries(Object.keys(WRITER_TABLES).map(table => [table, []]));
   for (const chunk of plan.chunks) {
     for (const operation of JSON.parse(chunk.payload).operations) tables[operation.table].push(normalizePhysicalRow(operation.table, operation.row, scope));
@@ -45,11 +46,68 @@ await check("all 43 tables round-trip including exact base layout, optional valu
   assert.equal(JSON.stringify(result.envelope.base), JSON.stringify(input.base));
   assert(result.checksNotPerformed.includes("source-bytes-unavailable"));
 });
+await check("fragmented metadata round-trips v7 bytes and rejects a modified fragment", async () => {
+  const input = writerFixture();
+  input.base.coverage.calls = {
+    total: 1, resolved: 0, unresolved: 1,
+    unresolvedCalls: [{ from: "a.ts", callee: "x".repeat(400_000), line: 1, reason: "unresolved" }],
+  };
+  const { reader, tables, plan } = physical(input);
+  assert(tables.analysis_compatibility_metadata_fragments.length > 1);
+  const valid = await validateFrozenPublication(reader, scope);
+  assert.equal(valid.status, "validated");
+  if (valid.status === "validated") assert.equal(JSON.stringify(valid.envelope.base), JSON.stringify(input.base));
+  assert([...plan.chunks].every(chunk => chunk.bytes <= 524_288));
+  const projected = attestationCoverage(input.base.coverage) as { details: { coverageDigest: string } };
+  assert(Buffer.byteLength(JSON.stringify(projected)) < 256 * 1024);
+  assert.equal(projected.details.coverageDigest, digest(canonicalJson(input.base.coverage)));
+  tables.analysis_compatibility_metadata_fragments[0].payload = "AAAA";
+  assert.equal((await validateFrozenPublication(reader, scope)).status, "rejected");
+});
 await check("empty semantic and compatibility tables preserve explicit absence", async () => {
   const { reader } = physical(envelope());
   const result = await validateFrozenPublication(reader, scope);
   assert.equal(result.status, "validated");
   if (result.status === "validated") assert.equal(Object.values(result.physicalCounts).filter(n => n === 0).length, 42);
+});
+await check("existing oversized legacy headers retain original physical commitments", async () => {
+  const input = writerFixture();
+  input.base.coverage.calls = { total: 1, resolved: 0, unresolved: 1,
+    unresolvedCalls: [{ from: "a.ts", callee: "x".repeat(280_000), line: 1, reason: "unresolved" }] };
+  const { reader, tables } = physical(input, "legacy");
+  assert.equal(tables.analysis_compatibility_metadata_fragments.length, 0);
+  assert(Buffer.byteLength(String(tables.analysis_compatibility_metadata[0].coverage_json)) > 256 * 1024);
+  const result = await validateFrozenPublication(reader, scope);
+  assert.equal(result.status, "validated");
+  if (result.status === "validated") assert.equal(JSON.stringify(result.envelope.base), JSON.stringify(input.base));
+});
+await check("read-back releases physical row graphs before bounded replanning", async () => {
+  const input = writerFixture();
+  const source = input.base.files[0];
+  for (let i = 0; i < 1500; i++) input.base.files.push({ ...source, path: `capacity/file-${i}.ts` });
+  input.base.coverage.files.found += 1500;
+  input.base.coverage.files.parsed += 1500;
+  const { reader } = physical(input);
+  let diagnostic = "";
+  const result = await validateFrozenPublication(reader, scope, { limits: { reconstructionBytes: 16 * 1024 * 1024 },
+    onBudgetExceeded: (limit, usage) => { diagnostic = JSON.stringify({ limit, ...usage }); } });
+  assert.equal(result.status, "validated", diagnostic || (result.status === "rejected" ? result.code : ""));
+  if (result.status === "validated") assert.equal(JSON.stringify(result.envelope.base), JSON.stringify(input.base));
+});
+await check("shared framework heap is not attributed to a publication; isolated validation retains the heap cap", async () => {
+  const original = process.memoryUsage;
+  let calls = 0;
+  process.memoryUsage = Object.assign(() => ({ ...original(), heapUsed: calls++ === 0 ? 10 * 1024 * 1024 : 512 * 1024 * 1024 }),
+    { rss: original.rss });
+  try {
+    assert.equal((await validateFrozenPublication(physical().reader, scope)).status, "validated");
+    calls = 0;
+    const isolated = await validateFrozenPublication(physical().reader, scope, { isolatedProcess: true });
+    assert.equal(isolated.status, "rejected");
+    if (isolated.status === "rejected") assert.equal(isolated.code, "validation-budget");
+  } finally {
+    process.memoryUsage = original;
+  }
 });
 await check("multiple contexts retain separate physical ownership and input order", async () => {
   const input = writerFixture() as Mutable<ReturnType<typeof writerFixture>>;
@@ -133,6 +191,14 @@ await check("reader errors, incomplete pages and candidate turnover fail closed"
   let calls = 0;
   const moved = { ...reader, async frozen() { return ++calls === 1 ? reader.frozen(scope) : null; } };
   assert.deepEqual(await validateFrozenPublication(moved, scope), { status: "rejected", code: "publication-turnover", scope });
+});
+await check("queued transport memory shares the existing read-back budget", async () => {
+  const { reader } = physical();
+  for (const bytes of [READBACK_LIMITS.memoryBytes + 1, -1, NaN]) {
+    const result = await validateFrozenPublication({ ...reader, retainedMemoryBytes: () => bytes }, scope);
+    assert.equal(result.status, "rejected");
+    if (result.status === "rejected") assert.equal(result.code, "validation-budget");
+  }
 });
 console.log(`Publication read-back: ${passed} passed, 0 failed`);
 

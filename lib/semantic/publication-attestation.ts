@@ -2,6 +2,29 @@ import { validateFrozenPublication, type FrozenScope, type PublicationReader } f
 import { decodeJ } from "./storage-codec.ts";
 import { digest } from "./writer-rows.ts";
 import { canonicalJson } from "./safety.ts";
+import type { Coverage } from "../parser/types.ts";
+
+export function attestationCoverage(coverage: Coverage) {
+  const { found, parsed, skipped, excludedDirectories } = coverage.files;
+  const projected = { ...coverage, files: { found, parsed, skipped, excludedDirectories } };
+  if (Buffer.byteLength(JSON.stringify(projected)) <= 256 * 1024) return displayJson(projected);
+  // The full lossless coverage stays inside the validated, digest-bound
+  // publication. Analyses.coverage is only a display projection on managed reads.
+  return displayJson({
+    files: { found, parsed, skipped, excludedDirectories },
+    imports: {
+      total: coverage.imports.total,
+      byKind: coverage.imports.byKind,
+      external: coverage.imports.external,
+      excluded: coverage.imports.excluded,
+      unresolvedByReason: coverage.imports.unresolvedByReason,
+    },
+    ...(coverage.calls ? { calls: {
+      total: coverage.calls.total, resolved: coverage.calls.resolved, unresolved: coverage.calls.unresolved,
+    } } : {}),
+    details: { storage: "validated-publication", coverageDigest: digest(canonicalJson(coverage)) },
+  });
+}
 
 export type ValidatorRpc = (name: "attest_frozen_publication" | "seal_publication", args: Record<string, unknown>) => Promise<unknown>;
 export type AttestationReceipt = { attestationId: string; priorPublicationId: string | null; validationResultDigest: string; issuedAt: string };
@@ -34,15 +57,15 @@ export function publicationAttestor(reader: PublicationReader, validatorRpc: Val
       const revision = decodeJ(revisionJ);
       if (!revision || !revision.isWellFormed() || revision.includes("\0")) throw Error("unsupported completion revision");
       const { coverage, projects } = envelope.base;
-      const { found, parsed, skipped, excludedDirectories } = coverage.files;
       const proof = {
         ...binding, validatorImplementation: "anatomy-physical-readback", scope: { organizationId: scope.organizationId, analysisId: scope.analysisId,
           publicationId: scope.publicationId, attempt: scope.attempt }, revision,
         baseDigest: digest(canonicalJson(envelope.base)),
         semanticDigest: envelope.semantics.status === "present" ? digest(canonicalJson(envelope.semantics.facts)) : null,
-        coverage: displayJson({ ...coverage, files: { found, parsed, skipped, excludedDirectories } }),
+        coverage: attestationCoverage(coverage),
         projects: displayJson(projects),
       };
+      if (Buffer.byteLength(JSON.stringify(proof)) > 2 * 1024 * 1024) throw Error("attestation proof budget exceeded");
       const raw = await validatorRpc("attest_frozen_publication", { ...args(scope), p_proof: proof });
       const receipt = raw as AttestationReceipt | null;
       if (!receipt || !uuid(receipt.attestationId) || (receipt.priorPublicationId !== null && !uuid(receipt.priorPublicationId))

@@ -1,6 +1,5 @@
-import { createAnalysisEnvelope } from "./envelope.ts";
 import type { ValidationOptions } from "./contract.ts";
-import { assertJson, canonicalJson, limits } from "./safety.ts";
+import { assertJson, canonicalEnvelope, canonicalJson, limits } from "./safety.ts";
 import { parseAnalysisJson } from "./serialize.ts";
 import { reconstructPhysicalEnvelope } from "./publication-readback.ts";
 import { preparePublication, publicationManifest } from "./writer.ts";
@@ -24,6 +23,8 @@ export type FrozenSnapshot = {
 };
 export type Cursor = readonly (number | string)[];
 export type PublicationReader = {
+  /** Additional queued transport DTOs must share the existing memory budget. */
+  retainedMemoryBytes?(): number;
   frozen(scope: FrozenScope): Promise<FrozenSnapshot | null>;
   page(scope: FrozenScope, table: string, after: Cursor | null, limit: number): Promise<{ scope: FrozenScope; rows: SqlRow[] }>;
 };
@@ -34,7 +35,12 @@ export const READBACK_LIMITS = Object.freeze({
 });
 export type ReadbackLimits = Partial<Record<keyof typeof READBACK_LIMITS, number>>;
 export class ReadbackBudgetError extends Error {
-  constructor() { super("publication validation budget exceeded"); this.name = "ReadbackBudgetError"; }
+  readonly limit?: keyof typeof READBACK_LIMITS;
+  constructor(limit?: keyof typeof READBACK_LIMITS) {
+    super("publication validation budget exceeded");
+    this.name = "ReadbackBudgetError";
+    this.limit = limit;
+  }
 }
 export const pk = (table: string) => WRITER_TABLES[table].keys.find(k => k.type === "p")!.columns
   .filter(k => !["organization_id", "analysis_id", "publication_id"].includes(k));
@@ -65,6 +71,15 @@ function validScope(expected: FrozenScope, actual: FrozenScope) {
   return expected.organizationId === actual.organizationId && expected.analysisId === actual.analysisId
     && expected.publicationId === actual.publicationId && expected.attempt === actual.attempt;
 }
+// Charge the resident representation rather than escaped wire JSON.
+// Each object reserves space for its properties, keys and references.
+export function residentBytes(value: unknown): number {
+  if (typeof value === "string") return 32 + value.length * 2;
+  if (value === null || typeof value !== "object") return 16;
+  if (Array.isArray(value)) return 64 + value.reduce((sum, item) => sum + 16 + residentBytes(item), 0);
+  return 64 + Object.entries(value).reduce((sum, [key, item]) =>
+    sum + 64 + key.length * 2 + residentBytes(item), 0);
+}
 function ownedRow(table: string, row: SqlRow, scope: FrozenScope) {
   const columns = WRITER_TABLES[table].columns;
   if (Object.keys(row).length !== columns.length || columns.some(k => !Object.hasOwn(row, k))) throw Error("invalid physical columns");
@@ -80,13 +95,19 @@ type ValidationResult =
   | { status: "validated"; scope: FrozenScope; freezeToken: string; frozenAt: string; planDigest: string;
     receiptDigest: string; revisionJ: string; envelopeDigest: string; plannerVersion: 1;
     mappingVersion: 1; validatorVersion: 1; checksPerformed: string[]; checksNotPerformed: string[];
+    resources: { memoryAccountingVersion: 2; milliseconds: number; peakHeapBytes: number; estimatedMemoryBytes: number; isolatedProcess: boolean };
     physicalCounts: Record<string, number>; reconstructedCounts: Record<string, number>; envelope: AnalysisEnvelopeV1 };
 export type AuthorizedSources = { revision: string; bytes: ReadonlyMap<SourceId, Uint8Array> };
 
 export async function validateFrozenPublication(reader: PublicationReader, scope: FrozenScope, options: {
   limits?: ReadbackLimits; policy?: Omit<ValidationOptions, "sources" | "limits">; sources?: AuthorizedSources;
+  /** Only a dedicated validator process can attribute its entire heap to this job. */
+  isolatedProcess?: boolean;
+  onBudgetExceeded?: (limit: keyof typeof READBACK_LIMITS, usage: { peakHeapBytes: number; estimatedMemoryBytes: number }) => void;
 } = {}): Promise<ValidationResult> {
   let phase: Failure = "reader-failure";
+  const started = performance.now();
+  let peakHeapBytes = 0, estimatedMemoryBytes = 0;
   const reject = (code: Failure): ValidationResult => ({ status: "rejected", code, scope });
   try {
     const budget = { ...READBACK_LIMITS, ...options.limits };
@@ -106,21 +127,33 @@ export async function validateFrozenPublication(reader: PublicationReader, scope
       || digest(snapshot.planPreimage) !== snapshot.planDigest
       || digest("anatomy.publication.freeze.v1:" + snapshot.planDigest) !== snapshot.freezeToken) return reject(phase);
     const manifest = parsed[6] as ReturnType<typeof publicationManifest>;
-    const tableNames = Object.keys(WRITER_TABLES);
+    const tableNames = Object.keys(WRITER_TABLES).filter(table =>
+      table !== "analysis_compatibility_metadata_fragments" || Object.hasOwn(manifest?.counts ?? {}, table));
     if (!manifest || manifest.plannerVersion !== 1 || !Array.isArray(manifest.chunks)
       || !manifest.counts || Object.keys(manifest.counts).length !== tableNames.length
       || tableNames.some(table => !Number.isSafeInteger(manifest.counts[table]) || manifest.counts[table] < 0)) return reject(phase);
     if (Object.values(manifest.counts).reduce((sum, count) => sum + count, 0) > budget.rows) throw new ReadbackBudgetError();
 
     const tables: Record<string, SqlRow[]> = {};
-    let bytes = Buffer.byteLength(snapshot.planPreimage), rows = 0, rawSourceBytes = 0;
+    let bytes = Buffer.byteLength(snapshot.planPreimage), rows = 0, rawSourceBytes = 0, metadataBytes = 0, indexBytes = 0;
+    let physicalMemory = residentBytes(snapshot.planPreimage), reconstructionMemory = 0;
     // Conservative accounting for copies, UTF-16 strings, objects and row indexes.
     // This is an admission budget, not a process-wide V8 heap limit.
     const memory = () => {
-      const indexes = rows * 4096;
-      const copies = bytes * 16 + rawSourceBytes * 32;
-      if (bytes + rawSourceBytes > budget.bytes || indexes > budget.indexBytes
-        || copies > budget.reconstructionBytes || indexes + copies > budget.memoryBytes) throw new ReadbackBudgetError();
+      const indexes = indexBytes;
+      // Collection holds one physical row graph. Reconstruction reserves its
+      // decoded metadata until the actual DTO size is known. Replanning below
+      // reserves the second row graph and both DTOs before allocating them.
+      const queued = reader.retainedMemoryBytes?.() ?? 0;
+      if (!Number.isSafeInteger(queued) || queued < 0) throw new ReadbackBudgetError("memoryBytes");
+      const copies = physicalMemory + reconstructionMemory + rawSourceBytes * 32 + metadataBytes * 4 + queued;
+      const heapBytes = process.memoryUsage().heapUsed;
+      peakHeapBytes = Math.max(peakHeapBytes, heapBytes);
+      estimatedMemoryBytes = Math.max(estimatedMemoryBytes, indexes + copies);
+      if (bytes + rawSourceBytes > budget.bytes) throw new ReadbackBudgetError("bytes");
+      if (indexes > budget.indexBytes) throw new ReadbackBudgetError("indexBytes");
+      if (copies > budget.reconstructionBytes) throw new ReadbackBudgetError("reconstructionBytes");
+      if (indexes + copies > budget.memoryBytes || (options.isolatedProcess && heapBytes > budget.memoryBytes)) throw new ReadbackBudgetError("memoryBytes");
     };
     memory();
     for (const table of tableNames) {
@@ -137,6 +170,7 @@ export async function validateFrozenPublication(reader: PublicationReader, scope
           ownedRow(table, row, scope);
           for (const field of Object.values(row)) if (Buffer.byteLength(JSON.stringify(field)) > budget.fieldBytes) throw new ReadbackBudgetError();
           bytes += Buffer.byteLength(JSON.stringify(row));
+          physicalMemory += residentBytes(row);
           if (++rows > budget.rows) throw new ReadbackBudgetError();
           memory();
           const key = cursorFor(table, row);
@@ -149,7 +183,15 @@ export async function validateFrozenPublication(reader: PublicationReader, scope
       if (all.length !== manifest.counts[table]) return reject("invalid-physical-rows");
     }
     phase = "invalid-envelope";
-    const envelope = reconstructPhysicalEnvelope(tables, snapshot.presence);
+    tables.analysis_compatibility_metadata_fragments ??= [];
+    let envelope: ReturnType<typeof reconstructPhysicalEnvelope> | undefined = reconstructPhysicalEnvelope(tables, snapshot.presence, (size) => {
+      metadataBytes += size;
+      memory();
+    }, (size) => {
+      indexBytes += size;
+      memory();
+    });
+    memory();
     let sourceBytes: ReadonlyMap<SourceId, Uint8Array> | undefined;
     if (options.sources) {
       const revision = parseAnalysisJson(snapshot.revisionJ, {});
@@ -164,20 +206,52 @@ export async function validateFrozenPublication(reader: PublicationReader, scope
       sourceBytes = options.sources.bytes;
     }
     const validation = { ...options.policy, limits: jsonLimits, sources: sourceBytes };
-    const restored = createAnalysisEnvelope(envelope.base, envelope.semantics, validation);
-    if (digest(canonicalJson(restored)) !== snapshot.envelopeDigest) return reject("envelope-digest-mismatch");
+    const layoutFormat = JSON.parse(String(tables.analysis_compatibility_metadata[0].layout_json)).format;
+    const encoding = !Object.hasOwn(manifest.counts, "analysis_compatibility_metadata_fragments") &&
+      layoutFormat !== "anatomy.property-layout.v2" ? "legacy" : "auto";
+    // Commit every normalized physical row before releasing the collected
+    // graph. Comparison needs its canonical digest, not another resident copy
+    // of every row while the validated envelope is lowered again.
+    const loweredRowReservation = physicalMemory;
+    const dtoMemory = residentBytes(envelope);
+    reconstructionMemory = dtoMemory;
+    metadataBytes = 0;
+    indexBytes = 0; // Reconstruction's temporary grouping indexes are released.
+    const physical = new Map<string, Map<string, string>>();
+    for (const table of tableNames) {
+      const index = new Map<string, string>();
+      physical.set(table, index);
+      for (const row of tables[table]) {
+        const key = JSON.stringify(cursorFor(table, row));
+        indexBytes += 640 + key.length * 2;
+        memory();
+        index.set(key, digest(canonicalJson(normalizePhysicalRow(table, row, scope))));
+      }
+      physicalMemory -= tables[table].reduce((sum, row) => sum + residentBytes(row), 0);
+      tables[table] = [];
+    }
+    // Validate once through the existing planner. Keeping a separately
+    // validated envelope would retain another entire DTO and validate twice.
+    // Validation's temporary DTO is released before lowering. Exclusive input
+    // ownership keeps the original graph, so these phases do not overlap.
+    reconstructionMemory = Math.max(dtoMemory * 2, loweredRowReservation + dtoMemory);
+    indexBytes += rows * 512; // Reserve planner dependency/identity indexes.
+    memory();
+    const plan = preparePublication(envelope, scope, validation, encoding, "exclusive");
+    const restored = plan.envelope;
+    envelope = undefined;
+    reconstructionMemory = loweredRowReservation + residentBytes(restored);
+    memory();
+    if (digest(canonicalEnvelope(restored, jsonLimits)) !== snapshot.envelopeDigest) return reject("envelope-digest-mismatch");
     phase = "physical-plan-mismatch";
-    const plan = preparePublication(restored, scope, validation);
     if (canonicalJson(publicationManifest(plan)) !== canonicalJson(manifest)) return reject(phase);
-    const physical = new Map<string, Map<string, SqlRow>>();
-    for (const table of tableNames) physical.set(table, new Map(tables[table].map(row => [JSON.stringify(cursorFor(table, row)), row])));
     for (const chunk of plan.chunks) {
       const { operations } = JSON.parse(chunk.payload) as { operations: { table: string; row: SqlRow }[] };
       for (const operation of operations) {
         const expected = normalizePhysicalRow(operation.table, operation.row, scope);
         const index = physical.get(operation.table)!;
         const key = JSON.stringify(cursorFor(operation.table, expected)), actual = index.get(key);
-        if (!actual || canonicalJson(normalizePhysicalRow(operation.table, actual, scope)) !== canonicalJson(expected)) return reject(phase);
+        if (!actual || actual !== digest(canonicalJson(expected))) return reject(phase);
         index.delete(key);
       }
     }
@@ -198,8 +272,14 @@ export async function validateFrozenPublication(reader: PublicationReader, scope
       checksPerformed: ["frozen-commitment", "ownership-and-cardinality", "physical-order-and-relations", "strict-codecs",
         "envelope-digest", "replanned-chunks-and-physical-rows", ...(verified ? ["authorized-supplied-source-bytes"] : [])],
       checksNotPerformed: ["producer-native-identity-provenance", ...(!verified || verified < totalSources ? ["source-bytes-unavailable"] : [])],
+      resources: { memoryAccountingVersion: 2, milliseconds: Math.round(performance.now() - started), peakHeapBytes, estimatedMemoryBytes,
+        isolatedProcess: options.isolatedProcess === true },
       envelope: restored };
   } catch (error) {
+    if (error instanceof ReadbackBudgetError && error.limit) {
+      options.onBudgetExceeded?.(error.limit, { peakHeapBytes, estimatedMemoryBytes });
+      return reject("validation-budget");
+    }
     return reject(error instanceof ReadbackBudgetError || (error instanceof Error && /safety budget exceeded|planning budget exceeded/.test(error.message))
       ? "validation-budget" : phase);
   }

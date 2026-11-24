@@ -4,6 +4,7 @@ import { parseAnalysisJson } from "./serialize.ts";
 import { canonicalJson } from "./safety.ts";
 import { CAPABILITIES } from "./types.ts";
 import type { SqlRow } from "./writer-rows.ts";
+import { restoreMetadata, METADATA_FRAGMENT_TABLE } from "./metadata-fragments.ts";
 
 export type PhysicalTables = Readonly<Record<string, readonly SqlRow[]>>;
 type Row = Readonly<SqlRow>;
@@ -21,7 +22,11 @@ class Rows {
   private readonly indexes = new Map<string, Map<string, Row[]>>();
   private readonly embedded = new Set<Row>();
   private readonly tables: PhysicalTables;
-  constructor(tables: PhysicalTables) { this.tables = tables; }
+  private readonly reserveIndex: (bytes: number) => void;
+  constructor(tables: PhysicalTables, reserveIndex: (bytes: number) => void) {
+    this.tables = tables;
+    this.reserveIndex = reserveIndex;
+  }
   all(table: string): readonly Row[] {
     const rows = this.tables[table];
     if (!rows) throw Error("missing physical table");
@@ -31,11 +36,17 @@ class Rows {
     const cacheKey = tuple([table, ...columns]);
     let index = this.indexes.get(cacheKey);
     if (!index) {
+      this.reserveIndex(512 + cacheKey.length * 2);
       index = new Map();
       for (const row of this.all(table)) {
         const key = tuple(columns.map(column => row[column]));
         const group = index.get(key);
-        if (group) group.push(row); else index.set(key, [row]);
+        this.reserveIndex(32);
+        if (group) group.push(row);
+        else {
+          this.reserveIndex(512 + key.length * 2);
+          index.set(key, [row]);
+        }
       }
       this.indexes.set(cacheKey, index);
     }
@@ -48,6 +59,7 @@ class Rows {
   use(rows: readonly Row[]): Row {
     const row = this.one(rows);
     if (this.embedded.has(row)) throw Error("reused embedded physical row");
+    this.reserveIndex(64);
     this.embedded.add(row);
     return row;
   }
@@ -176,8 +188,8 @@ function jsonText(value: unknown) {
   if (canonicalJson(parsed) !== value) throw Error("noncanonical encoded header");
   return parsed;
 }
-function compatibilityBase(rows: Rows) {
-  const header = rows.one(rows.all("analysis_compatibility_metadata"));
+function compatibilityBase(rows: Rows, reserveBytes: (bytes: number) => void) {
+  const header = restoreMetadata(rows.one(rows.all("analysis_compatibility_metadata")), rows.all(METADATA_FRAGMENT_TABLE), reserveBytes);
   const file = (id: unknown) => rows.one(rows.group("files", ["id"], [id])).path;
   const numeric = (s: Row, fields: SqlRow) =>
     decodeNumericFields({ values: fields, negative_zero_fields: s.negative_zero_fields }, COMPATIBILITY_NUMBERS);
@@ -239,8 +251,8 @@ function compatibilityBase(rows: Rows) {
 }
 
 /** Derived rows, defaults and unused auxiliaries are checked by exact re-lowering. */
-export function reconstructPhysicalEnvelope(tables: PhysicalTables, semantics: { status: "present" } | { status: "absent"; reason: string }) {
-  const rows = new Rows(tables);
-  return { format: "anatomy-analysis", formatVersion: 1, base: compatibilityBase(rows),
+export function reconstructPhysicalEnvelope(tables: PhysicalTables, semantics: { status: "present" } | { status: "absent"; reason: string }, reserveBytes: (bytes: number) => void = () => {}, reserveIndex: (bytes: number) => void = () => {}) {
+  const rows = new Rows(tables, reserveIndex);
+  return { format: "anatomy-analysis", formatVersion: 1, base: compatibilityBase(rows, reserveBytes),
     semantics: semantics.status === "present" ? { status: "present", facts: semanticFacts(rows) } : semantics };
 }

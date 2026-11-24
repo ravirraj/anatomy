@@ -11,7 +11,7 @@ const eligible = `
   and exists (select 1 from public.analyses a where a.organization_id=p.organization_id
     and a.id=p.analysis_id and a.candidate_publication_id=p.publication_id)`;
 const values = (scope: FrozenScope) => [scope.organizationId, scope.analysisId, scope.publicationId, scope.attempt] as const;
-const numeric = new Set(["ordinal", "input_ordinal", "span_no", "resolution_no", "evidence_no", "type_use_no"]);
+const numeric = new Set(["ordinal", "input_ordinal", "fragment_no", "span_no", "resolution_no", "evidence_no", "type_use_no"]);
 const identifier = (column: string) => {
   if (!/^[a-z_][a-z0-9_]*$/.test(column)) throw Error("invalid publication reader identifier");
   return column;
@@ -56,11 +56,19 @@ export function scopedPublicationReader(query: PublicationQuery): PublicationRea
       const cursor = after ? (keys.length ? `and row(${order.join(",")}) > row(${keys.map((key, i) =>
         numeric.has(key) ? `$${i + 6}::bigint` : `$${i + 6}::text collate "C"`).join(",")})` : "and false") : "";
       const ownership = table === "file_roles"
-        ? "exists (select 1 from public.files f where f.id=t.file_id and f.organization_id=$1::text and f.analysis_id=$2::uuid and f.publication_id=$3::uuid)"
+        ? "f.organization_id=$1::text and f.analysis_id=$2::uuid and f.publication_id=$3::uuid"
         : "t.analysis_id=$2::uuid and t.publication_id=$3::uuid";
+      // A new tenant can have one estimated row but hundreds of actual roles.
+      // A correlated EXISTS may then rescan every scoped file for every role
+      // on each cursor page. Keep the file-id lookup parameterized. OFFSET 0
+      // is an optimizer fence; both tables still enforce their original RLS.
+      const relation = table === "file_roles"
+        ? `public.files f cross join lateral (select ${definition.columns.map(k => `r.${identifier(k)}`).join(",")}
+            from public.file_roles r where r.file_id=f.id and r.organization_id=$1::text offset 0) t`
+        : `public.${identifier(table)} t`;
       const response = await query(`select case when octet_length(row_to_json(record)::text) <= 1048576 then row_to_json(record) end as payload
         from lateral (select ${definition.columns.map(k => `t.${identifier(k)}`).join(",")}
-          from public.${identifier(table)} t where t.organization_id=$1::text and ${ownership}
+          from ${relation} where t.organization_id=$1::text and ${ownership}
           and exists (select 1 from public.analysis_publications p where ${eligible}) ${cursor}
           ${order.length ? "order by " + order.join(",") : ""} limit $5::integer) record
         ${order.length ? "order by " + ordered("record").join(",") : ""}`,
