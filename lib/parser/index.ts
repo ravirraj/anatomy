@@ -19,7 +19,7 @@ import { walkRepository, withinProject, type CandidateFile, type WalkResult } fr
 import { emptyStageOutput, groupByStage, mergeStageOutputs, type LanguageParsedFile } from "./dispatch.ts";
 import type { LanguageStageShared, SemanticsIdentity } from "./dispatch.ts";
 import { createAnalysisEnvelope } from "../semantic/envelope.ts";
-import { canonicalJson, portableIdentity } from "../semantic/safety.ts";
+import { canonicalJson, portableIdentity, SemanticSizeError } from "../semantic/safety.ts";
 import type { AnalysisEnvelopeV1, SemanticSection } from "../semantic/types.ts";
 
 export { packageNameOf } from "./js-ts.ts";
@@ -66,7 +66,9 @@ export function selectFiles(directory: string): Selection {
 }
 
 export function parseSelection(selection: Selection, request?: SemanticsRequest): ParseResult {
-  return runSelection(selection, request).result;
+  const assembled = runSelection(selection, request);
+  if (request) assembled.semantics();
+  return assembled.result;
 }
 
 /**
@@ -75,11 +77,23 @@ export function parseSelection(selection: Selection, request?: SemanticsRequest)
  * request was carried, absent ("not-requested") when not.
  */
 export function parseSelectionEnvelope(selection: Selection, request: SemanticsRequest = {}): AnalysisEnvelopeV1 {
-  const { result, semantics } = runSelection(selection, request);
-  return createAnalysisEnvelope(result, semantics);
+  const assembled = runSelection(selection, request);
+  let fileLimit: number | undefined;
+  for (;;) {
+    try {
+      return createAnalysisEnvelope(assembled.result, assembled.semantics(fileLimit));
+    } catch (error) {
+      const previousLimit = fileLimit ?? selection.walk.candidates.length;
+      if (!(error instanceof SemanticSizeError) || previousLimit <= 1) throw error;
+      fileLimit = Math.floor(previousLimit / 2);
+    }
+  }
 }
 
-function runSelection(selection: Selection, request?: SemanticsRequest): { result: ParseResult; semantics: SemanticSection } {
+function runSelection(selection: Selection, request?: SemanticsRequest): {
+  result: ParseResult;
+  semantics: (fileLimit?: number) => SemanticSection;
+} {
   const { root, walk } = selection;
 
   // Per-language dispatch (Phase 6, P8.1; neutral seam P8.3). The walker
@@ -216,7 +230,9 @@ function runSelection(selection: Selection, request?: SemanticsRequest): { resul
   }
   return {
     result,
-    semantics: request ? { status: "present", facts: merged.semantics! } : { status: "absent", reason: "not-requested" },
+    semantics: (fileLimit) => merged.semantics
+      ? { status: "present", facts: merged.semantics(fileLimit) }
+      : { status: "absent", reason: "not-requested" },
   };
 }
 

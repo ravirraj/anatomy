@@ -124,7 +124,7 @@ export type LanguageStageOutput = {
    * language: one analysis context, its sources, containers, declarations
    * and relations. Absent when not requested.
    */
-  semantics?: SemanticFactsV1;
+  semantics?: (fileLimit?: number) => SemanticFactsV1;
 };
 
 /** One language's parser. `languages` lists the registry ids it handles; several ids may share one stage. */
@@ -194,7 +194,7 @@ export function emptyStageOutput(shared: LanguageStageShared): LanguageStageOutp
     // analysis context is manufactured: when semantics were requested the
     // snapshot is the contract's own all-empty shape, which validates.
     semantics: shared.semantics
-      ? {
+      ? () => ({
           semanticVersion: 1,
           sources: [],
           contexts: [],
@@ -205,7 +205,7 @@ export function emptyStageOutput(shared: LanguageStageShared): LanguageStageOutp
           relations: [],
           assessments: [],
           diagnostics: [],
-        }
+        })
       : undefined,
   };
 }
@@ -265,7 +265,8 @@ export function mergeStageOutputs(outputs: readonly LanguageStageOutput[]): Lang
     edges: outputs.flatMap((o) => [...o.edges]),
     imports: mergeImports(outputs.map((o) => o.imports)),
     calls: mergeCalls(outputs.map((o) => o.calls)),
-    semantics: mergeSemanticsFacts(outputs.map((o) => o.semantics)),
+    semantics: outputs.some((output) => output.semantics) ? (limit) =>
+      mergeSemanticsFacts(outputs.map((o) => o.semantics?.(limit)))! : undefined,
   };
 }
 

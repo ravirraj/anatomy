@@ -1,6 +1,6 @@
 import { validateParseResult } from "../parser/contract.ts";
 import { validateIntegrity, type IntegrityOptions } from "./integrity.ts";
-import { assertJson, fail, hash, limits, repositoryPath, safeInteger, type SafetyLimits } from "./safety.ts";
+import { assertAnalysisJson, assertJson, fail, hash, limits, repositoryPath, safeInteger, type SafetyLimits } from "./safety.ts";
 import { array, factsDecoder, sectionDecoder, shape, text } from "./shape.ts";
 import type { AnalysisEnvelopeV1, SemanticFactsV1, SemanticSection } from "./types.ts";
 
@@ -26,7 +26,7 @@ function preserved(input: unknown, output: unknown, at: string): void {
   } else if (!Object.is(input, output)) fail(at, "v7 validator changed input value");
 }
 export function validateAnalysisEnvelope(value: unknown, options: ValidationOptions = {}): AnalysisEnvelopeV1 {
-  const budget = limits(options.limits); assertJson(value, budget);
+  const budget = limits(options.limits); assertAnalysisJson(value, budget);
   const exact = (expected: string | number) => (v: unknown, p: string) => v === expected ? v : fail(p, "unsupported envelope format/version");
   const result = shape<AnalysisEnvelopeV1>({
     format: exact("anatomy-analysis"), formatVersion: exact(1),

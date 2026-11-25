@@ -354,14 +354,16 @@ function parseJsTs(input: LanguageStageInput): LanguageStageOutput {
   // and the walk's own candidates answer into the language-neutral semantic
   // contract, validated before anything else sees them. The ParseResult
   // sections above are identical either way.
-  const semantics = input.semantics
-    ? produceJsTsSemantics({
-        identity: input.semantics,
+  const identity = input.semantics;
+  const semantics = identity
+    ? (fileLimit?: number) => produceJsTsSemantics({
+        identity,
         candidates,
         parsed,
         syntaxSkipped,
         importsByPath: importSites ?? new Map(),
         exportsByPath: exportsOf,
+        fileLimit,
       })
     : undefined;
 

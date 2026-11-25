@@ -36,6 +36,7 @@
 import { createHash } from "node:crypto";
 import { Node, SyntaxKind, ts, type SourceFile as TsSourceFile } from "ts-morph";
 import { validateSemanticFacts } from "../semantic/contract.ts";
+import { jsonSafetyUsage, limits, SemanticSizeError } from "../semantic/safety.ts";
 import { createSourceIndex, type SourceIndex } from "../semantic/coordinates.ts";
 import { containerId, contextId, declarationId, diagnosticId, relationId, sourceId } from "../semantic/identity.ts";
 import type {
@@ -82,6 +83,7 @@ export type JsTsSemanticsInput = {
   importsByPath: ReadonlyMap<string, readonly SemanticImportSite[]>;
   /** The names each parsed file exports, as the stage's extractExports read them. */
   exportsByPath: ReadonlyMap<string, readonly string[]>;
+  fileLimit?: number;
 };
 
 const ANALYZER: Analyzer = { name: "anatomy-js-ts", version: "1", factRulesVersion: "1" };
@@ -119,7 +121,13 @@ export function produceJsTsSemantics(input: JsTsSemanticsInput): SemanticFactsV1
   const parsedByPath = new Map(input.parsed.map((entry) => [entry.candidate.path, entry]));
   const skippedByPath = new Map(input.syntaxSkipped.map((skip) => [skip.path, skip]));
   const sources: SemanticSource[] = [];
-  const sourceRows: { source: SemanticSource; syntax: "parsed" | "syntax-error" | "unavailable"; reason: string | null }[] = [];
+  const sourceRows: { source: SemanticSource; syntax: "parsed" | "syntax-error" | "unavailable" | "not-requested"; reason: string | null }[] = [];
+  const budgetExcluded = new Set<string>();
+  const rankedPaths = [...parsedByPath.keys()].sort();
+  const fileLimit = input.fileLimit ?? rankedPaths.length;
+  const selected = fileLimit < rankedPaths.length
+    ? new Set(Array.from({ length: fileLimit }, (_, i) => rankedPaths[Math.floor(i * rankedPaths.length / fileLimit)]))
+    : null;
   const usable = new Map<string, FileCoordinates>();
   const sourceOf = new Map<string, SourceId>();
   const bytesBySource = new Map<SourceId, Uint8Array>();
@@ -134,6 +142,11 @@ export function produceJsTsSemantics(input: JsTsSemanticsInput): SemanticFactsV1
       generated: false,
     };
     sources.push(source);
+    if (selected && parsedByPath.has(candidate.path) && !selected.has(candidate.path)) {
+      budgetExcluded.add(candidate.path);
+      sourceRows.push({ source, syntax: "not-requested", reason: "Semantic evidence omitted by the repository size budget" });
+      continue;
+    }
     const refused = skippedByPath.get(candidate.path);
     if (refused) {
       sourceRows.push({ source, syntax: "syntax-error", reason: refused.detail });
@@ -287,8 +300,11 @@ export function produceJsTsSemantics(input: JsTsSemanticsInput): SemanticFactsV1
   // establishes no occurrence-level binding and no type-checked evidence,
   // so references, calls and type relations are unavailable — and the unit's
   // semantics can never claim to be complete while that is true.
-  const unavailableFiles = input.parsed.filter(({ candidate }) => !usable.has(candidate.path));
+  const unavailableFiles = input.parsed.filter(({ candidate }) => !usable.has(candidate.path) && !budgetExcluded.has(candidate.path));
   const declarationReasons: string[] = [];
+  if (budgetExcluded.size) {
+    declarationReasons.push(`${budgetExcluded.size} parsed file(s) omitted from SemanticFacts by the repository size budget`);
+  }
   if (usable.size === 0 && input.parsed.length > 0) {
     declarationReasons.push("no parsed file could be coordinate-verified against its bytes; no declarations were extracted");
   } else if (unavailableFiles.length > 0) {
@@ -301,11 +317,11 @@ export function produceJsTsSemantics(input: JsTsSemanticsInput): SemanticFactsV1
     status:
       input.parsed.length > 0 && usable.size === 0
         ? "unavailable"
-        : unavailableFiles.length + omissionCounts.size > 0
+        : unavailableFiles.length + omissionCounts.size + budgetExcluded.size > 0
           ? "partial"
           : "complete",
     emitted: declarations.length,
-    omitted: [...omissionCounts.values()].reduce((sum, count) => sum + count, 0),
+    omitted: budgetExcluded.size ? null : [...omissionCounts.values()].reduce((sum, count) => sum + count, 0),
     reasons: declarationReasons,
   };
 
@@ -317,7 +333,9 @@ export function produceJsTsSemantics(input: JsTsSemanticsInput): SemanticFactsV1
   } else {
     if (importOmissions.unverifiable > 0) {
       importReasons.push(
-        `${importOmissions.unverifiable} import site(s) sit in files that could not be coordinate-verified and are not related`,
+        budgetExcluded.size
+          ? `${importOmissions.unverifiable} import site(s) lack selected and coordinate-verified source or target evidence`
+          : `${importOmissions.unverifiable} import site(s) sit in files that could not be coordinate-verified and are not related`,
       );
     }
     if (importOmissions.external > 0) {
@@ -345,7 +363,7 @@ export function produceJsTsSemantics(input: JsTsSemanticsInput): SemanticFactsV1
   const assessment: UnitAssessment = {
     context: context.id,
     container: null,
-    files: sourceRows.map((row) => ({ source: row.source.id, selection: "included", syntax: row.syntax, reason: row.reason })),
+    files: sourceRows.map((row) => ({ source: row.source.id, selection: budgetExcluded.has(row.source.path) ? "excluded-policy" : "included", syntax: row.syntax, reason: row.reason })),
     semantics: "partial",
     capabilities: {
       declarations: declarationsCapability,
@@ -388,7 +406,21 @@ export function produceJsTsSemantics(input: JsTsSemanticsInput): SemanticFactsV1
   // Self-check before anything leaves this module: the contract validator,
   // with the raw bytes attached, re-verifies every emitted span against the
   // original file bytes.
-  validateSemanticFacts(facts, { sources: bytesBySource });
+  try {
+    validateSemanticFacts(facts, { sources: bytesBySource });
+  } catch (error) {
+    if (error instanceof SemanticSizeError) {
+      // Measure a rejected producer result for capacity diagnostics only.
+      // It is still rejected under the standard validation caps.
+      try {
+        error.usage = { ...jsonSafetyUsage(facts, limits({ maxNodes: 2_000_000, maxBytes: 64 * 1024 * 1024 })),
+          sources: facts.sources.length, declarations: facts.declarations.length };
+      } catch {
+        // Larger rejected graphs remain rejected without a complete measurement.
+      }
+    }
+    throw error;
+  }
   return facts;
 }
 
