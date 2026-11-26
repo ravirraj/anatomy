@@ -146,6 +146,11 @@ export function isCitationCandidate(
   // If token has explicit line numbers (#L10-L25 or :10-25), it is an explicit citation candidate
   if (hasLineNumbers(raw)) return true;
 
+  // A quoted argument inside an inline call is source code, not a file
+  // citation (for example redirect('/login?error=Default')). Explicit line
+  // citations above always remain subject to normal evidence verification.
+  if (inCodeSpan && /^(?:!\s*)?[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*\s*\(['"]/.test(raw)) return false;
+
   const stripped = stripLineSuffix(raw);
 
   // An extensionless token that begins with "/" reads as an HTTP endpoint

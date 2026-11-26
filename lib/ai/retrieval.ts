@@ -1,4 +1,5 @@
 import { withinQuestionPublication } from "../analysis/question-publication.ts";
+import { readComplete } from "../analysis/load.ts";
 import type { SemanticFactsV1 } from "../semantic/types.ts";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getFileLines, type BackfillDeps } from "../content/read.ts";
@@ -941,15 +942,12 @@ export async function retrieveGroundedContext(
   }
 
   // Stage 1: Load indexed files for this analysis
-  const { data: filesData, error: filesError } = await withinQuestionPublication(db
+  const fileQuery = () => withinQuestionPublication(db
     .from("files")
-    .select("id, path, hash, lines, content_status, file_roles(role, source)")
+    .select("id, path, hash, lines, content_status, file_roles(role, source)", { count: "exact" })
     .eq("analysis_id", analysisId), publication)
     .is("skip_reason", null);
-
-  if (filesError) {
-    throw new Error(`Failed to load files for analysis ${analysisId}: ${filesError.message}`);
-  }
+  const filesData = await readComplete(fileQuery(), (from, to) => fileQuery().order("id").range(from, to));
 
   const fileMap = new Map<
     string,
@@ -1063,20 +1061,21 @@ export async function retrieveGroundedContext(
   let symbolRows: Record<string, unknown>[] = [];
   {
     try {
-      const full = await withinQuestionPublication(db
+      const query = () => withinQuestionPublication(db
         .from("symbols")
-        .select("file_id, name, kind, line, end_line, exported")
+        .select("file_id, name, kind, line, end_line, exported", { count: "exact" })
         .eq("analysis_id", analysisId), publication);
-      if (!full.error && Array.isArray(full.data)) symbolRows = full.data as Record<string, unknown>[];
+      symbolRows = await readComplete(query(), (from, to) => query().order("id").range(from, to));
     } catch {
       symbolRows = [];
     }
     if (symbolRows.length === 0) {
-      const { data, error } = await withinQuestionPublication(db
+      const query = () => withinQuestionPublication(db
         .from("symbols")
-        .select("file_id, name, kind, line, exported")
+        .select("file_id, name, kind, line, exported", { count: "exact" })
         .eq("analysis_id", analysisId), publication);
-      if (!error && data) symbolRows = data as unknown as Record<string, unknown>[];
+      const initial = await query();
+      if (!initial.error) symbolRows = await readComplete(Promise.resolve(initial), (from, to) => query().order("id").range(from, to));
     }
   }
 
@@ -1195,7 +1194,6 @@ export async function retrieveGroundedContext(
         const padBefore = isCliFile ? 5 : 15;
         const padAfter = isCliFile ? 20 : 25;
         const startLine = Math.max(1, sym.line - padBefore);
-        const endLine = Math.min(file.lines, sym.line + padAfter);
         // The matched evidence core: the symbol's own span, clamped to the
         // file. Whole-span conservation is a serving invariant — a window
         // can compact toward the core but never split or omit it.
@@ -1203,6 +1201,7 @@ export async function retrieveGroundedContext(
           typeof sym.end_line === "number" && sym.end_line > sym.line
             ? Math.min(sym.end_line, file.lines)
             : Math.min(file.lines, sym.line);
+        const endLine = Math.min(file.lines, Math.max(sym.line + padAfter, coreEnd));
         seedWindows.push({
           fileId: file.id,
           path: file.path,
@@ -1241,10 +1240,14 @@ export async function retrieveGroundedContext(
   }
 
   // B. Search routes
-  const { data: routesData, error: routesError } = await withinQuestionPublication(db
+  const routeQuery = () => withinQuestionPublication(db
     .from("routes")
-    .select("file_id, method, path, line")
+    .select("file_id, method, path, line", { count: "exact" })
     .eq("analysis_id", analysisId), publication);
+  const routeFirst = await routeQuery();
+  const routesError = routeFirst.error;
+  const routesData = routesError ? [] : await readComplete(Promise.resolve(routeFirst),
+    (from, to) => routeQuery().order("id").range(from, to));
 
   // HTTP methods the query spells out in upper case ("GET /users"); see the
   // demotion in the loop below.
@@ -1409,6 +1412,19 @@ export async function retrieveGroundedContext(
         matchedDomainTokens.add(matchedToken);
       }
       if (file.role) bestScore += 10;
+      const explicitSymbols = isExplicitlyNamed
+        ? seedWindows.filter(s => s.fileId === file.id && s.strategies?.includes("symbol"))
+        : [];
+      if (explicitSymbols.length > 0) {
+        // Prefer the requested implementation to a file header that may
+        // contain large assets or unrelated declarations.
+        for (const symbol of explicitSymbols) {
+          symbol.strategies = [...new Set([...(symbol.strategies ?? []), "explicit-path" as const, "path" as const])];
+          symbol.score = Math.max(symbol.score, bestScore);
+          symbol.reason = `file explicitly named in query ("${filename}"); ${symbol.reason}`;
+        }
+        continue;
+      }
       const existingSymbol = plan.intent === "cli-execution" && seedWindows.find((s) => s.fileId === file.id && s.strategies?.includes("symbol"));
       if (existingSymbol && !isExplicitlyNamed) {
         if (!existingSymbol.strategies?.includes("path")) {
@@ -1835,14 +1851,17 @@ export async function retrieveGroundedContext(
   const mergedWindows = mergeCandidateWindows(allWindows);
 
   // Sort merged windows by effective score descending (support files demoted)
-  mergedWindows.sort((a, b) => effectiveScore(b) - effectiveScore(a) || a.path.localeCompare(b.path));
+  const servingPriority = (a: TargetWindow, b: TargetWindow): number =>
+    Number(b.strategies?.includes("explicit-path") ?? false) - Number(a.strategies?.includes("explicit-path") ?? false)
+    || effectiveScore(b) - effectiveScore(a) || a.path.localeCompare(b.path);
+  mergedWindows.sort(servingPriority);
 
   // Stage 5: Retrieve actual source text and enforce budget.
   // Breadth first: every file gets its best window served before any file
   // claims a second one, so one dense file cannot eat the character budget —
   // a spread of related files grounds answers better than one deep file.
   const order = [...mergedWindows].sort(
-    (a, b) => effectiveScore(b) - effectiveScore(a) || a.path.localeCompare(b.path),
+    servingPriority,
   );
   const rounds: TargetWindow[][] = [];
   const grouped = new Map<string, { windows: TargetWindow[]; best: TargetWindow }>();
@@ -1858,7 +1877,7 @@ export async function retrieveGroundedContext(
   // Round 1: one window per file in best-score order.
   const allBest = rounds
     .map((group) => group[0]!)
-    .sort((a, b) => effectiveScore(b) - effectiveScore(a) || a.path.localeCompare(b.path));
+    .sort(servingPriority);
   // Remaining rounds: extra windows per file, interleaved by score so the
   // strongest leftovers land before weaker extras.
   const extras: TargetWindow[] = [];
@@ -2101,8 +2120,7 @@ export async function retrieveGroundedContext(
   const noteMiss = (candidate: TargetWindow, text: string): void => {
     if (
       missState.best === null ||
-      effectiveScore({ score: candidate.score, path: candidate.path }) >
-        effectiveScore({ score: missState.best.candidate.score, path: missState.best.candidate.path })
+      servingPriority(candidate, missState.best.candidate) < 0
     ) {
       missState.best = { candidate, text };
     }
@@ -2464,17 +2482,19 @@ export async function retrieveGroundedContext(
   if (retrievedFileIds.length > 0) {
     let symData: Record<string, unknown>[] = [];
     try {
-      const { data, error } = await withinQuestionPublication(db
+      const query = () => withinQuestionPublication(db
         .from("symbols")
-        .select("file_id, name, kind, line, end_line, exported, export_kind, signature, return_type, documentation")
+        .select("file_id, name, kind, line, end_line, exported, export_kind, signature, return_type, documentation", { count: "exact" })
         .eq("analysis_id", analysisId), publication);
-      if (!error && data) symData = data as Record<string, unknown>[];
+      const initial = await query();
+      if (!initial.error) symData = await readComplete(Promise.resolve(initial), (from, to) => query().order("id").range(from, to));
     } catch {
-      const { data } = await withinQuestionPublication(db
+      const query = () => withinQuestionPublication(db
         .from("symbols")
-        .select("file_id, name, kind, line, exported")
+        .select("file_id, name, kind, line, exported", { count: "exact" })
         .eq("analysis_id", analysisId), publication);
-      symData = (data ?? []) as Record<string, unknown>[];
+      const initial = await query();
+      if (!initial.error) symData = await readComplete(Promise.resolve(initial), (from, to) => query().order("id").range(from, to));
     }
     if (symData) {
       const retrievedSet = new Set(retrievedFileIds);

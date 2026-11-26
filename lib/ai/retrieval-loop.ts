@@ -1,4 +1,5 @@
 import { withinQuestionPublication, type QuestionPublication } from "../analysis/question-publication.ts";
+import { readComplete } from "../analysis/load.ts";
 import type { SemanticFactsV1 } from "../semantic/types.ts";
 import type { BackfillDeps } from "../content/read.ts";
 /**
@@ -1081,11 +1082,11 @@ export async function retrieveWithCoverageLoop(
     } else {
       const idSet = new Set(ids);
       try {
-        const { data } = await withinQuestionPublication(db
+        const query = () => withinQuestionPublication(db
           .from("symbols")
-          .select("file_id, name, kind, line, end_line, exported, export_kind, signature, return_type, documentation")
+          .select("file_id, name, kind, line, end_line, exported, export_kind, signature, return_type, documentation", { count: "exact" })
           .eq("analysis_id", analysisId), publication);
-        const rows = (data ?? []) as Record<string, unknown>[];
+        const rows = await readComplete(query(), (from, to) => query().order("id").range(from, to));
         const pathById = new Map(windows.map((w) => [w.fileId, w.path]));
         symbolsState = rows
           .filter((s) => idSet.has(s.file_id as string))

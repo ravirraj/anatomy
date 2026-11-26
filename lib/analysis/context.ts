@@ -4,7 +4,7 @@ import { foldDirectories } from "../graph/fold.ts";
 import { EDGE_KINDS, type EdgeKind } from "../parser/types.ts";
 import { isModelRole } from "../roles.ts";
 import type { Database } from "../supabase/database.types.ts";
-import { readAll } from "./load.ts";
+import { readAll, readComplete } from "./load.ts";
 import type { ExplanationPublication } from "./explanation-publication.ts";
 import { withinQuestionPublication, type QuestionPublication } from "./question-publication.ts";
 import { AnalysisLoadError } from "./serving.ts";
@@ -119,14 +119,14 @@ export async function loadFileInput(
 // db under the caller's policies, so another organization's analysis is not
 // in the set.
 export async function allowedAnalysisPaths(db: Db, analysisId: string, publication?: QuestionPublication): Promise<Set<string>> {
-  const { data, error } = await withinQuestionPublication(db
+  const query = () => withinQuestionPublication(db
     .from("files")
-    .select("path")
+    .select("path", { count: "exact" })
     .eq("analysis_id", analysisId), publication)
     .is("skip_reason", null)
     .eq("content_status", "stored");
-  if (error) throw new Error(`Reading the citation allowlist failed: ${error.message}`);
-  return new Set((data ?? []).map((f) => f.path));
+  const data = await readComplete(query(), (from, to) => query().order("id").range(from, to));
+  return new Set(data.map((f) => f.path));
 }
 export async function loadFolderInput(db: Db, analysisId: string, dir: string, pin?: ExplanationPublication): Promise<FolderInput | null> {
   const rows = await readAll((from, to) =>

@@ -3,6 +3,7 @@ import type { Db } from "../retrieval.ts";
 import type { DiscoveryInput } from "./discovery.ts";
 import { buildConceptIndex } from "./discovery.ts";
 import type { ConceptIndex } from "./types.ts";
+import { readComplete } from "../../analysis/load.ts";
 
 /**
  * Builds a ConceptIndex from a stored analysis. Returns null when the
@@ -19,12 +20,12 @@ export async function buildConceptIndexForAnalysis(
   analysisId: string,
   publication?: QuestionPublication,
 ): Promise<ConceptIndex | null> {
-  const { data: filesData, error: filesError } = await withinQuestionPublication(db
+  const fileQuery = () => withinQuestionPublication(db
     .from("files")
-    .select("id, path, file_roles(role, source)")
+    .select("id, path, file_roles(role, source)", { count: "exact" })
     .eq("analysis_id", analysisId), publication)
     .is("skip_reason", null);
-  if (filesError) throw new Error(`loading files for concept index failed: ${filesError.message}`);
+  const filesData = await readComplete(fileQuery(), (from, to) => fileQuery().order("id").range(from, to));
 
   const files: DiscoveryInput["files"] = [];
   const fileIds: string[] = [];
@@ -35,11 +36,11 @@ export async function buildConceptIndexForAnalysis(
   }
   if (files.length === 0) return null;
 
-  const { data: symbolsData, error: symbolsError } = await withinQuestionPublication(db
+  const symbolQuery = () => withinQuestionPublication(db
     .from("symbols")
-    .select("file_id, name, kind, exported")
+    .select("file_id, name, kind, exported", { count: "exact" })
     .eq("analysis_id", analysisId), publication);
-  if (symbolsError) throw new Error(`loading symbols for concept index failed: ${symbolsError.message}`);
+  const symbolsData = await readComplete(symbolQuery(), (from, to) => symbolQuery().order("id").range(from, to));
 
   const symbols: DiscoveryInput["symbols"] = (symbolsData ?? []).map((s) => ({
     fileId: s.file_id,
@@ -48,11 +49,11 @@ export async function buildConceptIndexForAnalysis(
     exported: s.exported ?? false,
   }));
 
-  const { data: routesData, error: routesError } = await withinQuestionPublication(db
+  const routeQuery = () => withinQuestionPublication(db
     .from("routes")
-    .select("file_id, method, path")
+    .select("file_id, method, path", { count: "exact" })
     .eq("analysis_id", analysisId), publication);
-  if (routesError) throw new Error(`loading routes for concept index failed: ${routesError.message}`);
+  const routesData = await readComplete(routeQuery(), (from, to) => routeQuery().order("id").range(from, to));
 
   const routes: DiscoveryInput["routes"] = (routesData ?? []).map((r) => ({
     fileId: r.file_id,
@@ -63,14 +64,15 @@ export async function buildConceptIndexForAnalysis(
   // Edges: load all edges touching this analysis's files.
   let edges: DiscoveryInput["edges"] = [];
   if (fileIds.length > 0) {
-    const idList = fileIds.join(",");
-    const { data: edgesData, error: edgesError } = await withinQuestionPublication(db
+    const edgeQuery = () => withinQuestionPublication(db
       .from("edges")
-      .select("source_file_id, target_file_id")
-      .eq("analysis_id", analysisId), publication)
-      .or(`source_file_id.in.(${idList}),target_file_id.in.(${idList})`);
-    if (edgesError) throw new Error(`loading edges for concept index failed: ${edgesError.message}`);
-    edges = (edgesData ?? []).map((e) => ({
+      .select("source_file_id, target_file_id", { count: "exact" })
+      .eq("analysis_id", analysisId), publication);
+    const edgesData = await readComplete(edgeQuery(), (from, to) => edgeQuery().order("id").range(from, to));
+    // Keep the same endpoint membership rule without constructing a URL with
+    // thousands of UUIDs. Each page remains caller-authorized and pinned.
+    const ids = new Set(fileIds);
+    edges = edgesData.filter(e => ids.has(e.source_file_id) || ids.has(e.target_file_id)).map((e) => ({
       sourceFileId: e.source_file_id,
       targetFileId: e.target_file_id,
     }));
