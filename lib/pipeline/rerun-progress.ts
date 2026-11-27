@@ -15,7 +15,16 @@ export function rerunLeaseStatus(claimedAt: string | null, observedAt: number): 
 
 export function rerunProgress(snapshot: RerunSnapshot, request: RerunRequest | null) {
   if (!request) return snapshot.lease;
-  if (snapshot.lease === "running" || snapshot.observedAt <= request.acceptedAt) return "running";
+  if (snapshot.lease === "running") return "running";
   if (snapshot.publicationId !== request.publicationId) return "published";
+  if (snapshot.observedAt <= request.acceptedAt) return "running";
   return snapshot.lease === "stalled" ? "stalled" : "failed";
+}
+
+export function rerunState(snapshot: RerunSnapshot, request: RerunRequest | null, awaitingAcknowledgement: boolean) {
+  const progress = rerunProgress(snapshot, request);
+  // Publication turnover is authoritative even when the action transport is
+  // still pending. Keep the existing refresh flight active from the click.
+  const pending = awaitingAcknowledgement && (!request || request.publicationId === snapshot.publicationId);
+  return { progress, active: pending || progress === "running" };
 }
