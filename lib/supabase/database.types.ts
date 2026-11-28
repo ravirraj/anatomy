@@ -23,6 +23,40 @@ export type Database = {
           }
         },"public": {
           Tables: {
+            analysis_compatibility_metadata_fragments: {
+              ComputedFields: never
+              Row: {
+                organization_id: string
+                analysis_id: string
+                publication_id: string
+                field_name: string
+                fragment_no: number
+                payload: string
+              }
+              Insert: {
+                organization_id: string
+                analysis_id: string
+                publication_id: string
+                field_name: string
+                fragment_no: number
+                payload: string
+              }
+              Update: {
+                organization_id?: string
+                analysis_id?: string
+                publication_id?: string
+                field_name?: string
+                fragment_no?: number
+                payload?: string
+              }
+              Relationships: [{
+                foreignKeyName: "analysis_compatibility_metad_organization_id_analysis_id__fkey1"
+                columns: ["organization_id", "analysis_id", "publication_id"]
+                isOneToOne: false
+                referencedRelation: "analysis_compatibility_metadata"
+                referencedColumns: ["organization_id", "analysis_id", "publication_id"]
+              }]
+            }
             "ai_cache": {
                   Row: {
                     "body": string,"created_at": string,"expires_at": string,"id": string,"key": string,"model": string,"organization_id": string,"task": string
@@ -2024,6 +2058,9 @@ isOneToOne: false
                            },
 "read_serving_publication_page":
 { Args: { "p_after": Json,"p_analysis": string,"p_attempt": number,"p_family": string,"p_freeze_token": string,"p_limit": number,"p_org": string,"p_publication": string }; Returns: Json
+                           },
+"read_serving_publication_batch":
+{ Args: { "p_after": Json,"p_analysis": string,"p_attempt": number,"p_family": string,"p_freeze_token": string,"p_limit": number,"p_pages": number,"p_org": string,"p_publication": string }; Returns: Json
                            },
 "read_serving_publication":
 { Args: { "p_analysis": string,"p_org": string }; Returns: Json
