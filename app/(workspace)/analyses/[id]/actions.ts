@@ -12,7 +12,7 @@ import { loadCitationSource, type CitationSourceTarget } from "@/lib/analysis/ci
 import { checkExplanationPublication, pinExplanationPublication } from "@/lib/analysis/explanation-publication";
 import { checkQuestionFiles, checkQuestionPublication, pinQuestionPublication } from "@/lib/analysis/question-publication";
 import { classifyManagedExplanation } from "@/lib/analysis/managed-classification";
-import { AnalysisLoadError, loadServingAnalysis } from "@/lib/analysis/serving";
+import { AnalysisLoadError, loadServingAnalysis, servingPublicationCache } from "@/lib/analysis/serving";
 import { getFileContent } from "@/lib/content/read";
 import { persistAnnotationRole } from "@/lib/db/annotation-writer";
 import { fetchFileAt, resolveHeadCommit } from "@/lib/pipeline/github";
@@ -146,7 +146,7 @@ export async function askQuestionAction(analysisId: string, question: string, ex
     const db = await createServerSupabase({ renewForLongRequest: true });
     const publication = await pinQuestionPublication(db, analysisId, expectedPublicationId);
     const managed = publication.publicationId !== null
-      ? await loadServingAnalysis(db, { ...publication, kind: "managed" }, { includeSemantics: true })
+      ? await loadServingAnalysis(db, { ...publication, kind: "managed" }, { includeSemantics: true, cache: servingPublicationCache })
       : undefined;
     const semantics = managed?.semantics?.status === "present" ? managed.semantics.facts : undefined;
 

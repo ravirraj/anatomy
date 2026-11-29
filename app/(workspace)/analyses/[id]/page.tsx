@@ -84,7 +84,7 @@ type Loaded =
 async function loadAnalysis(id: string, retryTurnover = true): Promise<Loaded | null> {
   // No organization filter: another organization's analysis isn't hidden
   // here, it doesn't come back from the query.
-  const supabase = await createServerSupabase({ freshReads: true });
+  const supabase = await createServerSupabase({ freshReads: true, renewForLongRequest: true });
   const observedAt = Date.now();
   const { data: analysis, error } = await supabase
     .from("analyses")
@@ -120,7 +120,7 @@ async function loadAnalysis(id: string, retryTurnover = true): Promise<Loaded | 
         label: `${repository.owner}/${repository.name}`,
         coverage: analysis.coverage,
         projects: analysis.detected_projects,
-      });
+      }, { reuseValidatedPublication: true });
       return { kind: "map", ...stored, header, rerun, publicationId: analysis.active_publication_id };
     } catch (error) {
       if (retryTurnover && error instanceof AnalysisLoadError && error.code === "publication-turnover") {

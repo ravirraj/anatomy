@@ -3,8 +3,9 @@ import { validateParseResult } from "../parser/contract.ts";
 import { SCHEMA_VERSION, type ParseResult } from "../parser/types.ts";
 import { isCodeFile } from "../parser/walk.ts";
 import { isModelRole, type ModelRole } from "../roles.ts";
-import { AnalysisLoadError, loadServingAnalysis, resolveAnalysisPointer } from "./serving.ts";
+import { AnalysisLoadError, loadServingAnalysis, resolveAnalysisPointer, servingPublicationCache } from "./serving.ts";
 import type { Database } from "../supabase/database.types.ts";
+import { WRITER_LIMITS } from "../semantic/writer-plan.ts";
 
 type Db = SupabaseClient<Database>;
 
@@ -17,6 +18,7 @@ type AnalysisInput = { id: string; label: string; coverage: unknown; projects: u
 export async function loadStoredAnalysis(
   db: Db,
   analysis: AnalysisInput & { expectedPublicationId?: string | null },
+  options?: { reuseValidatedPublication?: boolean; batchPages?: boolean },
 ): Promise<{ result: ParseResult; modelRoles: Record<string, ModelRole> }> {
   const pointer = await resolveAnalysisPointer(db, analysis.id);
   if (analysis.expectedPublicationId !== undefined && analysis.expectedPublicationId !== pointer.publicationId) {
@@ -24,7 +26,9 @@ export async function loadStoredAnalysis(
   }
   if (pointer.kind === "managed") {
     try {
-      return await loadServingAnalysis(db, pointer);
+      return await loadServingAnalysis(db, pointer, {
+        ...(options?.reuseValidatedPublication ? { cache: servingPublicationCache } : {}), batchPages: options?.batchPages,
+      });
     } catch (error) {
       if (error instanceof AnalysisLoadError) throw error;
       throw new AnalysisLoadError("rpc-failure");
@@ -232,14 +236,36 @@ async function loadLegacyAnalysis(
   return { result, modelRoles };
 }
 
-export async function readAll<T>(page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>): Promise<T[]> {
+export async function readAll<T>(page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>, expectedCount?: number): Promise<T[]> {
   const rows: T[] = [];
-  for (let from = 0; ; from += PAGE) {
+  let bytes = 0;
+  for (let from = 0; ;) {
     const { data, error } = await page(from, from + PAGE - 1);
     if (error) throw new Error(`Reading the stored analysis failed: ${error.message}`);
-    if (!data) break;
+    if (!data?.length) break;
+    bytes += Buffer.byteLength(JSON.stringify(data));
+    if (rows.length + data.length > WRITER_LIMITS.planRows || bytes > WRITER_LIMITS.planBytes) throw new Error("Stored analysis pagination budget exceeded");
     rows.push(...data);
-    if (data.length < PAGE) break;
+    if (data.length < PAGE && (expectedCount === undefined || rows.length >= expectedCount)) break;
+    // A deployment may cap responses below the requested range size.
+    from += data.length;
   }
   return rows;
+}
+
+/** Reuse the existing pager only when the counted first response is incomplete.
+ * Small historical/adapted reads retain their original row order. Production
+ * callers request exact counts; missing counts retain the old 1000-row guard.
+ */
+export async function readComplete<T>(first: PromiseLike<{ data: T[] | null; error: { message: string } | null; count?: number | null }>,
+  page: Parameters<typeof readAll<T>>[0]): Promise<T[]> {
+  const { data, error, count } = await first;
+  if (error) throw new Error(`Reading the stored analysis failed: ${error.message}`);
+  const rows = data ?? [];
+  if (typeof count === "number" && (!Number.isSafeInteger(count) || count < rows.length || count > WRITER_LIMITS.planRows)) throw new Error("Invalid stored analysis row count");
+  if (Buffer.byteLength(JSON.stringify(rows)) > WRITER_LIMITS.planBytes) throw new Error("Stored analysis pagination budget exceeded");
+  if (count === rows.length || (count == null && rows.length < PAGE)) return rows;
+  const complete = await readAll(page, count ?? undefined);
+  if (typeof count === "number" && complete.length !== count) throw new Error("Stored analysis changed during pagination");
+  return complete;
 }

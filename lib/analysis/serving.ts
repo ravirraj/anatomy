@@ -3,11 +3,13 @@ import { SCHEMA_VERSION } from "../parser/types.ts";
 import { isModelRole, type ModelRole } from "../roles.ts";
 import { getParseResultProjection, readAnalysis } from "../semantic/compatibility.ts";
 import {
-  compareCursor, cursorFor, READBACK_LIMITS, validateFrozenPublication,
+  compareCursor, cursorFor, READBACK_LIMITS, validateFrozenPublication, residentBytes,
   type Cursor, type FrozenScope, type FrozenSnapshot, type PublicationReader,
 } from "../semantic/publication-validation.ts";
-import type { SqlRow } from "../semantic/writer-rows.ts";
+import { digest as hashDigest, type SqlRow } from "../semantic/writer-rows.ts";
 import type { Database } from "../supabase/database.types.ts";
+import type { AnalysisEnvelopeV1 } from "../semantic/types.ts";
+import { ValidatedServingCache } from "./serving-cache.ts";
 
 type Db = SupabaseClient<Database>;
 type AnalysisPointer =
@@ -15,6 +17,8 @@ type AnalysisPointer =
   | { kind: "managed"; organizationId: string; analysisId: string; publicationId: string };
 type ManagedPointer = Extract<AnalysisPointer, { kind: "managed" }>;
 type ServingSnapshot = { snapshot: FrozenSnapshot; rowCount: number; physicalBytes: number };
+export type ValidatedPayload = { envelope: AnalysisEnvelopeV1; paths: [string, string][] };
+export const servingPublicationCache = new ValidatedServingCache<ValidatedPayload>();
 
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const digest = /^[0-9a-f]{64}$/;
@@ -139,12 +143,36 @@ async function readAnnotations(db: Db, scope: FrozenScope, paths: ReadonlyMap<st
   }
 }
 
-export async function loadServingAnalysis(db: Db, pin: ManagedPointer, options?: { includeSemantics?: boolean }) {
+async function recheckSnapshot(db: Db, pin: ManagedPointer, expected: ServingSnapshot) {
+  const current = await readSnapshot(db, pin, true);
+  if (JSON.stringify(current) !== JSON.stringify(expected)) throw new AnalysisLoadError("publication-turnover");
+  return current.snapshot;
+}
+
+export async function loadServingAnalysis(db: Db, pin: ManagedPointer, options?: {
+  includeSemantics?: boolean; cache?: ValidatedServingCache<ValidatedPayload>; batchPages?: boolean;
+}) {
   const initial = await readSnapshot(db, pin);
+  // The authenticated snapshot is required even on cache hits. Every immutable
+  // commitment and owner participates; a new publication cannot reuse this DTO.
+  const key = hashDigest(JSON.stringify(initial));
+  const read = () => readPhysicalServing(db, pin, initial, options?.batchPages === true || Boolean(options?.cache));
+  const payload = options?.cache ? await options.cache.load(key, read) : await read();
+  const checked = readAnalysis(payload.envelope);
+  if ("error" in checked) throw new AnalysisLoadError("physical-reconstruction");
+  const result = getParseResultProjection(checked);
+  const modelRoles = await readAnnotations(db, initial.snapshot.scope, new Map(payload.paths));
+  await recheckSnapshot(db, pin, initial);
+  return { result, modelRoles, ...(options?.includeSemantics ? { semantics: payload.envelope.semantics } : {}) };
+}
+
+async function readPhysicalServing(db: Db, pin: ManagedPointer, initial: ServingSnapshot, batching: boolean): Promise<ValidatedPayload> {
   const { snapshot, rowCount, physicalBytes } = initial;
   const { scope, freezeToken } = snapshot;
   const capturedFiles: SqlRow[] = [];
   const exhausted = new Set<string>();
+  let queued: unknown[] = [];
+  let queuedFamily: string | undefined;
   let seenRows = 0;
   let seenBytes = Buffer.byteLength(snapshot.planPreimage);
   let first = true;
@@ -158,19 +186,10 @@ export async function loadServingAnalysis(db: Db, pin: ManagedPointer, options?:
     }
   }
   async function recheck() {
-    const current = await readSnapshot(db, pin, true);
-    const candidate = current.snapshot;
-    if (candidate.scope.attempt !== scope.attempt || candidate.freezeToken !== freezeToken
-      || candidate.frozenAt !== snapshot.frozenAt || candidate.planDigest !== snapshot.planDigest
-      || candidate.envelopeDigest !== snapshot.envelopeDigest || candidate.revisionJ !== snapshot.revisionJ
-      || candidate.planPreimage !== snapshot.planPreimage || candidate.presence.status !== snapshot.presence.status
-      || (candidate.presence.status === "absent" && snapshot.presence.status === "absent"
-        && candidate.presence.reason !== snapshot.presence.reason) || current.rowCount !== rowCount) {
-      throw new AnalysisLoadError("publication-turnover");
-    }
-    return candidate;
+    return recheckSnapshot(db, pin, initial);
   }
   const reader: PublicationReader = {
+    retainedMemoryBytes: () => residentBytes(queued),
     frozen: () => capture(async () => {
       if (first) {
         first = false;
@@ -181,12 +200,34 @@ export async function loadServingAnalysis(db: Db, pin: ManagedPointer, options?:
     }),
     page: (_scope, family, after, limit) => capture(async () => {
       if (exhausted.has(family)) return { scope, rows: [] };
-      const { data, error, status } = await db.rpc("read_serving_publication_page", {
+      const args = {
         p_org: scope.organizationId, p_analysis: scope.analysisId, p_publication: scope.publicationId,
         p_attempt: scope.attempt, p_freeze_token: freezeToken, p_family: family, p_after: after ? [...after] : null, p_limit: limit,
-      });
-      if (error) throw new AnalysisLoadError(error.code === "SR001" ? "publication-turnover"
-        : error.code === "SR003" ? "budget-exceeded" : denied(error, status) ? "unauthorized" : "rpc-failure");
+      };
+      let data: unknown;
+      let singlePageFallback = false;
+      if (queued.length) {
+        if (queuedFamily !== family) throw new AnalysisLoadError("incomplete-pagination");
+        data = queued.shift();
+      } else if (batching) {
+        const response = await db.rpc("read_serving_publication_batch", { ...args, p_pages: 16 });
+        if (response.error && ["PGRST202", "42883"].includes(response.error.code)) batching = false;
+        else if (response.error?.code === "SR003") singlePageFallback = true;
+        else {
+          if (response.error) throw new AnalysisLoadError(denied(response.error, response.status) ? "unauthorized"
+            : response.error.code === "SR001" ? "publication-turnover" : "rpc-failure");
+          const batch = response.data;
+          if (!record(batch) || !Array.isArray(batch.pages) || !batch.pages.length || batch.pages.length > 16
+            || Buffer.byteLength(JSON.stringify(batch)) > 524288) throw new AnalysisLoadError("incomplete-pagination");
+          queued = [...batch.pages]; queuedFamily = family; data = queued.shift();
+        }
+      }
+      if ((!batching || singlePageFallback) && data === undefined) {
+        const response = await db.rpc("read_serving_publication_page", args);
+        if (response.error) throw new AnalysisLoadError(response.error.code === "SR001" ? "publication-turnover"
+          : response.error.code === "SR003" ? "budget-exceeded" : denied(response.error, response.status) ? "unauthorized" : "rpc-failure");
+        data = response.data;
+      }
       if (!record(data)) throw new AnalysisLoadError("incomplete-pagination");
       const page = data as Record<string, unknown>;
       if (page.organizationId !== scope.organizationId || page.analysisId !== scope.analysisId
@@ -201,7 +242,10 @@ export async function loadServingAnalysis(db: Db, pin: ManagedPointer, options?:
         if (key && compareCursor(key, cursor) >= 0) throw new AnalysisLoadError("incomplete-pagination");
         key = cursor;
       }
-      if (nextCursor === null) exhausted.add(family);
+      if (nextCursor === null) {
+        if (queued.length) throw new AnalysisLoadError("incomplete-pagination");
+        exhausted.add(family);
+      }
       else if (rows.length !== limit || !key || !sameCursor(nextCursor, key)) throw new AnalysisLoadError("incomplete-pagination");
       seenRows += rows.length;
       seenBytes += page.physicalBytes;
@@ -210,7 +254,11 @@ export async function loadServingAnalysis(db: Db, pin: ManagedPointer, options?:
       return { scope, rows };
     }),
   };
-  const validated = await validateFrozenPublication(reader, scope);
+  const validated = await validateFrozenPublication(reader, scope, {
+    onBudgetExceeded: (limit, usage) => console.error(JSON.stringify({
+      event: "serving_readback_budget", publicationId: scope.publicationId, limit, ...usage,
+    })),
+  });
   if (validated.status === "rejected") {
     if (readerError) throw readerError;
     throw new AnalysisLoadError(validated.code === "publication-turnover" ? "publication-turnover"
@@ -218,9 +266,7 @@ export async function loadServingAnalysis(db: Db, pin: ManagedPointer, options?:
         : validated.code === "invalid-physical-rows" && seenRows < rowCount ? "incomplete-pagination"
           : "physical-reconstruction");
   }
-  const checked = readAnalysis(validated.envelope);
-  if ("error" in checked) throw new AnalysisLoadError("physical-reconstruction");
-  const result = getParseResultProjection(checked);
+  const result = validated.envelope.base;
   const projected = new Set(result.files.map(file => file.path));
   const paths = new Map<string, string>();
   for (const row of capturedFiles) {
@@ -228,10 +274,5 @@ export async function loadServingAnalysis(db: Db, pin: ManagedPointer, options?:
       && typeof row.id === "string" && uuid.test(row.id)) paths.set(row.id, row.path);
   }
   if (projected.size !== 0 || paths.size !== result.files.length) throw new AnalysisLoadError("physical-reconstruction");
-  const modelRoles = await readAnnotations(db, scope, paths);
-  await recheck();
-  return {
-    result, modelRoles,
-    ...(options?.includeSemantics ? { semantics: validated.envelope.semantics } : {}),
-  };
+  return { envelope: validated.envelope, paths: [...paths] };
 }

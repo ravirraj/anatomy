@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import "./test-serving-cache.ts";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { loadStoredAnalysis } from "../lib/analysis/load.ts";
 import { AnalysisLoadError } from "../lib/analysis/serving.ts";
@@ -48,6 +49,10 @@ function serving(input = pageFixture) {
     pointerError: "",
     snapshotError: "",
     pageError: "",
+    batchAvailable: false,
+    batchCalls: 0,
+    batchTooLargeOnce: false,
+    batchHook: ((frames: SqlRow[]) => frames) as (frames: SqlRow[], family: string) => SqlRow[],
     annotationError: false,
     snapshots: 0,
     annotations: input.base.files.length ? [hint] : [],
@@ -57,6 +62,15 @@ function serving(input = pageFixture) {
     annotationHook: (rows: SqlRow[]) => rows,
   };
   const failure = (code: string) => ({ data: null, error: { code, message: "sensitive internal diagnostic" }, status: 400 });
+  function pageResponse(args: SqlRow) {
+    const family = String(args.p_family), after = args.p_after as Cursor | null, limit = Number(args.p_limit);
+    const remaining = tables[family].filter(row => !after || compareCursor(cursorFor(family,row),after)>0);
+    const rows = remaining.slice(0,limit);
+    behavior.pages.set(family, (behavior.pages.get(family) ?? 0)+1);
+    return behavior.pageHook({ ...scope, freezeToken, rows, rowCount: rows.length,
+      physicalBytes: rows.reduce((n,row)=>n+Buffer.byteLength(JSON.stringify(row)),0),
+      nextCursor: remaining.length > limit ? cursorFor(family,rows.at(-1)!) : null },family);
+  }
   const db = {
     from(table: string) {
       assert(["analyses", "analysis_file_model_roles"].includes(table), "managed paths must never read legacy tables");
@@ -89,21 +103,27 @@ function serving(input = pageFixture) {
         if (behavior.snapshotError) return failure(behavior.snapshotError);
         return { data: behavior.snapshotHook({ ...snapshot }, ++behavior.snapshots), error: null };
       }
+      if (name === "read_serving_publication_batch") {
+        if (!behavior.batchAvailable) return failure("PGRST202");
+        behavior.batchCalls++;
+        if (behavior.batchTooLargeOnce) { behavior.batchTooLargeOnce = false; return failure("SR003"); }
+        const frames: SqlRow[] = []; const next = { ...args };
+        for (let index = 0; index < Number(args.p_pages); index++) {
+          const frame = pageResponse(next); frames.push(frame);
+          if (frame.nextCursor === null) break;
+          next.p_after = frame.nextCursor;
+        }
+        return { data: { pages: behavior.batchHook(frames, String(args.p_family)) }, error: null, status: 200 };
+      }
       assert.equal(name,"read_serving_publication_page");
       assert.equal(args.p_publication,publicationId);
       assert.equal(args.p_attempt,scope.attempt);
       assert.equal(args.p_freeze_token,freezeToken);
       if (behavior.pageError) return failure(behavior.pageError);
-      const family = String(args.p_family), after = args.p_after as Cursor | null, limit = Number(args.p_limit);
-      const remaining = tables[family].filter(row => !after || compareCursor(cursorFor(family,row),after)>0);
-      const rows = remaining.slice(0,limit);
-      behavior.pages.set(family, (behavior.pages.get(family) ?? 0)+1);
-      return { data: behavior.pageHook({ ...scope, freezeToken, rows, rowCount: rows.length,
-        physicalBytes: rows.reduce((n,row)=>n+Buffer.byteLength(JSON.stringify(row)),0),
-        nextCursor: remaining.length > limit ? cursorFor(family,rows.at(-1)!) : null },family), error: null };
+      return { data: pageResponse(args), error: null };
     },
   } as unknown as SupabaseClient<Database>;
-  return { behavior, load: () => loadStoredAnalysis(db,request) };
+  return { behavior, load: (reuseValidatedPublication = false, batchPages = false) => loadStoredAnalysis(db,request,{ reuseValidatedPublication, batchPages }) };
 }
 
 let passed = 0;
@@ -200,4 +220,63 @@ await check("final authenticated recheck occurs after annotation projection and 
   };
   await rejects(test.load,"publication-turnover");
 });
+await check("cached revisit avoids physical pages while authorization and annotations stay live", async () => {
+  const fixture = serving();
+  const first = await fixture.load(!process.argv.includes("--uncached-control"));
+  const pages = [...fixture.behavior.pages.values()].reduce((a,b)=>a+b,0);
+  fixture.behavior.annotations[0].role = "hook";
+  const second = await fixture.load(!process.argv.includes("--uncached-control"));
+  assert.equal([...fixture.behavior.pages.values()].reduce((a,b)=>a+b,0), pages, "revisit must not repeat full physical validation");
+  assert.equal(second.modelRoles["b.ts"], "hook"); assert.deepEqual(second.result, first.result);
+  fixture.behavior.snapshotError = "42501";
+  await rejects(() => fixture.load(true), "unauthorized");
+});
+await check("warm cached response still rejects final publication turnover", async () => {
+  const fixture = serving();
+  await fixture.load(true);
+  const initial = fixture.behavior.snapshots + 1;
+  fixture.behavior.snapshotHook = (row, read) => read > initial ? { ...row, attempt: 2 } : row;
+  await rejects(() => fixture.load(true), "publication-turnover");
+});
+await check("cache never authorizes mismatched owners or hides annotation failures", async () => {
+  const fixture = serving(); await fixture.load(true);
+  fixture.behavior.snapshotHook = row => ({ ...row, organizationId: "foreign-org" });
+  await rejects(() => fixture.load(true), "invalid-serving-pointer");
+  fixture.behavior.snapshotHook = row => row;
+  fixture.behavior.annotationError = true;
+  await rejects(() => fixture.load(true), "annotation-read");
+});
+await check("failed physical validation is never cached and retry reads physical rows", async () => {
+  const input = structuredClone(pageFixture); input.base.root = "cache-failure-isolation";
+  const fixture = serving(input); fixture.behavior.pageError = "XX000";
+  await rejects(() => fixture.load(true), "rpc-failure");
+  fixture.behavior.pageError = "";
+  assert.deepEqual((await fixture.load(true)).result, input.base);
+  assert(fixture.behavior.pages.size > 0);
+});
+await check("transport batches preserve exact results and partial batches resume from the cursor", async () => {
+  const fixture = serving(); fixture.behavior.batchAvailable = true;
+  fixture.behavior.batchHook = frames => frames.slice(0, 1);
+  assert.deepEqual((await fixture.load(false,true)).result, pageFixture.base);
+  assert(fixture.behavior.batchCalls > 0);
+});
+await check("an oversized legal page uses the old RPC once then batching resumes", async () => {
+  const fixture = serving(); fixture.behavior.batchAvailable = true; fixture.behavior.batchTooLargeOnce = true;
+  assert.deepEqual((await fixture.load(false,true)).result, pageFixture.base);
+  assert(fixture.behavior.batchCalls > 1, "one large page must not disable batching for the remaining publication");
+});
+for (const fault of ["duplicate", "reorder", "missing", "corrupt", "oversize"] as const) {
+  await check(`transport batch ${fault} rejects without weakening page validation`, async () => {
+    const fixture = serving(); fixture.behavior.batchAvailable = true;
+    fixture.behavior.batchHook = (frames, family) => {
+      if (family !== "symbols") return frames;
+      if (fault === "duplicate") return [frames[0], frames[0], ...frames.slice(1)];
+      if (fault === "reorder") return [...frames].reverse();
+      if (fault === "missing") return frames.slice(1);
+      if (fault === "oversize") return [{ ...frames[0], padding: "x".repeat(524289) }];
+      return frames.map(frame => ({ ...frame, rows: (frame.rows as SqlRow[]).map(row => ({ ...row, line: -10 })) }));
+    };
+    await assert.rejects(() => fixture.load(false,true), error => error instanceof AnalysisLoadError);
+  });
+}
 console.log(`Serving application loader: ${passed} passed, 0 failed`);
