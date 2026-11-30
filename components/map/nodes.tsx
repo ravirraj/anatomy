@@ -65,7 +65,7 @@ export function FoldedNodeView({ id, data }: NodeProps<FoldedNode>) {
       style={{ paddingInline: PAD_X }}
     >
       <Handle type="target" position={Position.Left} className={anchor} isConnectable={false} />
-      <span className="truncate font-mono text-[11px] leading-[16px] text-fg">{data.label}</span>
+      <span className="truncate font-mono text-[14px] leading-[20px] text-fg">{data.label}</span>
       <Meta
         fileCount={data.fileCount}
         fanIn={data.fanIn}
@@ -123,7 +123,7 @@ export function PanelNodeView({ id, data }: NodeProps<PanelNode>) {
         }`}
         style={{ height: PANEL_HEADER_HEIGHT, paddingInline: PAD_X }}
       >
-        <span className="truncate font-mono text-[11px] leading-[16px] font-semibold text-fg">{data.label}</span>
+        <span className="truncate font-mono text-[14px] leading-[20px] font-semibold text-fg">{data.label}</span>
         <Meta
           fileCount={data.fileCount}
           fanIn={data.fanIn}
@@ -156,7 +156,7 @@ export function PanelNodeView({ id, data }: NodeProps<PanelNode>) {
                 onMouseLeave={() => hover(null)}
                 title={row.path}
                 aria-pressed={rowSelected}
-                className={`flex size-full items-center gap-[6px] text-left text-[11px] ${
+                className={`flex size-full items-center gap-[6px] text-left text-[14px] ${
                   rowSelected ? "bg-accent/15 shadow-[inset_2px_0_0_var(--accent)]" : "hover:bg-raised"
                 } ${rowHovered ? HOVER_RING : anyLit && !lit(row.path) ? DIM : ""}`}
                 style={{ paddingInline: PAD_X }}
@@ -202,7 +202,7 @@ function OffscreenRow(props: {
         type="button"
         onClick={props.onClick}
         disabled={props.count === 0}
-        className={`flex size-full items-center text-left text-[10px] text-fg-muted tabular-nums enabled:hover:bg-raised enabled:hover:text-fg disabled:opacity-50 ${
+        className={`flex size-full items-center text-left text-[12px] text-fg-muted tabular-nums enabled:hover:bg-raised enabled:hover:text-fg disabled:opacity-50 ${
           props.hovered ? HOVER_RING : props.dim ? DIM : ""
         }`}
         style={{ paddingInline: PAD_X }}
@@ -224,7 +224,7 @@ function Meta(props: {
 }) {
   const { fileCount, fanIn, fanOut, match } = props;
   return (
-    <span className="flex items-center gap-[8px] text-[10px] leading-[12px] text-fg-muted tabular-nums">
+    <span className="flex items-center gap-[8px] text-[12px] leading-[16px] text-fg-muted tabular-nums">
       {match ? (
         <span className="flex items-center gap-[4px]" title={`${match.count} of ${fileCount} files match`}>
           <span>
@@ -245,7 +245,7 @@ function Meta(props: {
 // direction ever gets.
 function Fan({ fanIn, fanOut }: { fanIn: number; fanOut: number }) {
   return (
-    <span className="flex shrink-0 items-center gap-[6px] text-[10px] tabular-nums">
+    <span className="flex shrink-0 items-center gap-[6px] text-[12px] tabular-nums">
       <span className="text-incoming" title="Distinct files that import this">
         ←{fanIn}
       </span>
