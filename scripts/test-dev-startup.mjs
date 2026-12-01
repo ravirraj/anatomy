@@ -1,0 +1,83 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { readFileSync } from "node:fs";
+import { prepareNativeDevelopment, prepareDockerDevelopment } from "./dev-startup.mjs";
+
+const env = { NEXT_PUBLIC_SUPABASE_URL: "http://localhost:54321" };
+const quiet = () => {};
+
+test("pnpm dev runs preflight; Docker image uses the bootstrap-gated Next command", () => {
+  const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url)));
+  assert.equal(pkg.scripts.dev, "node scripts/dev.mjs");
+  assert.equal(pkg.scripts["dev:docker"], "node scripts/dev-docker.mjs");
+  assert.match(readFileSync(new URL("../Dockerfile", import.meta.url), "utf8"), /CMD \["pnpm", "exec", "next", "dev",/);
+});
+
+test("connected matching local project applies pending migrations on every startup", async () => {
+  const calls = [];
+  const cli = async args => { calls.push(args); return JSON.stringify({ API_URL: "http://127.0.0.1:54321", SECRET_KEY: "must-not-be-logged" }); };
+  const messages = [];
+  await prepareNativeDevelopment(env, cli, s => messages.push(s), "/checkout");
+  await prepareNativeDevelopment(env, cli, s => messages.push(s), "/checkout");
+  assert.equal(calls.length, 4);
+  assert.deepEqual(calls[1], ["migration", "up", "--local", "--yes", "--workdir", "/checkout"]);
+  assert.deepEqual(calls[3], calls[1]);
+  assert(!messages.join().includes("must-not-be-logged"));
+});
+
+test("wrong local stack, bad status and disconnected DB block startup before migration", async () => {
+  for (const output of ['{"API_URL":"http://localhost:55421"}', '{"API_URL":"https://example.supabase.co"}', "not-json"]) {
+    let calls = 0;
+    await assert.rejects(prepareNativeDevelopment(env, async () => { calls++; return output; }, quiet));
+    assert.equal(calls, 1);
+  }
+  await assert.rejects(prepareNativeDevelopment(env, async () => { throw Error("offline"); }, quiet), /offline/);
+});
+
+test("migration failure propagates and never reports ready; retry can recover", async () => {
+  const messages = [];
+  await assert.rejects(prepareNativeDevelopment(env, async args => {
+    if (args[0] === "migration") throw Error("migration rejected");
+    return JSON.stringify({ API_URL: env.NEXT_PUBLIC_SUPABASE_URL });
+  }, s => messages.push(s)), /migration rejected/);
+  assert(!messages.some(s => s.includes("up to date")));
+  await prepareNativeDevelopment(env, async () => JSON.stringify({ API_URL: env.NEXT_PUBLIC_SUPABASE_URL }), quiet);
+});
+
+test("an internal backend override cannot migrate a different local API", async () => {
+  await assert.rejects(prepareNativeDevelopment({ ...env, ANATOMY_SUPABASE_INTERNAL_URL: "http://localhost:55421" },
+    () => assert.fail("CLI must not run"), quiet), /endpoints differ/);
+});
+
+test("hosted development remains usable without automatic hosted writes", async () => {
+  await prepareNativeDevelopment({ NEXT_PUBLIC_SUPABASE_URL: "https://example.supabase.co" }, () => assert.fail("CLI must not run"), quiet);
+});
+
+test("production and malformed endpoints never run migrations", async () => {
+  for (const value of ["", "bad", "file:///db", "http://user:secret@localhost:54321", "http://localhost:54321/other"]) {
+    await assert.rejects(prepareNativeDevelopment({ NEXT_PUBLIC_SUPABASE_URL: value }, () => assert.fail("CLI must not run"), quiet));
+  }
+  await assert.rejects(prepareNativeDevelopment({ ...env, NODE_ENV: "production" }, () => assert.fail("CLI must not run"), quiet));
+});
+
+test("Docker stops old app and always runs the existing bootstrap before starting app", async () => {
+  const calls = [];
+  await prepareDockerDevelopment(async args => { calls.push(args); }, ["-p", "test-stack"]);
+  assert.deepEqual(calls.map(args => args.slice(5)), [
+    ["stop", "anatomy"], ["build"], ["run", "--rm", "--no-deps", "bootstrap"],
+    ["up", "--no-deps", "--force-recreate", "--wait", "-d", "anatomy"],
+  ]);
+  assert(calls.every(args => !args.includes("down") && !args.includes("reset")));
+});
+
+test("Docker bootstrap failure blocks app, successful retry reruns bootstrap", async () => {
+  const calls = [];
+  await assert.rejects(prepareDockerDevelopment(async args => {
+    calls.push(args);
+    if (args.includes("run")) throw Error("migration failure");
+  }), /migration failure/);
+  assert(!calls.some(args => args.includes("up")));
+  await prepareDockerDevelopment(async args => { calls.push(args); });
+  assert.equal(calls.filter(args => args.includes("run")).length, 2);
+  assert.equal(calls.filter(args => args.includes("up")).length, 1);
+});
