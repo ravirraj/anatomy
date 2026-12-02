@@ -22,6 +22,20 @@ Everything written about Anatomy. Start at the top.
 | [../CONTRIBUTING.md](../CONTRIBUTING.md) | How to contribute | You are about to open a pull request |
 | [../CHANGELOG.md](../CHANGELOG.md) | Release history | You want to know what changed when |
 
+### Operations, validation & audits
+
+| Document | What is in it | Read it when |
+|---|---|---|
+| [DOCKER_DEVELOPMENT.md](DOCKER_DEVELOPMENT.md) | Docker Compose setup, bootstrap, migrations, and troubleshooting | You are running Anatomy in Docker |
+| [DEV_STARTUP_MIGRATIONS.md](DEV_STARTUP_MIGRATIONS.md) | Migration-first native and Docker startup checks | You are modifying startup or migration behavior |
+| [LOCAL_MVP_V1.md](LOCAL_MVP_V1.md) | Native local setup runbook and Phase 6 small-repo MVP checkpoint | You are setting up native CLI dev or reviewing small-repo MVP |
+| [LARGE_REPOSITORY_VALIDATION.md](LARGE_REPOSITORY_VALIDATION.md) | Pinned `answerLoops` capacity, latency, and verification evidence | You want measured large-repository limits |
+| [DASHBOARD_LOAD_VALIDATION.md](DASHBOARD_LOAD_VALIDATION.md) | Serving keyset indexes, batching, and warm/cold load measurements | You are working on serving load performance |
+| [GRAPH_UX_VALIDATION.md](GRAPH_UX_VALIDATION.md) | Graph expansion, node sizing, and zoom verification | You are working on the map canvas |
+| [PRE_MERGE_ENGINEERING_AUDIT.md](PRE_MERGE_ENGINEERING_AUDIT.md) | Pre-merge security, DB, performance, and remediation audit | You want the pre-integration audit trail |
+| [FINAL_MAINTAINABILITY_REVIEW.md](FINAL_MAINTAINABILITY_REVIEW.md) | Final maintainability review, extensibility assessment, and regression results | You are reviewing `phase6-language-adapters` |
+| [archive/phase-5-proposal.md](archive/phase-5-proposal.md) | Historical Phase 5 language-neutral IR proposal (implemented) | You want historical Phase 5 context |
+
 **Agents start at [../AGENTS.md](../AGENTS.md).** It sets the reading order
 and the working rules: audit the real Git/code state against
 [PROJECT_STATE.md](PROJECT_STATE.md), never expand an approved scope, never

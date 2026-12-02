@@ -26,7 +26,7 @@ This review identified and fixed three small, concrete P2 maintainability/effici
 | **Managed Publication (`lib/semantic/writer.ts`, `storage-profile.ts`, `metadata-fragments.ts`)** | Bounded 64 KiB metadata frames + chunked staging RPCs | Reliable; `projectDurableEnvelope` + `writer` perform redundant envelope validations. |
 | **Independent Validation & Seal (`lib/semantic/publication-validation.ts`, `lib/db/publication-validator*.ts`)** | Dedicated non-superuser/non-RLS-bypassing role in bounded V8 subprocess (`192 MiB` old space) | Strong security & integrity boundary; 300s timeout accommodates large repos. |
 | **DB Permissions, Migrations & RLS (`supabase/migrations/`)** | 33 migrations; idempotent role creation (`bf52e74`); RLS on all public tables | Clean; `20261202133000_serving_uuid_keyset_indexes.sql` adds leakproof UUID keyset batching. |
-| **Serving & Caching (`lib/analysis/serving.ts`, `serving-cache.ts`)** | Pointer resolution + physical read-back validation + V8-serialized `ValidatedServingCache` | Warm loads fast (~4s); cold reads remain expensive (~89–110s on `answerLoops`). |
+| **Serving & Caching (`lib/analysis/serving.ts`, `serving-cache.ts`)** | Pointer resolution + physical read-back validation + V8-serialized `ValidatedServingCache` | Warm loads ~4s; previously measured optimized cold serving load ~16.9 s (down from 89–110 s historical baseline). |
 | **Retrieval & Packaging (`lib/ai/retrieval.ts`, `retrieval-loop.ts`, `coverage.ts`, `planner.ts`, `concepts/`)** | Deterministic lexical/symbol/path/role retrieval + bounded iterative loop | Correctness is high (100% fact grounding on golden eval), but `retrieval.ts` (2,704 lines) is dense. |
 | **AI Client & Citations (`lib/ai/client.ts`, `tasks.ts`, `citations.ts`, `prompts.ts`)** | Single LangSmith-wrapped OpenAI client; `TRUST_BOUNDARY`; hash-bound fail-closed citations | Well-isolated; model/provider swap is localized to `client.ts` and `budget.ts`. |
 | **Frontend Graph & Progress (`components/`, `lib/graph/`)** | Pure graph transforms (`fold.ts`, `focus.ts`, `view.ts`) + React Flow + `detail-pane.tsx` | Clean separation between pure graph math and UI components. |
@@ -39,7 +39,7 @@ This review identified and fixed three small, concrete P2 maintainability/effici
 
 - **P0 (Security / Data-Integrity Emergency):** None found on `audit/pre-merge-hardening` (prior P1 security/migration issues—`next`/`tar` CVEs, archive symlink filtering, `fileAtHeadAction` publication pinning, idempotent validator/annotation role creation—were already remediated in `874e52b`, `bf52e74`, and `a51c7fe`).
 - **P1 (Major Correctness or Maintainability Blocker):**
-  1. *Deferred:* Cold-load serving reconstruction latency on large repos (~89–110s for 41,575 rows on `answerLoops`).
+  1. *Deferred:* Further cold-load & Q&A preparation latency reductions beyond the previously measured `audit/pre-merge-hardening` optimizations on `answerLoops` (cold serving load ~16.9 s vs 89–110 s historical baseline; cold Q&A preparation ~31.5 s vs ~140 s historical baseline; validator read-back + attestation + sealing ~11.1 s vs 93.7 s historical baseline, per [PRE_MERGE_ENGINEERING_AUDIT.md](PRE_MERGE_ENGINEERING_AUDIT.md) §18.2–18.4).
   2. *Deferred:* `parseSelectionEnvelope` closure retaining `ts-morph` `Project` across `SemanticSizeError` retries (`lib/parser/index.ts:79-91`).
 - **P2 (Concrete Maintainability / Efficiency Improvements):**
   1. *Fixed:* Duplicated publication-scoping helper `withinPublication` in `lib/analysis/context.ts:191-197` vs `withinQuestionPublication` in `lib/analysis/question-publication.ts:43-50`.
@@ -131,9 +131,9 @@ All automated non-Docker suites passed after the final code edit:
 
 ## 9. Remaining Risks
 
-1. **Cold-load latency (~89–110 s) and Q&A preparation latency** on large repositories (`answerLoops`).
-2. **Base safety node headroom (97.1% of 500,000 cap)** on `answerLoops`; repositories larger than ~1,200 JS/TS files are not established.
-3. **Live Docker DB/browser E2E** was not re-run after the final P2 edits because Docker Desktop was stopped (though no DB, SQL, or UI files were modified by these P2 edits).
+1. **Cold-load and Q&A preparation latency** on large repositories (`answerLoops`): previously measured optimized baselines on `audit/pre-merge-hardening` are ~16.9 s cold serving load, ~31.5 s cold Q&A preparation, and ~11.1 s validator read-back + attestation + sealing (improved from 89–110 s, ~140 s, and 93.7 s historical baselines, respectively).
+2. **Base safety node headroom (97.1% of 500,000 cap)** on `answerLoops`; repositories larger than ~1,204 JS/TS files are not established.
+3. **Live Docker DB/browser E2E** was not re-run at the time of the initial review (though no DB, SQL, or UI files were modified by these P2 edits).
 
 ---
 

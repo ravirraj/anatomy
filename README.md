@@ -150,13 +150,13 @@ Full detail in [docs/architecture.md](docs/architecture.md).
 
 | Layer | Choice |
 |---|---|
-| Framework | Next.js 16.3.6 (App Router, Turbopack), React 19.2.8, TypeScript 5.9.3 (strict) |
-| Parsing | ts-morph 28 over the TypeScript compiler API |
+| Framework | Next.js 16.4.6 (App Router, Turbopack), React 19.2.8, TypeScript 5.9.3 (strict) |
+| Parsing | ts-morph 28 over the TypeScript compiler API; web-tree-sitter 0.27.2 foundation |
 | Canvas | @xyflow/react 12.12 with dagre 3.1 for layout |
 | Identity | Clerk 7.9 — sign-in, organizations, JWT session tokens |
-| Database | Supabase (Postgres + PostgREST + Realtime) with RLS on every table |
-| AI | OpenAI SDK 7.23 against any OpenAI-compatible endpoint, traced with LangSmith 0.10 |
-| Archive | tar 7.5, streamed from `codeload.github.com` |
+| Database | Supabase (Postgres + PostgREST + Realtime) with RLS on every table; `pg` 8.23 for isolated validator/annotation connections |
+| AI | OpenAI SDK 7.23 against any OpenAI-compatible endpoint (Gemini by default in Docker), traced with LangSmith 0.10 |
+| Archive | tar 8.0.5, streamed from `codeload.github.com` |
 | Styling | Tailwind CSS 4.3 |
 | Tooling | pnpm 10, ESLint 9 |
 
@@ -251,8 +251,14 @@ Open <http://localhost:3000>, sign in, and paste a repository URL.
 | `pnpm dev` | Check/apply matching local Supabase migrations, then start the development server. |
 | `pnpm dev:docker` | Rebuild and run Docker bootstrap migrations/readiness checks before starting the app. |
 | `pnpm build` | Production build. |
+| `pnpm typecheck` | Run `next typegen && tsc --noEmit`. |
 | `pnpm lint` | ESLint over the project. |
-| `pnpm test` | The two test suites (see below). |
+| `pnpm test` | Run all unit and integration test scripts. |
+| `pnpm test:db` | Run database RLS, content, and packaging integration tests (requires running local Supabase). |
+| `pnpm test:budget` | Run prompt, retrieval, task, and edge-case budget tests. |
+| `pnpm test:qa-all` | Run deterministic golden QA retrieval and metric checks. |
+| `pnpm test:tree-sitter-package` | Verify Tree-sitter WASM asset packaging. |
+| `pnpm accuracy` | Verify parser precision/recall/F1 against 14 fixtures. |
 | `pnpm check-links` | Checks every relative link and anchor in the documentation. |
 | `pnpm parse <dir>` | Parse a directory and print what was found. No API keys needed. |
 | `pnpm map-counts` | How many nodes the map would draw, for a stored result. |
@@ -273,27 +279,28 @@ Edges     191 after removing duplicates (55 type-only)
 
 ## Testing
 
-There is no test framework. The suites are plain scripts that assert on real
-behaviour and exit non-zero on failure, so they run in CI as they run locally.
-
-| Suite | Covers |
-|---|---|
-| `scripts/test-provider.ts` | The AI layer against a fake OpenAI-compatible endpoint: request shape, provider-specific parameters, the cache read inside the traced call, the model in the cache key, and the JSON-schema fallback. |
-| `scripts/test-explanation-store.ts` | The explanation store: answers survive a re-render, a request in flight is not stored as an answer, and a store that cannot be written still works in memory. |
-| `scripts/test-packaging.ts` | Packaging, configuration and entry points across structurally different repositories: six manifest formats, every dependency kind, declared-vs-inferred entry points, re-export chains, broken manifests, duplicate declarations, workspace association, and that no configuration value reaches the output. |
-| `scripts/test-packaging-db.ts` | The Phase 4 tables against the live database: organization isolation, the manifest→dependency foreign key, the resolved/unresolved invariant, cascade on analysis deletion, and that `config_references` has no column a value could occupy. |
+There is no external test runner framework; suites use Node's built-in `node:test`
+and standalone TypeScript scripts that assert on real behaviour and exit non-zero
+on failure.
 
 ```bash
 pnpm test
+pnpm test:budget
+pnpm typecheck
+pnpm lint
 pnpm check-links
+```
+
+For database-backed RLS, content, and publication checks against a running local
+Supabase instance:
+
+```bash
+pnpm test:db
 ```
 
 The link checker walks every markdown file and resolves every relative link
 and anchor, so a moved file or a renamed heading fails rather than quietly
 breaking a page.
-
-The parser and the graph engine are pure functions and are exercised through
-`pnpm parse` against real repositories rather than through unit tests.
 
 ## Supported languages and frameworks
 
@@ -393,34 +400,50 @@ an answer cannot upgrade a declaration into a usage claim.
 Read [docs/security.md](docs/security.md) for the full picture, the known
 limitations, and a verification checklist.
 
-## Current status
+## Current status and known limits
 
-Anatomy is a working application, not a prototype: the pipeline runs, the map
-draws, the policies isolate tenants, and the explanations are cached and
-traced. It is **not** finished in the following ways, all of which are tracked
-in [TODO.md](TODO.md):
+Anatomy is a working application with verified Dockerized development,
+managed repository publication (independent physical read-back, attestation, and
+atomic sealing), symbol extraction and search, call-edge resolution,
+deterministic large-repository retrieval, Gemini Q&A with hash-bound source
+citations, and multi-tenant RLS isolation.
 
-- **No repository-wide question answering.** Explanations are per file or per
-  folder, not across the repository. This is the largest missing feature.
-- **No symbol-level search.** You can find a file through the map; you cannot
-  search for a function or a class.
-- **TypeScript and JavaScript only.**
-- **No call graph.** Only import and re-export edges are recovered.
-- **No public deployment.** There is no hosted instance and no recorded
-  demonstration video yet.
+Known boundaries and limitations (tracked in [TODO.md](TODO.md) and
+[docs/LARGE_REPOSITORY_VALIDATION.md](docs/LARGE_REPOSITORY_VALIDATION.md)):
+
+- **TypeScript and JavaScript only.** Vendored Tree-sitter WASM grammars are
+  packaged as parser foundation; non-JS/TS language adapters are not yet
+  registered.
+- **Verified repository envelope.** Tested up to pinned `ravirraj/answerLoops`
+  (1,204 admitted JS/TS files, 100 MB archive cap, partial SemanticFacts
+  coverage of 301/1,204 units). Arbitrary larger repositories or monorepos are
+  not yet established.
+- **Cold-load latency on large repositories.** Optimized baselines on
+  `answerLoops` are ~16.9 s for cold serving load, ~31.5 s for cold Q&A
+  preparation, and ~11.1 s for validator read-back/attestation/sealing (warm
+  dashboard loads ~4 s).
+- **Host platform.** Windows Docker Desktop is verified; native CLI startup
+  and Linux/macOS host setups remain unverified.
+- **No public deployment.** There is no hosted instance yet.
 - **Unlicensed.** A `LICENSE` file is to be added.
 
 ## Documentation
 
 | Document | What is in it |
 |---|---|
-| [docs/README.md](docs/README.md) | Index of everything below. |
-| [docs/architecture.md](docs/architecture.md) | Components, data flow, the parser, the graph engine, the AI lifecycle, deployment. |
+| [docs/README.md](docs/README.md) | Index of all documentation. |
+| [docs/DOCKER_DEVELOPMENT.md](docs/DOCKER_DEVELOPMENT.md) | Docker Compose quick start, bootstrap, and troubleshooting. |
+| [docs/DEV_STARTUP_MIGRATIONS.md](docs/DEV_STARTUP_MIGRATIONS.md) | Migration-first native and Docker development startup. |
+| [docs/architecture.md](docs/architecture.md) | Components, data flow, the parser, the graph engine, managed publication, AI lifecycle. |
 | [docs/features.md](docs/features.md) | Feature catalogue: what works, what is partial, what is planned. |
-| [docs/development.md](docs/development.md) | Reproducible setup, commands, troubleshooting, how to extend each subsystem. |
-| [docs/ai-system.md](docs/ai-system.md) | The AI implementation today, and a proposed design for repository-wide Q&A. |
+| [docs/development.md](docs/development.md) | Native setup, commands, troubleshooting, how to extend each subsystem. |
+| [docs/ai-system.md](docs/ai-system.md) | Deterministic retrieval, packaging, and Q&A architecture. |
 | [docs/security.md](docs/security.md) | Trust boundaries, data flow, known limitations, checklist. |
+| [docs/LARGE_REPOSITORY_VALIDATION.md](docs/LARGE_REPOSITORY_VALIDATION.md) | Pinned `answerLoops` capacity, latency, and verification evidence. |
+| [docs/FINAL_MAINTAINABILITY_REVIEW.md](docs/FINAL_MAINTAINABILITY_REVIEW.md) | Pre-integration maintainability review, extensibility assessment, and regression results. |
+| [docs/DECISIONS.md](docs/DECISIONS.md) | Technical decisions ledger (D1–D17) and open questions. |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Public-facing roadmap. |
+| [docs/PROJECT_STATE.md](docs/PROJECT_STATE.md) | Current verified repository state and checkpoints. |
 | [docs/project-doc.md](docs/project-doc.md) | The product decisions behind the build, with the reasoning. |
 | [docs/specs/](docs/specs/) | One specification per phase, written before the phase. |
 | [TODO.md](TODO.md) | The authoritative task list. |

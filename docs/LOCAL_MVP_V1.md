@@ -1,9 +1,15 @@
 # Anatomy Local MVP v1
 
-Accepted November 22, 2026 for the verified small-repository workflow. This
-checkpoint applies to branch `phase6-language-adapters`, based on
-`be7ef0309db7ec83ab5f34b77f0ef21acb0c16f4`. The remaining changes are in the
-working tree.
+> **Historical checkpoint & native runbook:** Accepted November 22, 2026 for
+> the verified small-repository workflow (`sindresorhus/p-limit`). Subsequent
+> Phase 7 work added bounded metadata fragmentation and large-repository
+> support for pinned `ravirraj/answerLoops`; see
+> [LARGE_REPOSITORY_VALIDATION.md](LARGE_REPOSITORY_VALIDATION.md) for current
+> large-repository measurements and [DOCKER_DEVELOPMENT.md](DOCKER_DEVELOPMENT.md)
+> for the primary Docker workflow.
+
+This checkpoint applies to branch `phase6-language-adapters`, based on
+`be7ef0309db7ec83ab5f34b77f0ef21acb0c16f4`.
 
 ## Supported scope
 
