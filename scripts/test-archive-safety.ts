@@ -96,7 +96,7 @@ test("downloadArchive rejects oversized declared content-length and oversized st
           fetchImpl: async () => new Response(Buffer.alloc(10), { status: 200, headers: { "content-length": "128" } }),
         },
       ),
-      (err: unknown) => err instanceof PipelineError && /archive is over/.test(err.message),
+      (err: unknown) => err instanceof PipelineError && /archive is over/.test(err.message) && !/100 MB/.test(err.message),
     );
 
     const payload = Buffer.alloc(256, 65);
@@ -119,7 +119,7 @@ test("downloadArchive rejects oversized declared content-length and oversized st
           }), { status: 200 }),
         },
       ),
-      (err: unknown) => err instanceof PipelineError && /archive is over/.test(err.message),
+      (err: unknown) => err instanceof PipelineError && /archive is over/.test(err.message) && !/100 MB/.test(err.message),
     );
   } finally {
     rmSync(dir, { recursive: true, force: true });

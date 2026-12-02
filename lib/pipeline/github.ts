@@ -123,7 +123,7 @@ export async function downloadArchive(
     throw new PipelineError(`Downloading the archive for ${owner}/${name} failed: GitHub answered ${response.status}`);
   }
   const declared = Number(response.headers.get("content-length"));
-  if (declared > maxBytes) throw tooLarge(owner, name);
+  if (declared > maxBytes) throw tooLarge(owner, name, maxBytes);
 
   // content-length isn't always sent, so the limit is enforced on the bytes too.
   let received = 0;
@@ -131,7 +131,7 @@ export async function downloadArchive(
   async function* boundedChunks(): AsyncGenerator<Uint8Array> {
     for await (const chunk of chunks(body)) {
       received += chunk.byteLength;
-      if (received > maxBytes) throw tooLarge(owner, name);
+      if (received > maxBytes) throw tooLarge(owner, name, maxBytes);
       yield chunk;
     }
   }
@@ -173,6 +173,6 @@ async function* chunks(body: ReadableStream<Uint8Array>): AsyncGenerator<Uint8Ar
   }
 }
 
-function tooLarge(owner: string, name: string): PipelineError {
-  return new PipelineError(`${owner}/${name}'s archive is over ${MAX_ARCHIVE_BYTES / 1024 / 1024} MB, the most this can analyse`);
+function tooLarge(owner: string, name: string, maxBytes: number): PipelineError {
+  return new PipelineError(`${owner}/${name}'s archive is over ${maxBytes / 1024 / 1024} MB, the most this can analyse`);
 }
