@@ -43,7 +43,7 @@ export async function checkQuestionPublication(db: Db, pin: QuestionPublication)
 export function withinQuestionPublication<T extends {
   eq(column: string, value: string): T;
   is(column: string, value: null): T;
-}>(query: T, pin?: QuestionPublication): T {
+}>(query: T, pin?: { organizationId: string; publicationId: string | null }): T {
   if (!pin) return query;
   const owned = query.eq("organization_id", pin.organizationId);
   return pin.publicationId === null ? owned.is("publication_id", null) : owned.eq("publication_id", pin.publicationId);

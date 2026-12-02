@@ -61,7 +61,13 @@ export type HeadResult = { ok: true; head: string; analysed: string } | { ok: fa
 export type FileAtHead = { ok: true; state: "unchanged" | "changed" | "deleted" } | { ok: false; error: string };
 
 type Db = Awaited<ReturnType<typeof createServerSupabase>>;
-type Analysis = { id: string; organizationId: string; commitSha: string; repository: { owner: string; name: string } };
+type Analysis = {
+  id: string;
+  organizationId: string;
+  commitSha: string;
+  activePublicationId: string | null;
+  repository: { owner: string; name: string };
+};
 
 export async function explainFileAction(analysisId: string, path: string): Promise<ExplainResult> {
   let checkManaged: (() => Promise<void>) | undefined;
@@ -317,7 +323,11 @@ export async function fileAtHeadAction(analysisId: string, path: string, head: s
     if (!/^[0-9a-f]{40}$/.test(head)) return { ok: false, error: "That isn't a commit" };
     const db = await createServerSupabase();
     const analysis = await readAnalysis(db, analysisId);
-    const { data: file, error } = await db.from("files").select("hash").eq("analysis_id", analysis.id).eq("path", path).maybeSingle();
+    let fileQuery = db.from("files").select("hash").eq("analysis_id", analysis.id).eq("path", path);
+    fileQuery = analysis.activePublicationId
+      ? fileQuery.eq("publication_id", analysis.activePublicationId)
+      : fileQuery.is("publication_id", null);
+    const { data: file, error } = await fileQuery.maybeSingle();
     if (error) throw new Error(`Reading ${path} failed: ${error.message}`);
     if (!file?.hash) return { ok: false, error: `${path} isn't a parsed file in this analysis` };
     const bytes = await fetchFileAt(analysis.repository, head, path);
@@ -333,7 +343,7 @@ export async function fileAtHeadAction(analysisId: string, path: string, head: s
 async function readAnalysis(db: Db, analysisId: string): Promise<Analysis> {
   const { data, error } = await db
     .from("analyses")
-    .select("id, organization_id, status, commit_sha, project:projects(repo_owner, repo_name)")
+    .select("id, organization_id, status, commit_sha, active_publication_id, project:projects(repo_owner, repo_name)")
     .eq("id", analysisId)
     .maybeSingle();
   if (error) throw new Error("Reading the analysis failed.");
@@ -343,6 +353,7 @@ async function readAnalysis(db: Db, analysisId: string): Promise<Analysis> {
     id: data.id,
     organizationId: data.organization_id,
     commitSha: data.commit_sha,
+    activePublicationId: data.active_publication_id,
     repository: { owner: data.project.repo_owner, name: data.project.repo_name },
   };
 }

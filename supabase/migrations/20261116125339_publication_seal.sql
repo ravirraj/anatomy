@@ -1,7 +1,13 @@
 -- Membership is provisioned separately for the independent validator process.
 -- Neither the API authenticator nor service_role is granted membership.
-create role anatomy_publication_validator nologin nosuperuser nocreatedb nocreaterole
-  noreplication nobypassrls;
+do $$
+begin
+  if not exists (select 1 from pg_roles where rolname = 'anatomy_publication_validator') then
+    create role anatomy_publication_validator nologin nosuperuser nocreatedb nocreaterole
+      noreplication nobypassrls;
+  end if;
+end
+$$;
 grant usage on schema public to anatomy_publication_validator;
 
 alter table public.analysis_publications add constraint publication_attestation_owner

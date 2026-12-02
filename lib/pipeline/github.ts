@@ -1,5 +1,3 @@
-import { Readable, Transform } from "node:stream";
-import { pipeline } from "node:stream/promises";
 import { x as extract } from "tar";
 
 export type Repository = { owner: string; name: string };
@@ -96,32 +94,55 @@ export async function fetchFileAt({ owner, name }: Repository, sha: string, file
   return Buffer.from(await withTimeout(what, API_TIMEOUT_MS, () => response.arrayBuffer()));
 }
 
+// Only regular files and directories from GitHub archives are extracted;
+// symlinks, hardlinks, and special device entries are rejected.
+export function isSafeArchiveEntry(entryPath: string, entry: { type?: string }): boolean {
+  if (entry.type !== "File" && entry.type !== "Directory") return false;
+  if (!entryPath || entryPath.includes("\0") || entryPath.split(/[\\/]/).includes("..")) return false;
+  return true;
+}
+
 // Streams the archive straight into the directory, dropping GitHub's
 // "<owner>-<name>-<sha>/" wrapper folder. tar refuses absolute paths and "..",
-// so nothing lands outside it.
-export async function downloadArchive({ owner, name }: Repository, sha: string, directory: string): Promise<number> {
+// and isSafeArchiveEntry rejects symlinks and hardlinks.
+export async function downloadArchive(
+  { owner, name }: Repository,
+  sha: string,
+  directory: string,
+  options?: { fetchImpl?: typeof fetch; maxArchiveBytes?: number },
+): Promise<number> {
   const what = `Downloading the archive for ${owner}/${name}`;
+  const fetchFn = options?.fetchImpl ?? fetch;
+  const maxBytes = options?.maxArchiveBytes ?? MAX_ARCHIVE_BYTES;
   // One signal for the request and the body, so the limit is on the whole download.
   const signal = AbortSignal.timeout(ARCHIVE_TIMEOUT_MS);
   const response = await withTimeout(what, ARCHIVE_TIMEOUT_MS, () =>
-    fetch(`https://codeload.github.com/${owner}/${name}/tar.gz/${sha}`, { headers: { "User-Agent": "anatomy" }, signal }),
+    fetchFn(`https://codeload.github.com/${owner}/${name}/tar.gz/${sha}`, { headers: { "User-Agent": "anatomy" }, signal }),
   );
   if (!response.ok || !response.body) {
     throw new PipelineError(`Downloading the archive for ${owner}/${name} failed: GitHub answered ${response.status}`);
   }
   const declared = Number(response.headers.get("content-length"));
-  if (declared > MAX_ARCHIVE_BYTES) throw tooLarge(owner, name);
+  if (declared > maxBytes) throw tooLarge(owner, name, maxBytes);
 
   // content-length isn't always sent, so the limit is enforced on the bytes too.
   let received = 0;
-  const limit = new Transform({
-    transform(chunk: Buffer, _encoding, done) {
-      received += chunk.byteLength;
-      done(received > MAX_ARCHIVE_BYTES ? tooLarge(owner, name) : null, chunk);
-    },
-  });
   const body = response.body;
-  await withTimeout(what, ARCHIVE_TIMEOUT_MS, () => pipeline(Readable.from(chunks(body)), limit, extract({ cwd: directory, strip: 1 })));
+  async function* boundedChunks(): AsyncGenerator<Uint8Array> {
+    for await (const chunk of chunks(body)) {
+      received += chunk.byteLength;
+      if (received > maxBytes) throw tooLarge(owner, name, maxBytes);
+      yield chunk;
+    }
+  }
+  await withTimeout(what, ARCHIVE_TIMEOUT_MS, () =>
+    extract({
+      cwd: directory,
+      strip: 1,
+      input: boundedChunks(),
+      filter: isSafeArchiveEntry,
+    }),
+  );
   return received;
 }
 
@@ -152,6 +173,6 @@ async function* chunks(body: ReadableStream<Uint8Array>): AsyncGenerator<Uint8Ar
   }
 }
 
-function tooLarge(owner: string, name: string): PipelineError {
-  return new PipelineError(`${owner}/${name}'s archive is over ${MAX_ARCHIVE_BYTES / 1024 / 1024} MB, the most this can analyse`);
+function tooLarge(owner: string, name: string, maxBytes: number): PipelineError {
+  return new PipelineError(`${owner}/${name}'s archive is over ${maxBytes / 1024 / 1024} MB, the most this can analyse`);
 }

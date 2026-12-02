@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { test } from "node:test";
-import { PUBLICATION_VALIDATOR_NODE_OPTIONS } from "../lib/db/publication-validator-client.ts";
+import { PUBLICATION_VALIDATOR_NODE_OPTIONS, PUBLICATION_VALIDATOR_TIMEOUT_MS } from "../lib/db/publication-validator-client.ts";
 import { READBACK_LIMITS } from "../lib/semantic/publication-validation.ts";
 
 test("dedicated validator runtime collects garbage within the unchanged heap budget", () => {
@@ -22,4 +22,5 @@ test("dedicated validator runtime collects garbage within the unchanged heap bud
   assert(report.limit <= READBACK_LIMITS.memoryBytes);
   assert(report.peak <= READBACK_LIMITS.memoryBytes);
   assert.equal(report.retained, "source:59999");
+  assert(PUBLICATION_VALIDATOR_TIMEOUT_MS >= 300_000);
 });

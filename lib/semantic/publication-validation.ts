@@ -137,9 +137,11 @@ export async function validateFrozenPublication(reader: PublicationReader, scope
     const tables: Record<string, SqlRow[]> = {};
     let bytes = Buffer.byteLength(snapshot.planPreimage), rows = 0, rawSourceBytes = 0, metadataBytes = 0, indexBytes = 0;
     let physicalMemory = residentBytes(snapshot.planPreimage), reconstructionMemory = 0;
+    let memoryChecks = 0;
+    let lastHeapBytes = 0;
     // Conservative accounting for copies, UTF-16 strings, objects and row indexes.
     // This is an admission budget, not a process-wide V8 heap limit.
-    const memory = () => {
+    const memory = (sampleHeap = false) => {
       const indexes = indexBytes;
       // Collection holds one physical row graph. Reconstruction reserves its
       // decoded metadata until the actual DTO size is known. Replanning below
@@ -147,7 +149,9 @@ export async function validateFrozenPublication(reader: PublicationReader, scope
       const queued = reader.retainedMemoryBytes?.() ?? 0;
       if (!Number.isSafeInteger(queued) || queued < 0) throw new ReadbackBudgetError("memoryBytes");
       const copies = physicalMemory + reconstructionMemory + rawSourceBytes * 32 + metadataBytes * 4 + queued;
-      const heapBytes = process.memoryUsage().heapUsed;
+      const heapBytes = (sampleHeap || (++memoryChecks & 63) === 0)
+        ? (lastHeapBytes = process.memoryUsage().heapUsed)
+        : lastHeapBytes;
       peakHeapBytes = Math.max(peakHeapBytes, heapBytes);
       estimatedMemoryBytes = Math.max(estimatedMemoryBytes, indexes + copies);
       if (bytes + rawSourceBytes > budget.bytes) throw new ReadbackBudgetError("bytes");
@@ -155,7 +159,7 @@ export async function validateFrozenPublication(reader: PublicationReader, scope
       if (copies > budget.reconstructionBytes) throw new ReadbackBudgetError("reconstructionBytes");
       if (indexes + copies > budget.memoryBytes || (options.isolatedProcess && heapBytes > budget.memoryBytes)) throw new ReadbackBudgetError("memoryBytes");
     };
-    memory();
+    memory(true);
     for (const table of tableNames) {
       const all: SqlRow[] = tables[table] = [];
       let after: Cursor | null = null;
@@ -168,7 +172,11 @@ export async function validateFrozenPublication(reader: PublicationReader, scope
         for (const row of page.rows) {
           assertJson(row, jsonLimits);
           ownedRow(table, row, scope);
-          for (const field of Object.values(row)) if (Buffer.byteLength(JSON.stringify(field)) > budget.fieldBytes) throw new ReadbackBudgetError();
+          for (const field of Object.values(row)) {
+            if ((typeof field === "object" && field !== null) || (typeof field === "string" && field.length * 6 + 2 > budget.fieldBytes)) {
+              if (Buffer.byteLength(JSON.stringify(field)) > budget.fieldBytes) throw new ReadbackBudgetError();
+            }
+          }
           bytes += Buffer.byteLength(JSON.stringify(row));
           physicalMemory += residentBytes(row);
           if (++rows > budget.rows) throw new ReadbackBudgetError();

@@ -29,7 +29,7 @@ export async function loadFileInput(
     .select("id, path, hash, exports, reached_by, skip_reason, content_status, file_roles(role, source)")
     .eq("analysis_id", analysisId)
     .eq("path", path);
-  const { data: file, error } = await withinPublication(target, pin).maybeSingle();
+  const { data: file, error } = await withinQuestionPublication(target, pin).maybeSingle();
   if (error) throw new Error(`Reading ${path} failed: ${error.message}`);
   if (!file) return null;
   if (file.skip_reason !== null || file.hash === null || file.exports === null) {
@@ -43,7 +43,7 @@ export async function loadFileInput(
   }
 
   const edges = await readAll((from, to) =>
-    withinPublication(db
+    withinQuestionPublication(db
       .from("edges")
       .select(
         "id, kind, type_only, source_file_id, target_file_id, source:files!edges_source_file_id_organization_id_fkey(path, exports, content_status, file_roles(role, source)), target:files!edges_target_file_id_organization_id_fkey(path, exports, content_status, file_roles(role, source))",
@@ -130,7 +130,7 @@ export async function allowedAnalysisPaths(db: Db, analysisId: string, publicati
 }
 export async function loadFolderInput(db: Db, analysisId: string, dir: string, pin?: ExplanationPublication): Promise<FolderInput | null> {
   const rows = await readAll((from, to) =>
-    withinPublication(db
+    withinQuestionPublication(db
       .from("files")
       .select("id, path, module, hash, exports, fan_in, fan_out, content_status, file_roles(role, source)")
       .eq("analysis_id", analysisId), pin)
@@ -149,18 +149,17 @@ export async function loadFolderInput(db: Db, analysisId: string, dir: string, p
   // endpoint check below — its boundary-edge metadata, which is exactly what
   // folderCitationsAllowed is built from. The underlying graph rows and the
   // stored fan-in/fan-out measurements are never touched.
-  const isQuarantined = (id: string): boolean => {
-    const status = files.find((f) => f.id === id)?.content_status;
-    return status === "excluded" || status === "legacy_unclassified";
-  };
-  const eligible = files.filter((f) => !(f.content_status === "excluded" || f.content_status === "legacy_unclassified"));
+  const quarantinedIds = new Set(
+    files.filter((f) => f.content_status === "excluded" || f.content_status === "legacy_unclassified").map((f) => f.id),
+  );
+  const eligible = files.filter((f) => !quarantinedIds.has(f.id));
   const group = foldDirectories(eligible).groups.find((g) => g.dir === dir);
   if (!group) return null;
 
   const inside = new Set(group.files);
   const pathOf = new Map(files.map((f) => [f.id, f.path]));
   const edges = await readAll((from, to) =>
-    withinPublication(db.from("edges").select("id, source_file_id, target_file_id").eq("analysis_id", analysisId), pin)
+    withinQuestionPublication(db.from("edges").select("id, source_file_id, target_file_id").eq("analysis_id", analysisId), pin)
       .order("id").range(from, to),
   );
   const incoming = new Map<string, { from: string; to: string }>();
@@ -169,7 +168,7 @@ export async function loadFolderInput(db: Db, analysisId: string, dir: string, p
     // Quarantined endpoints are excluded from the boundary metadata before
     // resolution, so a quarantined file is not misread as a corrupt edge;
     // genuinely unknown ids below still throw as before.
-    if (isQuarantined(e.source_file_id) || isQuarantined(e.target_file_id)) continue;
+    if (quarantinedIds.has(e.source_file_id) || quarantinedIds.has(e.target_file_id)) continue;
     const source = pathOf.get(e.source_file_id);
     const target = pathOf.get(e.target_file_id);
     if (source === undefined || target === undefined) throw new Error("A stored edge points at a file that isn't a stored parsed file");
@@ -188,13 +187,6 @@ export async function loadFolderInput(db: Db, analysisId: string, dir: string, p
 }
 
 type RoleRow = { role: string; source: string };
-function withinPublication<T extends { eq(column: string, value: string): T; is(column: string, value: null): T }>(
-  query: T, pin?: ExplanationPublication,
-): T {
-  if (!pin) return query;
-  const owned = query.eq("organization_id", pin.organizationId);
-  return pin.publicationId === null ? owned.is("publication_id", null) : owned.eq("publication_id", pin.publicationId);
-}
 type Other = { path: string; exports: string[] | null; content_status: string; file_roles: RoleRow[] };
 
 // Other files' roles go to the model only when convention gave them. A label
