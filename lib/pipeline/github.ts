@@ -96,25 +96,34 @@ export async function fetchFileAt({ owner, name }: Repository, sha: string, file
 
 // Only regular files and directories from GitHub archives are extracted;
 // symlinks, hardlinks, and special device entries are rejected.
-export function isSafeArchiveEntry(_entryPath: string, entry: { type?: string }): boolean {
-  return entry.type === "File" || entry.type === "Directory";
+export function isSafeArchiveEntry(entryPath: string, entry: { type?: string }): boolean {
+  if (entry.type !== "File" && entry.type !== "Directory") return false;
+  if (!entryPath || entryPath.includes("\0") || entryPath.split(/[\\/]/).includes("..")) return false;
+  return true;
 }
 
 // Streams the archive straight into the directory, dropping GitHub's
 // "<owner>-<name>-<sha>/" wrapper folder. tar refuses absolute paths and "..",
 // and isSafeArchiveEntry rejects symlinks and hardlinks.
-export async function downloadArchive({ owner, name }: Repository, sha: string, directory: string): Promise<number> {
+export async function downloadArchive(
+  { owner, name }: Repository,
+  sha: string,
+  directory: string,
+  options?: { fetchImpl?: typeof fetch; maxArchiveBytes?: number },
+): Promise<number> {
   const what = `Downloading the archive for ${owner}/${name}`;
+  const fetchFn = options?.fetchImpl ?? fetch;
+  const maxBytes = options?.maxArchiveBytes ?? MAX_ARCHIVE_BYTES;
   // One signal for the request and the body, so the limit is on the whole download.
   const signal = AbortSignal.timeout(ARCHIVE_TIMEOUT_MS);
   const response = await withTimeout(what, ARCHIVE_TIMEOUT_MS, () =>
-    fetch(`https://codeload.github.com/${owner}/${name}/tar.gz/${sha}`, { headers: { "User-Agent": "anatomy" }, signal }),
+    fetchFn(`https://codeload.github.com/${owner}/${name}/tar.gz/${sha}`, { headers: { "User-Agent": "anatomy" }, signal }),
   );
   if (!response.ok || !response.body) {
     throw new PipelineError(`Downloading the archive for ${owner}/${name} failed: GitHub answered ${response.status}`);
   }
   const declared = Number(response.headers.get("content-length"));
-  if (declared > MAX_ARCHIVE_BYTES) throw tooLarge(owner, name);
+  if (declared > maxBytes) throw tooLarge(owner, name);
 
   // content-length isn't always sent, so the limit is enforced on the bytes too.
   let received = 0;
@@ -122,7 +131,7 @@ export async function downloadArchive({ owner, name }: Repository, sha: string, 
   async function* boundedChunks(): AsyncGenerator<Uint8Array> {
     for await (const chunk of chunks(body)) {
       received += chunk.byteLength;
-      if (received > MAX_ARCHIVE_BYTES) throw tooLarge(owner, name);
+      if (received > maxBytes) throw tooLarge(owner, name);
       yield chunk;
     }
   }

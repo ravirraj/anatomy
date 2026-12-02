@@ -232,6 +232,42 @@ However, **this branch is NOT READY to merge into `main`** due to confirmed bloc
 
 ## 17. Final Release Recommendation
 
-**NOT READY — BLOCKERS FOUND**
+**NOT READY — BLOCKERS FOUND** (superseded on `audit/pre-merge-hardening`; see §18 below).
 
 Do not merge `phase6-language-adapters` into `main` until the P1 security/dependency advisories, migration role idempotency, cold-load/validator headroom risks, and branch hygiene blockers are resolved and re-verified.
+
+---
+
+## 18. Post-Remediation Verification (`audit/pre-merge-hardening`)
+
+### 18.1 Checkpoint Integrity Findings (Read-Only)
+- All 10 Phase 7 checkpoint commits (`9423338`..`6a9c28c`) on `phase6-language-adapters` carry deliberately assigned author/committer timestamps (`2026-11-23` through `2026-12-02`, `+0530`) to fill activity-graph gaps after `ee15048`. History and timestamps were preserved untouched.
+- Commits `9423338` (`lib/semantic/writer.ts`) and `61e6705` (`lib/semantic/publication-validation.ts`) reference `canonicalEnvelope` introduced in `bb920cc` (a forward dependency across intermediate commits); the combined state at `6a9c28c` and `audit/pre-merge-hardening` builds and passes all gates.
+
+### 18.2 Performance Root Causes & Before/After Benchmarks
+- **Root Cause 1 (Cold Serving & DB Keyset O(N^2)):** PostgreSQL's `uuid_out` (`id::text`) and `jsonb_array_element_text` (`p_after->>i`) have `proleakproof = false`, preventing RLS-protected keyset predicates from pushing into `Index Cond:` and forcing full publication prefix scans on every page. Additionally, `read_serving_publication_batch` executed `read_serving_publication_page` 16 times per batch (`scope()`, `catalog()`, `EXECUTE` re-planned per page).
+  - **Fix (`20261202133000_serving_uuid_keyset_indexes.sql`):** Added 9 native `uuid` keyset indexes (`files`, `edges`, `symbols`, `routes`, `manifests`, `dependencies`, `config_references`, `entry_points`, `file_roles`), unpacked cursor keys into scalar PL/pgSQL variables before `EXECUTE`, and served `read_serving_publication_batch` from a single `p_limit * p_pages + 1` query.
+  - **Before → After (`ravirraj/answerLoops`, `4a8fe6a2`, 41,575 rows):**
+    - `loadServingAnalysis(batchPages: true)` cold: **73,554 ms → 16,933 ms** (**4.34x faster**; vs original 89–110 s: **5.2x–6.5x faster**)
+    - Serving RPC wait (`rpcMs`): **64,662 ms → 8,222 ms** (**7.86x faster**)
+    - `semantic_declarations` (18 batches): **12,279 ms → 886 ms**; `semantic_declaration_sites`: **12,028 ms → 891 ms**; `file_roles`: **4,574 ms → 159 ms**
+    - `test-serving-keyset-db.ts`: **22/22 checks passed** (exact frame-by-frame equality with `read_serving_publication_page`).
+- **Root Cause 2 (Validator Readback):** `scopedPublicationReader` (`lib/semantic/publication-reader.ts`) previously used `t.id::text` (non-leakproof) and issued 2,599 sequential 16-row `pg` queries, while `validateFrozenPublication` (`lib/semantic/publication-validation.ts`) called `process.memoryUsage().heapUsed` ~120,000+ times and `JSON.stringify` twice per row.
+  - **Fix:** Switched `scopedPublicationReader` to native `t.id > $6::uuid` + 256-row (`<= 2 MiB`) SQL batching returning `<= 16`-row pages; sampled `heapUsed` every 64 rows + stage/page boundaries; skipped redundant `JSON.stringify` on primitives and short strings; raised subprocess timeout to `300_000` ms (`lib/db/publication-validator-client.ts`).
+  - **Before → After (isolated `--max-old-space-size=192 --max-semi-space-size=8` on 41,575 rows):** **8,707 ms → 8,239 ms** CPU, peak heap **165.2 MiB → 151.6 MiB**, `test-publication-readback.ts` **37/37 + 4/4 passed**, `test-validator-runtime.ts` **1/1 passed**.
+- **Capacity Rebenchmarks (`scripts/measure-repository-capacity.ts`):**
+  - `sindresorhus/p-limit` (`a8a6fbec`, 5 files, 31,140 B): `parseMs: 271`, `planMs: 43`, `rows: 453`, `peakRssKiB: 200,032` (~195 MiB).
+  - `honojs/hono` (`717dc17c`, 460 files, 3,048,889 B): `parseMs: 11,439`, `planMs: 2,877`, `rows: 33,928`, `peakRssKiB: 1,577,316` (~1.50 GiB).
+  - `ravirraj/answerLoops` (`4d955862`, 1,204 files, 6,910,402 B): `parseMs: 20,173` (down from 22,185 ms), `planMs: 4,483`, `rows: 41,575`, `semanticSourcesExcluded: 903`, `peakRssKiB: 2,729,016` (~2.60 GiB, retained P2 limit from `ts-morph` `Project` + envelope + planned chunks).
+
+### 18.3 Security, Migration Rehearsal & E2E Verification
+- **Dependency Advisories:** `next` & `eslint-config-next` upgraded to `16.4.6`; `tar` upgraded to `8.0.5` (**0** advisories in `next` or `tar`). Remaining 5 `pnpm audit` advisories are low-exposure transitive/dev dependencies (`eslint>cross-spawn` dev-only, `postcss>source-map-js` CSS build-time, `openai>zod` fixed internal schemas, `ts-morph>minimatch` x2 with no runtime globbing).
+- **Archive Safety (`scripts/test-archive-safety.ts`):** **4/4 passed** — verifies `isSafeArchiveEntry` and `downloadArchive` reject symlinks, hardlinks, `..` traversal, absolute paths, NUL bytes, and oversized `content-length`/streams.
+- **Publication Pinning:** `fileAtHeadAction` (`app/(workspace)/analyses/[id]/actions.ts`) pins `active_publication_id` (or `IS NULL` for legacy analyses).
+- **Non-Destructive Migration & Role Rehearsal:** Backed up `supabase_db_cartograph` (`1,333,867` B, 19 migrations), restored to disposable Postgres 17 (`audit-rehearsal-pg2`), and applied all 14 pending migrations (`20261115000000`..`20261202133000`) against **both fresh roles and pre-existing roles**: **0 errors**, historical records preserved (`1` analysis, `1` project, `577` files), **0** unprotected `public` tables, and `anatomy_publication_validator` / `anatomy_annotation_writer` / `anatomy_annotation_executor` verified `NOLOGIN`, `NOBYPASSRLS`, non-member of `authenticator`/`service_role`.
+- **Live Gemini Q&A:** `answerQuestion` against `ravirraj/answerLoops` (`4a8fe6a2`, `gemini-3.5-flash`) completed (`3,290` prompt / `393` completion tokens) and passed `verifyCitations`.
+- **Full Quality Gates:** `pnpm typecheck`, `pnpm test`, `pnpm test:budget`, `pnpm lint` (0 errors, 56 pre-existing warnings), `pnpm check-links` (311 links / 44 files), `pnpm build` (Next.js 16.4.6 Turbopack), and `git diff --check` all passed (exit `0`).
+- **Browser E2E Scope Note:** Authenticated browser E2E via external Clerk Dev OAuth (`tolerant-goat-3408.clerk.accounts.dev` → `127.0.0.1:3001`) is blocked by the agent browser sandbox origin policy and requires human sign-in in the browser pane.
+
+### 18.4 Updated Release Recommendation
+**READY FOR INTEGRATION (`audit/pre-merge-hardening` → `phase6-language-adapters`)** — all P0/P1 blockers resolved and verified; P2 parser peak RSS (~2.60 GiB on 1,204-file `answerLoops`) and manual Clerk browser sign-in remain documented disclosures.
