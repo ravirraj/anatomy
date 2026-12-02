@@ -11,6 +11,8 @@ const execute = promisify(execFile);
 // Young generation can occupy three semi-spaces; leave headroom for it and
 // other heap spaces. The validator's independent absolute guard stays enabled.
 const heapMiB = Math.floor(READBACK_LIMITS.memoryBytes / 1024 / 1024);
+export const PUBLICATION_VALIDATOR_TIMEOUT_MS = 300_000;
+
 export const PUBLICATION_VALIDATOR_NODE_OPTIONS = Object.freeze([
   `--max-old-space-size=${Math.floor(heapMiB * 3 / 4)}`,
   `--max-semi-space-size=${Math.floor(heapMiB / 32)}`,
@@ -34,7 +36,7 @@ export async function validateAndSealPublication(scope: FrozenScope): Promise<vo
         ANATOMY_PUBLICATION_VALIDATOR_DATABASE_CA: process.env.ANATOMY_PUBLICATION_VALIDATOR_DATABASE_CA,
       },
       windowsHide: true,
-      timeout: 120_000,
+      timeout: PUBLICATION_VALIDATOR_TIMEOUT_MS,
       maxBuffer: 4096,
     });
   } catch (error) {
