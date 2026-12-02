@@ -1,5 +1,12 @@
 # Feature catalogue
 
+Development convenience: `pnpm dev` checks/applies pending matching local
+Supabase migrations before launching Next. `pnpm dev:docker` runs the existing
+bootstrap before starting the app. Hosted migrations remain manual. Windows
+Docker startup and real CLI migration lifecycle are verified; native host CLI
+startup and Linux/macOS hosts are not. See
+[DEV_STARTUP_MIGRATIONS.md](DEV_STARTUP_MIGRATIONS.md).
+
 What Anatomy does today, what it half-does, and what it does not do. Every
 claim here is checkable against the source; the file that implements a feature
 is named.
@@ -11,6 +18,15 @@ works. "Needs validation" means the code is there but the evidence is thin.
 ---
 
 ## Implemented and verified
+
+### Tested large-repository envelope
+
+The pinned `ravirraj/answerLoops` Windows Docker workflow passes managed ingestion,
+independent sealing, dashboard loading, real Gemini Q&A, source citations, rerun
+and failure recovery. It covers 1,204 admitted JS/TS files; full v7 is retained,
+with partial SemanticFacts selection (4,588 declarations across 279 files).
+Preparation is slow and memory use substantial. This does not establish arbitrary
+large/monorepo support. See [measured scope and verification](LARGE_REPOSITORY_VALIDATION.md).
 
 ### Repository ingestion
 
@@ -25,6 +41,10 @@ and it is a question about *a commit*, not about a branch that is still moving.
 first, so the recorded sha is the code that was parsed. The archive is streamed
 through `tar` with `strip: 1`. The commit is fetched with **no token**: only
 public repositories are analysed, and no credential is stored.
+
+The commit-pinned checkout feeds the existing JS/TS parser and SemanticFacts
+producer. The analysis becomes eligible when an independent validator
+attests the frozen candidate and the database seals it.
 
 **Files.** `lib/pipeline/github.ts`, `lib/pipeline/run.ts`, `lib/pipeline/submit.ts`.
 
@@ -137,6 +157,23 @@ graph.
 ---
 
 ### Folding and the canvas
+
+User-clarified behavior (2026-12-02): retain the complete original connected map.
+All groups and projected import edges remain present before and after expansion.
+Clicks open only the requested group; previously opened groups remain open.
+Direction/depth controls emphasize relationships without hiding unrelated nodes.
+The initial grid and reduced tree were rejected and removed. Real browser checks
+keep all 24 answerLoops node IDs through two expansions and local folding.
+See [GRAPH_UX_VALIDATION.md](GRAPH_UX_VALIDATION.md). Cards now have a 220 x 80
+minimum and 14px labels/file rows. Initial zoom is at least 1 and expansion keeps
+manual zoom. All groups remain on the canvas; pan to offscreen areas or use
+Fit View explicitly. Test hiding/pane resizing are deferred.
+
+Serving-load stabilization uses measured indexes/statistics, bounded transport
+batches and authorized reuse of fully validated immutable publications. Warm
+dashboard loads are about 4–5 seconds in the measured Windows Docker setup.
+Cold reads remain slow and are not claimed presentation-ready; see
+[DASHBOARD_LOAD_VALIDATION.md](DASHBOARD_LOAD_VALIDATION.md).
 
 **What it does.** Turns a large file list into a readable number of boxes, then
 draws the boxes and the edges between them.
@@ -327,7 +364,11 @@ useless.
 traced function, so a cache hit is a recorded run containing no model call —
 a cache nobody can verify is just a cache. The cache key includes the task,
 the prompt version, **the model** and the question. Answers are stored in
-`ai_cache`, scoped to the organization.
+`ai_cache`, scoped to the organization. Repository Q&A also keys by
+serving publication and checks that publication before returning a cached
+or generated answer. Historical analyses use their analysed revision and
+run generation. Q&A can use validated declaration locations to find source
+for citations when SemanticFacts are available.
 
 Freshness compares the repository's current HEAD against the analysed commit,
 and for a file compares GitHub's bytes against the hash the parser stored.
@@ -335,7 +376,10 @@ and for a file compares GitHub's bytes against the hash the parser stored.
 **Files.** `lib/ai/tasks.ts`, `app/(workspace)/analyses/[id]/actions.ts`,
 `components/explanation-panel.tsx`, `components/explanation-store.ts`.
 
-**Limitations.** The cache is never evicted. Re-analysis is manual.
+**Limitations.** The cache is retained, not permanent: answers become
+cleanup-eligible after 90 days and are pruned once per successful analysis
+completion ([architecture.md](architecture.md) §11.6). Re-analysis is
+manual.
 
 ---
 
@@ -431,19 +475,19 @@ until the stale window passes.
 **What it does.** Notices that a run has been abandoned, and lets it be
 started again.
 
-**The problem it solves.** There is no queue and no worker, so a run can die.
+**The problem it solves.** The background callback can stop mid-run.
 
 **How it works internally.** `STALE_AFTER_MS` is 5 minutes. A queued row is
-measured from when it was created; a running one from when it began. A claim
-is a conditional update, so a live run cannot be claimed twice. Every later
-write by a run is scoped by the run's own claim timestamp, so a run that has
-been taken over stops rather than overwriting the newer one.
+measured from when it was created. The database reserves one execution per
+run lease. A stale takeover retires the old candidate and advances the
+lease before the next callback begins. Publication fences protect candidate
+writes, and the previous completed result remains eligible during a rerun.
 
 **Files.** `lib/pipeline/run.ts`, `lib/pipeline/stages.ts`,
 `components/progress/rerun-button.tsx`.
 
-**Limitations.** The file, edge, route and role writes are not scoped by the
-claim, so two overlapping runs can still interfere.
+**Limitations.** The previous result stays visible during replacement, and
+the result page shows the new publication when reloaded after seal.
 
 ---
 
@@ -549,15 +593,21 @@ Nothing in this list is implemented. The list is the authority on that.
 
 **Python, Go, Java, Rust, C#, Ruby, PHP** — and every other language.
 
-**Why.** The parser is built on ts-morph, the TypeScript compiler API. There
-is no tree-sitter, no second grammar, and no language field anywhere in the
-data model. A repository written in Go contributes **zero files** — those files
-are not "skipped with a reason", they are never considered, because
-`CODE_EXTENSIONS` rejects them before the found count is incremented.
+**Why.** Only JS/TS has an extraction adapter, using ts-morph. The language
+registry and canonical IR already carry language identity; recognition alone
+does not admit source parsing. Non-JS/TS manifests can contribute metadata,
+but their source files do not produce symbols or graph edges. Declared
+unsupported source targets remain honestly marked as not indexed.
 
-**What it would take.** A per-language parser producing a common intermediate
-representation, so the graph engine and the adapters do not change. Detailed
-in [TODO.md](../TODO.md#4-multi-language-and-framework-support).
+Batch 3 adds a private Tree-sitter WASM foundation with nine pinned grammars,
+strict syntax rejection and verified packaging. It registers no additional
+adapter and does not change this supported-language list.
+
+**What it would take.** A separately approved per-language adapter and its
+fixtures, explicit async preparation at its host boundary, and resolution of
+the broader P8 persistence checkpoint before admission. See
+[TODO.md](../TODO.md#4-multi-language-and-framework-support) and
+[PROJECT_STATE.md](PROJECT_STATE.md).
 
 ### Frameworks not listed in the adapter table
 
@@ -583,7 +633,7 @@ variable that an earlier revision of the environment template mentioned is
 gone, because nothing reads it.
 
 **What it would take.** Repository-wide retrieval, a question interface, and
-citations. Designed in [docs/ai-system.md](ai-system.md#9-proposed-repository-wide-question-answering).
+citations. Implemented in [docs/ai-system.md](ai-system.md#9-implemented-repository-wide-question-answering-phase-5).
 
 ### A call graph
 

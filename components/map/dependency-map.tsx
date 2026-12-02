@@ -3,6 +3,8 @@
 import {
   ReactFlow,
   ReactFlowProvider,
+  Controls,
+  MarkerType,
   getViewportForBounds,
   useReactFlow,
   useStore,
@@ -10,7 +12,7 @@ import {
   type NodeTypes,
 } from "@xyflow/react";
 import "@xyflow/react/dist/base.css";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useState, useRef } from "react";
 import type { Folding } from "@/lib/graph/fold";
 import {
   categoryFocus,
@@ -19,7 +21,7 @@ import {
   hoverEndpoint,
   type Selection,
 } from "@/lib/graph/highlight";
-import { buildView } from "@/lib/graph/view";
+import { focusedView, type MapDirection } from "@/lib/graph/focus";
 import { UNCLASSIFIED, type ModelRole } from "@/lib/roles";
 import type { Edge, ParsedFile } from "@/lib/parser/types";
 import { layout, type Box } from "./layout";
@@ -38,6 +40,7 @@ const MIN_ZOOM = 0.1;
 const MAX_ZOOM = 2;
 /** Initial fit may enlarge a small graph a little, never to poster size. */
 const INITIAL_MAX_ZOOM = 1.25;
+const INITIAL_READABLE_ZOOM = 1;
 
 /** What the map draws and what it reports back. State lives with the caller, so the detail pane can drive the same selection. */
 export type MapControl = {
@@ -88,9 +91,15 @@ function MapCanvas({
   onHover,
   onDeselect,
 }: MapControl) {
-  const view = useMemo(() => buildView(files, edges, folding, open), [files, edges, folding, open]);
+  const [direction, setDirection] = useState<MapDirection>("both");
+  const [expandedSelection, setExpandedSelection] = useState<string | null>(null);
+  const selectionKey = selection?.kind === "file" ? `file:${selection.path}` : selection?.kind === "group" ? selection.id : null;
+  const depth = selectionKey !== null && expandedSelection === selectionKey ? 2 : 1;
+  const width = useStore((s) => s.width);
+  const height = useStore((s) => s.height);
+  const view = useMemo(() => focusedView(files, edges, folding, open, selection, direction, depth), [files, edges, folding, open, selection, direction, depth]);
   const boxes = useMemo(() => layout(view.objects, view.edges), [view]);
-  const lit = useMemo(() => highlightFor(view, edges, selection), [view, edges, selection]);
+  const lit = useMemo(() => highlightFor({ ...view, edges: view.edges.filter(e => view.relatedEdges.has(e.id)) }, view.relations, selection), [view, selection]);
   const hovered = useMemo(() => hoverEndpoint(view, hover), [view, hover]);
   const railKeys = useMemo(
     () => new Map(files.map((f) => [f.path, f.role ?? modelRoles.get(f.path) ?? UNCLASSIFIED])),
@@ -116,6 +125,7 @@ function MapCanvas({
       for (const e of view.edges) {
         // Direction only gets colour once there's a selection for it to be
         // relative to: green flows into it, amber flows out of it.
+        const related = view.relatedEdges.has(e.id);
         const stroke = lit?.incoming.has(e.id) ? "var(--incoming)" : lit?.outgoing.has(e.id) ? "var(--outgoing)" : undefined;
         // Under a category, a line stays bright only when both of its ends do.
         const outOfFocus =
@@ -127,11 +137,12 @@ function MapCanvas({
           sourceHandle: e.sourceHandle,
           target: e.target,
           targetHandle: e.targetHandle,
+          markerEnd: { type: MarkerType.ArrowClosed, color: stroke ?? "var(--fg-muted)", width: 12, height: 12 },
           style: {
             // Thickness says how many imports one line stands for, gently.
             strokeWidth: Math.min(2.5, 0.75 + Math.log2(e.count) / 3),
             stroke,
-            opacity: (lit && !stroke) || outOfFocus ? 0.15 : 1,
+            opacity: outOfFocus || (selection && !related) ? 0.15 : 0.65,
           },
         });
       }
@@ -139,34 +150,60 @@ function MapCanvas({
       // not zIndex: a raised edge would also draw over the nodes.
       return [...dim, ...bright];
     },
-    [view, lit, focus],
+    [view, lit, focus, selection],
   );
 
-  // Refit after an open, against the layout that open produced. The caller
-  // changes `refit` in the same update as `open`, so by the time this sees a
-  // new value the boxes are already the new ones, never the state before.
-  const refitted = useRef(refit);
-  const { getZoom, setViewport } = useReactFlow();
-  const width = useStore((s) => s.width);
-  const height = useStore((s) => s.height);
+  // All nodes remain on the canvas; readability takes precedence over fitting
+  // a large repository into one screen. Fit View remains an explicit control.
+  const { setViewport, getZoom } = useReactFlow();
+  const fitted = useRef(false);
+  const lastRefit = useRef(refit);
+  const { x: boundsX, y: boundsY, width: boundsWidth, height: boundsHeight } = boxes.size ? boundsOf(boxes) : { x: 0, y: 0, width: 0, height: 0 };
+  const selectedId = selection?.kind === "group" ? selection.id : selection?.kind === "file" ? view.endpointOf.get(selection.path)?.object : undefined;
+  const hub = view.objects.reduce<(typeof view.objects)[number] | undefined>((best, object) =>
+    !best || object.fanIn + object.fanOut > best.fanIn + best.fanOut ? object : best, undefined);
+  const anchor = boxes.get(selectedId ?? hub?.id ?? "");
+  const anchorX = anchor ? anchor.x + anchor.width / 2 : boundsX + boundsWidth / 2;
+  const anchorY = anchor ? anchor.y + anchor.height / 2 : boundsY + boundsHeight / 2;
   useEffect(() => {
-    if (refitted.current === refit) return;
-    refitted.current = refit;
-    // Capping at the current zoom means this can only ever zoom out: fitting
-    // everything including the new panel, never zooming into the panel.
-    setViewport(getViewportForBounds(boundsOf(boxes), width, height, MIN_ZOOM, getZoom(), FIT_PADDING));
-  }, [refit, boxes, width, height, getZoom, setViewport]);
+    if (!width || !height || !boundsWidth || !boundsHeight) return;
+    const first = !fitted.current;
+    if (!first && lastRefit.current === refit) return;
+    lastRefit.current = refit;
+    fitted.current = true;
+    const viewport = first
+      ? getViewportForBounds({ x: boundsX, y: boundsY, width: boundsWidth, height: boundsHeight }, width, height, INITIAL_READABLE_ZOOM, INITIAL_MAX_ZOOM, FIT_PADDING)
+      : { x: 0, y: 0, zoom: getZoom() };
+    if (!first || boundsWidth > width || boundsHeight > height) {
+      viewport.x = width / 2 - anchorX * viewport.zoom;
+      viewport.y = height / 2 - anchorY * viewport.zoom;
+    }
+    void setViewport(viewport);
+  }, [refit, boundsX, boundsY, boundsWidth, boundsHeight, anchorX, anchorY, width, height, getZoom, setViewport]);
 
   const actions = useMemo(
     () => ({ close: onClose, selectFile: onSelectFile, scroll: onScroll, hover: onHover }),
     [onClose, onSelectFile, onScroll, onHover],
   );
   const selectionValue = useMemo(
-    () => ({ selection, highlight: lit, hovered, focus, category }),
-    [selection, lit, hovered, focus, category],
+    () => ({ selection, highlight: null, hovered, focus, category }),
+    [selection, hovered, focus, category],
   );
 
   return (
+    <div className="flex h-full flex-col">
+      <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-line bg-surface px-3 py-2 text-[11px]">
+        <button type="button" onClick={() => { setExpandedSelection(null); onDeselect(); }} className="text-fg underline underline-offset-4">Overview</button>
+        <div role="group" aria-label="Dependency direction" className="flex gap-1">
+          {([['dependencies', 'Imports'], ['dependents', 'Imported by'], ['both', 'Both']] as const).map(([value, label]) => (
+            <button key={value} type="button" disabled={!selection} aria-pressed={direction === value} onClick={() => setDirection(value)}
+              className={`rounded border px-2 py-1 disabled:opacity-40 ${direction === value ? 'border-accent text-fg' : 'border-line text-fg-muted'}`}>{label}</button>
+          ))}
+        </div>
+        {selection && <button type="button" aria-pressed={depth === 2} onClick={() => setExpandedSelection(depth === 1 ? selectionKey : null)} className="text-fg underline underline-offset-4">{depth === 1 ? 'Expand to 2 hops' : 'Direct only'}</button>}
+        <span role="status" className="basis-full text-fg-muted">{view.objects.length} folders · {view.edges.length} connections{selection ? ` · ${view.relations.length} related file relationships (${depth === 1 ? 'direct' : 'up to 2 hops'})` : ' · click a folder to expand'} · drag to pan</span>
+      </div>
+      <div className="relative min-h-0 flex-1">
     <MapActions.Provider value={actions}>
       <MapSelection.Provider value={selectionValue}>
         <ReactFlow
@@ -180,17 +217,17 @@ function MapCanvas({
           edgesFocusable={false}
           minZoom={MIN_ZOOM}
           maxZoom={MAX_ZOOM}
-          fitView
-          fitViewOptions={{ padding: FIT_PADDING, maxZoom: INITIAL_MAX_ZOOM }}
           // Folded nodes open here. Panels handle their own header and row
           // clicks, which bubble up to this too and are ignored.
           onNodeClick={(_, node) => {
             if (node.type === "folded") onOpen(node.id);
           }}
           onPaneClick={onDeselect}
-        />
+        ><Controls showInteractive={false} /></ReactFlow>
       </MapSelection.Provider>
     </MapActions.Provider>
+      </div>
+    </div>
   );
 }
 

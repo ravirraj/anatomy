@@ -1,0 +1,290 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [ravi, main]
+  push:
+    branches: [ravi, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NEXT_TELEMETRY_DISABLED: "1"
+
+jobs:
+  quality:
+    name: Code Quality
+    runs-on: ubuntu-latest
+    env:
+      NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: pk_test_Y2ktZHVtbXkuY2xlcmsuYWNjb3VudHMuZGV2JA
+      CLERK_SECRET_KEY: sk_test_ci_dummy_key
+      NEXT_PUBLIC_CLERK_SIGN_IN_URL: /sign-in
+      NEXT_PUBLIC_CLERK_SIGN_UP_URL: /sign-up
+      NEXT_PUBLIC_CLERK_SIGN_IN_FALLBACK_REDIRECT_URL: /
+      NEXT_PUBLIC_CLERK_SIGN_UP_FALLBACK_REDIRECT_URL: /
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_dummy
+      SUPABASE_SECRET_KEY: sb_secret_ci_dummy
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "24.21.0"
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Git diff hygiene
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            git fetch --no-tags --depth=1 origin "${{ github.base_ref }}"
+            git diff --check "origin/${{ github.base_ref }}...HEAD"
+          else
+            git diff --check
+          fi
+
+      - name: TypeScript typecheck
+        run: pnpm typecheck
+
+      - name: ESLint
+        run: pnpm lint
+
+  tests:
+    name: Unit & Budget Tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "24.21.0"
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Unit and integration tests
+        run: pnpm test
+
+      - name: Budget tests
+        run: pnpm test:budget
+
+      - name: Annotation transport tests
+        run: pnpm test:annotation-transport
+
+  qa:
+    name: Accuracy & QA
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "24.21.0"
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Deterministic QA evaluation
+        run: pnpm test:qa-all
+
+      - name: Parser fixture accuracy
+        run: pnpm accuracy
+
+  docs:
+    name: Documentation
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "24.21.0"
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Documentation link check
+        run: pnpm check-links
+
+  build:
+    name: Production Build & Tree-sitter Packaging
+    runs-on: ubuntu-latest
+    env:
+      NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: pk_test_Y2ktZHVtbXkuY2xlcmsuYWNjb3VudHMuZGV2JA
+      CLERK_SECRET_KEY: sk_test_ci_dummy_key
+      NEXT_PUBLIC_CLERK_SIGN_IN_URL: /sign-in
+      NEXT_PUBLIC_CLERK_SIGN_UP_URL: /sign-up
+      NEXT_PUBLIC_CLERK_SIGN_IN_FALLBACK_REDIRECT_URL: /
+      NEXT_PUBLIC_CLERK_SIGN_UP_FALLBACK_REDIRECT_URL: /
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_dummy
+      SUPABASE_SECRET_KEY: sb_secret_ci_dummy
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "24.21.0"
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Production Next.js build
+        run: pnpm build
+
+      - name: Tree-sitter packaging verification
+        run: pnpm test:tree-sitter-package
+
+  database:
+    name: Disposable Supabase Database Integration
+    runs-on: ubuntu-latest
+    env:
+      ANATOMY_TEST_DATABASE_CONTAINER: supabase_db_cartograph
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "24.21.0"
+          cache: pnpm
+
+      - name: Setup Supabase CLI
+        uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+        with:
+          version: "2.121.0"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Start disposable local Supabase
+        run: |
+          supabase start --exclude studio,postgres-meta,mailpit,imgproxy,edge-runtime,logflare,vector,supavisor
+          node --input-type=module -e '
+            import { execFileSync } from "node:child_process";
+            import { appendFileSync } from "node:fs";
+            const status = JSON.parse(execFileSync("supabase", ["status", "--output", "json"], { encoding: "utf8" }));
+            const apiUrl = typeof status.API_URL === "string" ? status.API_URL.trim() : "";
+            const dbUrl = typeof status.DB_URL === "string" ? status.DB_URL.trim() : "";
+            const publishableKey = typeof (status.PUBLISHABLE_KEY ?? status.ANON_KEY) === "string" ? (status.PUBLISHABLE_KEY ?? status.ANON_KEY).trim() : "";
+            const secretKey = typeof (status.SECRET_KEY ?? status.SERVICE_ROLE_KEY) === "string" ? (status.SECRET_KEY ?? status.SERVICE_ROLE_KEY).trim() : "";
+            if (!apiUrl || !dbUrl || !publishableKey || !secretKey) {
+              throw new Error("Missing required fields in supabase status --output json");
+            }
+            for (const secret of [dbUrl, publishableKey, secretKey]) {
+              console.log(`::add-mask::${secret}`);
+            }
+            const envFile = process.env.GITHUB_ENV;
+            appendFileSync(envFile, `NEXT_PUBLIC_SUPABASE_URL=${apiUrl}\n`);
+            appendFileSync(envFile, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=${publishableKey}\n`);
+            appendFileSync(envFile, `SUPABASE_SECRET_KEY=${secretKey}\n`);
+            appendFileSync(envFile, `LOCAL_DB_URL=${dbUrl}\n`);
+          '
+
+      - name: Verify exact migration set and provision restricted validator role
+        run: |
+          node --input-type=module -e '
+            import { randomBytes } from "node:crypto";
+            import { readdirSync } from "node:fs";
+            import pg from "pg";
+            const expected = readdirSync("supabase/migrations")
+              .filter((f) => /^\d+_.*\.sql$/.test(f))
+              .map((f) => f.match(/^(\d+)_/)[1])
+              .sort();
+            const client = new pg.Client({ connectionString: process.env.LOCAL_DB_URL });
+            await client.connect();
+            const migs = await client.query("SELECT version FROM supabase_migrations.schema_migrations ORDER BY version");
+            const applied = migs.rows.map((r) => String(r.version)).sort();
+            if (JSON.stringify(applied) !== JSON.stringify(expected)) {
+              const missing = expected.filter((v) => !applied.includes(v));
+              const extra = applied.filter((v) => !expected.includes(v));
+              throw new Error(`Migration mismatch. Missing: [${missing.join(",")}], Extra: [${extra.join(",")}]`);
+            }
+            const login = "anatomy_publication_validator_login";
+            const password = randomBytes(32).toString("hex");
+            console.log(`::add-mask::${password}`);
+            await client.query("begin");
+            const existing = await client.query("select 1 from pg_roles where rolname = $1", [login]);
+            if (existing.rowCount === 0) {
+              await client.query(`CREATE ROLE ${login} LOGIN INHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION`);
+              await client.query(`GRANT anatomy_publication_validator TO ${login}`);
+              const { rows } = await client.query("select format('\''ALTER ROLE %I PASSWORD %L'\'', $1::text, $2::text) as sql", [login, password]);
+              await client.query(rows[0].sql);
+            }
+            await client.query("commit");
+            const role = await client.query(`
+              select r.rolcanlogin and r.rolinherit and
+                not (r.rolsuper or r.rolbypassrls or r.rolcreatedb or r.rolcreaterole or r.rolreplication) and
+                pg_has_role(r.oid, '\''anatomy_publication_validator'\'', '\''USAGE'\'') and
+                has_function_privilege(r.oid, '\''public.seal_publication(text,uuid,uuid,bigint,uuid,uuid)'\'', '\''EXECUTE'\'') and
+                not has_function_privilege(r.oid, '\''public.claim_managed_ingestion(uuid)'\'', '\''EXECUTE'\'') as restricted
+              from pg_roles r where r.rolname = $1
+            `, [login]);
+            if (!role.rows[0]?.restricted) throw new Error("Restricted validator role check failed");
+            console.log(`Verified exact ${applied.length} repository migrations and restricted validator role`);
+            await client.end();
+          '
+
+      - name: Run isolated database integration tests
+        run: |
+          node scripts/test-content-rls.ts --local
+          node scripts/test-content-gc-concurrency.ts
+          node scripts/test-content-pipeline-db.ts
+          node scripts/test-content-gc-db.ts
+          node scripts/test-answer-gc-db.ts
+          node scripts/test-content-security-db.ts
+          node scripts/test-qa-integration.ts
+          node scripts/test-packaging-db.ts
+
+      - name: Stop disposable Supabase
+        if: always()
+        run: supabase stop --no-backup || true

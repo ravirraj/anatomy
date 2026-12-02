@@ -1,32 +1,29 @@
 import dagre from "@dagrejs/dagre";
-import type { MapEdge, MapObject } from "@/lib/graph/view";
+import type { MapEdge, MapObject } from "../../lib/graph/view.ts";
 
 // Sizes are fixed px, not rem: dagre lays out in the same units React Flow
 // draws in, and the zoom does the scaling. The node components read these
 // constants so the box drawn is the box laid out.
-export const CHAR_WIDTH = 6.6; // Geist Mono advance at 11px
-export const PAD_X = 10;
-export const FOLDED_MIN_HEIGHT = 40;
-export const FOLDED_MIN_WIDTH = 120;
-export const PANEL_HEADER_HEIGHT = 40;
-export const ROW_HEIGHT = 20;
-const ROW_NUMBERS_WIDTH = 84; // swatch, gaps and the fan counts
-const PANEL_MIN_WIDTH = 200;
-const PANEL_MAX_WIDTH = 440;
-const FAN_IN_SCALE = 5;
-const FOLDED_MAX_HEIGHT = 160;
+export const CHAR_WIDTH = 8.4; // Geist Mono advance at 14px
+export const PAD_X = 12;
+export const FOLDED_MIN_HEIGHT = 80;
+export const FOLDED_MIN_WIDTH = 220;
+export const PANEL_HEADER_HEIGHT = 52;
+export const ROW_HEIGHT = 28;
+const ROW_NUMBERS_WIDTH = 104; // swatch, gaps and the larger fan counts
+const PANEL_MIN_WIDTH = 260;
+const PANEL_MAX_WIDTH = 520;
 
 export type Box = { x: number; y: number; width: number; height: number };
 
-// Height carries fan-in; sqrt so one hub doesn't flatten everything else into
-// the minimum. Width comes from the label alone, so a long name doesn't read
-// as an important file.
+// Consistent card heights keep the overview scannable. Fan counts remain
+// explicit text rather than stretching heavily connected folders.
 export function sizeOf(o: MapObject): { width: number; height: number } {
   const labelWidth = o.label.length * CHAR_WIDTH + 2 * PAD_X;
   if (o.kind === "folded") {
     return {
       width: Math.ceil(Math.max(FOLDED_MIN_WIDTH, labelWidth)),
-      height: Math.round(Math.min(FOLDED_MAX_HEIGHT, FOLDED_MIN_HEIGHT + FAN_IN_SCALE * Math.sqrt(o.fanIn))),
+      height: FOLDED_MIN_HEIGHT,
     };
   }
   const widest = Math.max(labelWidth, o.rowChars * CHAR_WIDTH + 2 * PAD_X + ROW_NUMBERS_WIDTH);

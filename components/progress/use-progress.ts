@@ -1,11 +1,31 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { progressTopic, type Progress, type Stage, type Status } from "@/lib/pipeline/stages";
 import { useBrowserSupabase } from "@/lib/supabase/browser";
+import { createRefreshFlight } from "@/lib/pipeline/refresh-flight";
 
 const STATUSES: readonly Status[] = ["queued", "running", "complete", "failed"];
 const STAGE_NAMES: readonly Stage[] = ["fetch", "select", "parse", "store"];
+
+export function useProgressRefresh(following: boolean) {
+  const router = useRouter();
+  const [refreshing, startTransition] = useTransition();
+  const [flight] = useState(createRefreshFlight);
+  const refresh = useCallback(() => {
+    flight.start(() => startTransition(() => router.refresh()));
+  }, [flight, router]);
+  useEffect(() => {
+    if (!refreshing) flight.settled();
+  }, [flight, refreshing]);
+  useEffect(() => {
+    if (!following || refreshing) return;
+    const timer = window.setTimeout(refresh, 5_000);
+    return () => window.clearTimeout(timer);
+  }, [following, refreshing, refresh]);
+  return { refreshing, refresh };
+}
 
 // Follows one analysis's channel while it's unfinished. Starts from what the
 // server rendered; after joining, reads the row once, because a stage that

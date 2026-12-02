@@ -1,11 +1,10 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { StateMark } from "@/components/state-mark";
 import { STAGES, STALE_AFTER_MS, type Progress } from "@/lib/pipeline/stages";
 import { RerunButton } from "./rerun-button";
-import { sameProgress, useProgress } from "./use-progress";
+import { sameProgress, useProgress, useProgressRefresh } from "./use-progress";
 
 type Props = {
   analysisId: string;
@@ -22,14 +21,15 @@ type Step = "done" | "current" | "failed" | "stale" | "pending";
 
 export function AnalysisProgress({ analysisId, repository, commitSha, initial, staleAtRender, started }: Props) {
   const { progress, lost, restarted } = useProgress(analysisId, initial);
-  const router = useRouter();
 
   // Stored is the last stage; once it lands the server has a map to render at
   // this same address, so the page is re-rendered into it.
   const complete = progress.status === "complete";
+  const following = progress.status === "queued" || progress.status === "running";
+  const { refresh, refreshing } = useProgressRefresh(following);
   useEffect(() => {
-    if (complete) router.refresh();
-  }, [complete, router]);
+    if (complete && !refreshing) refresh();
+  }, [complete, refreshing, refresh]);
   const stale = staleAtRender && sameProgress(progress, initial);
   const current = STAGES.findIndex((s) => s.stage === progress.stage);
   const canRerun = stale || progress.status === "complete" || progress.status === "failed";

@@ -10,7 +10,7 @@ import type { Database } from "./database.types.ts";
 // imports, so a script can drive the pipeline. The key has no NEXT_PUBLIC_
 // prefix, so it can't be bundled into the browser.
 export function createAdminSupabase(): SupabaseClient<Database> {
-  return createClient<Database>(env("NEXT_PUBLIC_SUPABASE_URL"), env("SUPABASE_SECRET_KEY"), {
+  return createClient<Database>(process.env.ANATOMY_SUPABASE_INTERNAL_URL || env("NEXT_PUBLIC_SUPABASE_URL"), env("SUPABASE_SECRET_KEY"), {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 }

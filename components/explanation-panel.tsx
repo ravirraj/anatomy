@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 import type { ExplainResult } from "@/app/(workspace)/analyses/[id]/actions";
 import { railLabel } from "@/lib/roles";
@@ -90,7 +89,6 @@ export function ExplanationPanel(props: {
 }
 
 function FreshnessNote(props: { freshness: Freshness | undefined; target: ExplainTarget; analysisId: string; commitSha: string }) {
-  const router = useRouter();
   const f = props.freshness;
   if (!f || f.status === "current") return null;
   const analysed = <span className="font-mono">{props.commitSha.slice(0, 7)}</span>;
@@ -111,7 +109,7 @@ function FreshnessNote(props: { freshness: Freshness | undefined; target: Explai
     <div className="mb-3 rounded-[3px] border border-line bg-raised px-2 py-1.5 text-[11px]">
       <p>{sentence}</p>
       <div className="mt-1.5">
-        <RerunButton analysisId={props.analysisId} label="Re-analyse" onStarted={() => router.refresh()} />
+        <RerunButton analysisId={props.analysisId} label="Re-analyse" />
       </div>
     </div>
   );
