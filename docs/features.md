@@ -1,5 +1,12 @@
 # Feature catalogue
 
+Development convenience: `pnpm dev` checks/applies pending matching local
+Supabase migrations before launching Next. `pnpm dev:docker` runs the existing
+bootstrap before starting the app. Hosted migrations remain manual. Windows
+Docker startup and real CLI migration lifecycle are verified; native host CLI
+startup and Linux/macOS hosts are not. See
+[DEV_STARTUP_MIGRATIONS.md](DEV_STARTUP_MIGRATIONS.md).
+
 What Anatomy does today, what it half-does, and what it does not do. Every
 claim here is checkable against the source; the file that implements a feature
 is named.
@@ -11,6 +18,15 @@ works. "Needs validation" means the code is there but the evidence is thin.
 ---
 
 ## Implemented and verified
+
+### Tested large-repository envelope
+
+The pinned `ravirraj/answerLoops` Windows Docker workflow passes managed ingestion,
+independent sealing, dashboard loading, real Gemini Q&A, source citations, rerun
+and failure recovery. It covers 1,204 admitted JS/TS files; full v7 is retained,
+with partial SemanticFacts selection (4,588 declarations across 279 files).
+Preparation is slow and memory use substantial. This does not establish arbitrary
+large/monorepo support. See [measured scope and verification](LARGE_REPOSITORY_VALIDATION.md).
 
 ### Repository ingestion
 
@@ -141,6 +157,23 @@ graph.
 ---
 
 ### Folding and the canvas
+
+User-clarified behavior (2026-12-02): retain the complete original connected map.
+All groups and projected import edges remain present before and after expansion.
+Clicks open only the requested group; previously opened groups remain open.
+Direction/depth controls emphasize relationships without hiding unrelated nodes.
+The initial grid and reduced tree were rejected and removed. Real browser checks
+keep all 24 answerLoops node IDs through two expansions and local folding.
+See [GRAPH_UX_VALIDATION.md](GRAPH_UX_VALIDATION.md). Cards now have a 220 x 80
+minimum and 14px labels/file rows. Initial zoom is at least 1 and expansion keeps
+manual zoom. All groups remain on the canvas; pan to offscreen areas or use
+Fit View explicitly. Test hiding/pane resizing are deferred.
+
+Serving-load stabilization uses measured indexes/statistics, bounded transport
+batches and authorized reuse of fully validated immutable publications. Warm
+dashboard loads are about 4–5 seconds in the measured Windows Docker setup.
+Cold reads remain slow and are not claimed presentation-ready; see
+[DASHBOARD_LOAD_VALIDATION.md](DASHBOARD_LOAD_VALIDATION.md).
 
 **What it does.** Turns a large file list into a readable number of boxes, then
 draws the boxes and the edges between them.

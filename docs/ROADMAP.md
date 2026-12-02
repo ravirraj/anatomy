@@ -11,6 +11,50 @@ The accepted Phase 6 small-repository Local MVP now has a Docker
 development setup. The [Docker development guide](DOCKER_DEVELOPMENT.md)
 tracks container and browser verification separately.
 
+Phase 7 large-repository capacity, approved on 2026-11-22 ahead of opening the
+MVP PR, is verified for pinned `ravirraj/answerLoops` on Windows Docker Desktop.
+This approved priority supersedes the framework-adapter Phase 7 label in the
+historical delivery programme below. No additional phase has started.
+
+The 2026-12-02 graph clarification restores the full original map: all groups
+and projected connections, additive local expansion, emphasis without hiding
+unrelated nodes. Both the grid and spanning-tree filtering were rejected.
+Real browser verifies all 24 answerLoops nodes remain after two expansions.
+The later sizing clarification increases cards/text and preserves readable
+zoom on expansion; groups outside the viewport remain reachable by panning.
+See [graph verification](GRAPH_UX_VALIDATION.md). Separate approved load
+stabilization adds cursor indexes/statistics, bounded transport batching and
+authorized reuse of validated immutable payloads. Warm dashboard loads improve
+to about 4 seconds; cold loads remain a documented limitation. See
+[load verification](DASHBOARD_LOAD_VALIDATION.md). No additional phase has started.
+Test hiding and pane resizing remain deferred.
+
+Approved development convenience (2026-12-02): migration-first native and Docker
+startup reuse the existing CLI/bootstrap. Verified on isolated Windows Docker;
+native CLI process and Linux/macOS hosts remain unverified. See
+[startup migration checks](DEV_STARTUP_MIGRATIONS.md). No new delivery phase.
+
+Batch 7A passes bounded metadata fragmentation, lossless v7 reconstruction,
+independent attestation/sealing and failed-replacement/rollback safety. Batch
+7B uses deterministic budgeted selection: 301/1,204 file units, 4,588/17,533
+declarations, with declaration sites in 279 files. Full v7/source inventory
+is retained; this is partial fact coverage. Batch 7C passes actual browser
+submission, complete dashboard, multiple live Gemini questions, source-line
+citations, failed replacement/recovery and automatic serving replacement.
+The p-limit regression passes after the final UI correction.
+
+The measured final large run sealed in about 163 seconds and automatically
+showed the new dashboard by about 318 seconds. Fresh post-turnover Q&A took
+143.9 seconds, mostly publication preparation. The sampled combined app/children
+peak was 3.349 GiB. Existing publication safety caps and validator deadline remain
+in force; the dedicated V8 runtime is now sized more strictly within them.
+
+See [large-repository validation](LARGE_REPOSITORY_VALIDATION.md) for exact
+changes, test evidence, measurements and the supported envelope. Arbitrary
+large repositories, monorepos, the separate 5,000-file benchmark and Linux/macOS
+host setup remain unverified. Changes remain uncommitted; no commit, push, merge,
+deployment or further roadmap work is authorized automatically.
+
 ---
 
 ## The delivery programme — eight phases

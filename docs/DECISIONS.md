@@ -442,6 +442,99 @@ coverage-loop drills once it is served (Phase 1D, V10)
   analyses retain their legacy role path.
 - **Next approval:** end-to-end producer and rollout work.
 
+### D16. Large compatibility metadata remains in the managed publication
+
+- **Scope:** approved Phase 7 Batch 7A, implemented uncommitted.
+- **Decision:** use publication-owned 64 KiB decoded Brotli frames with exact
+  ordinals, bounded output, total byte count and SHA-256 commitment. Reconstruct
+  the original durable v7 before validation. Large property-order layouts use
+  a dictionary plus exact path overrides; legacy headers replan unchanged.
+- **Security:** the existing writer, freeze fence, independent validator,
+  attestation and atomic seal remain authoritative. Oversized display coverage
+  uses a summary bound to the full coverage digest; full coverage stays durable.
+  Read-back commits every normalized physical row to its canonical SHA-256
+  digest before releasing row graphs and replanning. Every replanned row must
+  match, as must the complete envelope and plan. Resource caps are unchanged.
+- **Process accounting:** retained publication graphs and indexes are charged
+  in both serving and independent validation. The absolute 256 MiB process
+  heap guard is enabled by the dedicated validator entry point. A shared
+  Next.js process cannot attribute unrelated framework/GC heap to one read;
+  doing so rejected a 41–49 MB publication reservation on a 472–525 MB
+  framework heap. Its per-publication budgets still apply. Role reads use a
+  file-id-parameterized lateral lookup after a real EXPLAIN reproduced a
+  5.8-second page; the same RLS policies remain in force.
+- **Dedicated runtime (2026-11-29):** a real browser replacement failed closed
+  at 402,651,320 observed heap bytes while estimated retained memory remained
+  230,414,134 bytes. Node's host-sized default heap limit was 2,348,810,240
+  bytes, far above the existing 268,435,456-byte validator cap. The child now
+  uses 192 MiB old space and 8 MiB semi-space, derived from that unchanged cap,
+  so collection happens within the budget. The absolute guard, admission
+  reservations and 120-second deadline remain enabled. This is stricter process
+  sizing, not a raised validation limit. See the
+  [Node CLI memory options](https://nodejs.org/api/cli.html#--max-old-space-sizesize-in-mib).
+  Runtime allocation/retention and real DB lifecycle regressions pass. Pinned
+  backend attempt 11 independently sealed with 147,407,088 observed heap bytes
+  and 92,720 ms read-back. Final browser attempt 6 also sealed and automatically
+  refreshed; new-publication Gemini Q&A and source citations pass.
+- **Evidence:** pinned backend ingestion completed in 176.35 seconds; final
+  browser read-back took 93.70 seconds with 145,819,944 observed heap bytes.
+  Fragment corruption, retry, rollback and real failed-replacement recovery
+  pass. The measured target is verified; broader size support is not claimed.
+
+### D17. Envelope components have independent structural admission budgets
+
+- **Scope:** approved Phase 7 Batch 7B; verified on the pinned target.
+- **Measurement:** answerLoops base uses 485,673 safety nodes. Full facts use
+  796,821; counting both against one 500,000-node allowance retained only one
+  file and 24 declarations. Envelope overhead itself is six nodes when absent.
+- **Decision:** keep the 500,000-node cap for each existing component, with
+  the same shared 24 MiB byte and 64-level depth limits. This changes the
+  aggregate node-work bound to at most 1,000,003, explicitly, rather than
+  silently raising the generic JSON or standalone SemanticFacts limits.
+  Specialized envelope serialization keeps identical canonical bytes and
+  digests. The preliminary JSON scanner is bounded by that aggregate, then
+  each component is admitted separately. Physical publication caps still apply.
+- **Alternatives evaluated:** dropping v7 coverage loses exact compatibility;
+  changing SemanticFacts to opaque compressed strings changes the public v1
+  contract; increasing every generic JSON cap broadens unrelated attack
+  surfaces. Component accounting avoids these changes and retains deterministic
+  whole-file selection and full small-repository output.
+- **Status:** focused tests verify unchanged canonical bytes, round trips,
+  component and shared byte rejections, and executable-value rejection.
+  Pinned managed publication passes with 301/1,204 selected file units and
+  4,588/17,533 declarations (279 files have declaration sites); 903 units and
+  12,945 declarations are omitted. Separate actual browser/model acceptance
+  also passes on the pinned target; backend sealing alone never establishes it.
+
+Graph clarification (2026-12-02): the user rejected both the grid and reduced
+spanning-tree/focused view. Restore the complete original projected graph.
+Expansion uses the existing additive `open` map; selecting a branch only
+emphasizes relationships and never removes other nodes or open panels.
+The later sizing clarification replaces automatic full fit: larger cards and
+14px labels, initial zoom at least 1, preserved zoom when opening groups.
+All nodes remain in the graph; offscreen groups require panning. Fit View stays
+an explicit overview control.
+This replaces the earlier overview decision. No invented edges or new graph engine.
+Evidence and remaining verification: [GRAPH_UX_VALIDATION.md](GRAPH_UX_VALIDATION.md).
+
+Serving stabilization (2026-12-02): measured keyset indexes and correlated-scope
+statistics retain existing SQL/RLS. Transport batching wraps the unchanged
+16-row RPC with a smaller 512 KiB aggregate cap; queued memory shares existing
+validation limits. A legal oversized page falls back individually, then batching
+resumes. Dashboard/Q&A may reuse only previously physically validated immutable
+DTOs, keyed by the full authenticated snapshot, with fresh access/annotations
+and final serving fences on every response. Source/citation verification remains
+live. Cache limits and unresolved cold-read latency are explicit in
+[DASHBOARD_LOAD_VALIDATION.md](DASHBOARD_LOAD_VALIDATION.md).
+
+Development startup clarification (2026-12-02): automatically apply pending
+local migrations through the existing Supabase CLI before launching the dev
+app. Validate native local API identity; never target a linked/hosted database
+automatically. Docker startup runs the existing bootstrap each invocation,
+with the app stopped during migrations and no Docker socket added to the app.
+Hosted development still starts without automatic migration. No reset/repair.
+See [DEV_STARTUP_MIGRATIONS.md](DEV_STARTUP_MIGRATIONS.md).
+
 ## Pending (unresolved — do not decide unilaterally)
 
 | # | Decision | Where it is discussed |

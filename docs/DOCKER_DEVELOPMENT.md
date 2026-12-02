@@ -23,8 +23,26 @@ and database state.
    models are set in the example and can be overridden there. The key stays
    in the app process and is excluded from the Docker build context.
 
+With Node/pnpm available, use the migration-first daily startup command:
+
 ```sh
-docker compose --env-file .env.docker.local up --build -d
+pnpm dev:docker
+```
+
+It stops the app, rebuilds source snapshots, runs the existing bootstrap to
+completion, then starts the app and waits for health. Every invocation checks
+pending migrations, including after a pull. Compose options such as
+`pnpm dev:docker -p anatomy-my-checkout` select the same isolated project for
+all steps. Set port overrides consistently when using a custom project.
+
+For Docker-only hosts (no Node/pnpm installed), the equivalent is:
+
+```sh
+docker compose --env-file .env.docker.local stop anatomy
+docker compose --env-file .env.docker.local build
+docker compose --env-file .env.docker.local run --rm --no-deps bootstrap
+# Continue only if bootstrap exits successfully:
+docker compose --env-file .env.docker.local up --no-deps --force-recreate --wait -d anatomy
 docker compose --env-file .env.docker.local ps -a
 ```
 
@@ -66,17 +84,18 @@ this development stack.
 docker compose --env-file .env.docker.local logs -f anatomy
 docker compose --env-file .env.docker.local logs bootstrap
 docker compose --env-file .env.docker.local ps -a
-docker compose --env-file .env.docker.local restart anatomy
 docker compose --env-file .env.docker.local stop anatomy
 docker compose --env-file .env.docker.local run --rm --no-deps bootstrap stop
 ```
 
-Run the startup command again after a stop. It applies pending migrations
-through the Supabase CLI and checks the existing validator login. Build
-contexts contain source snapshots, so rerun startup with `--build` after
-editing source. Keep the app stopped while applying migrations after a pull.
-Run the same startup command to rebuild the bootstrap image and apply the
-new files before the app starts. Avoid `down -v` and any Supabase reset.
+Run `pnpm dev:docker` again after a stop or pull. It applies pending migrations
+through the Supabase CLI and checks the existing validator login. Source
+snapshots are rebuilt before checking. A raw `docker compose restart anatomy`
+or Docker Desktop start button does not run bootstrap; use the documented
+startup command. Migration failure leaves the app stopped. Correct the error
+and rerun startup. Avoid `down -v` and any Supabase reset. Run only one startup
+operation per development database at a time.
+See [startup migration verification](DEV_STARTUP_MIGRATIONS.md).
 
 Run application gates in disposable Compose containers. The production
 build uses the runtime environment so no Clerk, Gemini, or validator secret

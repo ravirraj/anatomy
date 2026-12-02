@@ -1,5 +1,12 @@
 # Architecture
 
+Development startup (2026-12-02): `scripts/dev.mjs` loads the installed Next
+environment and gates native Next startup on `scripts/dev-startup.mjs` local
+Supabase identity/migration checks. `scripts/dev-docker.mjs` gates Docker app
+startup on the existing bootstrap after stopping the old app and rebuilding.
+Production startup, application DB credentials and publication flow are unchanged.
+See [DEV_STARTUP_MIGRATIONS.md](DEV_STARTUP_MIGRATIONS.md).
+
 How Anatomy is put together, and why. Everything here describes code that
 exists in this repository; proposals live in [TODO.md](../TODO.md) and
 [docs/ai-system.md](ai-system.md), not here — with the single deliberate
@@ -9,6 +16,27 @@ future tense and is clearly marked as not implemented.
 ---
 
 ## 1. The shape of the system
+
+Phase 7 capacity work extends the existing managed publication seam. Large
+compatibility coverage is stored in bounded publication-owned fragments;
+property-key order uses a lossless dictionary for large layouts. The reader
+reconstructs exact v7 data before independent validation. Normalized physical
+row digests allow the reader to release row graphs before replanning, while
+still comparing every row and the full plan/envelope commitments. No parallel
+publisher or retrieval pipeline is introduced. See decisions D16–D17 in
+[DECISIONS.md](DECISIONS.md) for framing, resource accounting and the envelope
+component-budget change verified on the pinned Phase 7 target.
+
+Large-analysis retrieval, concept metadata and citation allowlists share the
+existing bounded analysis pager. Exact counts detect capped API responses;
+ordered pages retain the request's publication and organization identity.
+Explicit file/symbol requests prioritize the full implementation core within
+the existing evidence budget instead of merging an unrelated file header.
+
+Dashboard reruns use the existing serving snapshot, request fence and one refresh
+flight. Following starts at the click; a new eligible publication completes the
+request even if its action acknowledgement is delayed. Older responses cannot
+replace a newer submission. The old published view stays visible during replacement.
 
 Anatomy is a Next.js application with four moving parts that are deliberately
 kept apart:
@@ -402,6 +430,40 @@ canvas draws:
 
 `buildView` **throws** if an edge has an endpoint outside the folding, rather
 than drawing a partial graph.
+
+The approved graph usability first pass adds `focus.ts` as a pure emphasis filter
+over these same files/edges. It reuses `adjacency`, traverses one or explicitly
+two hops in the chosen direction, then projects the emphasis subset via
+`buildView` while retaining the complete graph. Filtering precedes projection so shared folder/overflow endpoints
+cannot introduce unrelated file edges. Complete folder counts remain intact.
+The full overview retains every group and projected edge. Direction/depth
+selection computes emphasis only; it never removes unrelated nodes or existing
+open panels. Opening/closing remains local through the original `open` map.
+Existing dagre/React Flow layout retains the complete graph. Larger cards use
+shared 220 x 80 minimum dimensions and 14px labels. Initial zoom is at least 1;
+opening a group preserves current zoom and pans to its centre. File selection
+does not reset the camera. Offscreen groups remain reachable by pan; Fit View
+is explicit. The grid and spanning-tree experiments were rejected and removed.
+Within-folder links remain listed
+in the existing detail pane rather than drawn as self-loops.
+
+Serving stabilization (2026-12-02): additive indexes match publication equality
+filters plus exact cursor collation; dependency statistics describe their
+correlation. A security-invoker batch wrapper calls the original authorized
+16-row RPC at most 16 times, within a smaller 512 KiB total response. Every
+frame still passes the existing page/ownership/cursor validator. Queued resident
+memory is charged to the same validation limits; a large legal page uses the
+original RPC for that page, then batching resumes. Older schemas can fall back
+to the original RPC. No independent-validator or sealing path is replaced.
+
+Dashboard/Q&A opt into a bounded process-local cache only after successful
+physical reconstruction, replanning and digest validation. Complete authenticated
+snapshot identity keys immutable payloads. Every hit still reads a caller-authorized
+snapshot, fresh mutable model roles and a final exact snapshot fence; Q&A source
+and citation rechecks remain unchanged. Retention is 32 MiB / two entries / ten
+minutes, with detached local binary DTOs and bounded in-flight deduplication.
+Cold/expired/oversize entries keep the original validation path. See
+[load evidence](DASHBOARD_LOAD_VALIDATION.md) for limits and measurements.
 
 ### 4.3 Traversal
 

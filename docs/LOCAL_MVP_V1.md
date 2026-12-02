@@ -145,6 +145,14 @@ This runbook uses the repository's default local Supabase project and ports.
    pnpm dev --hostname localhost --port 3000
    ```
 
+   `pnpm dev` now checks the configured local API against this checkout's
+   Supabase CLI project, applies pending migrations with `migration up --local`,
+   then starts Next.js. Keep the CLI installed and run `supabase start` first.
+   Missing/offline/mismatched services or migration errors stop local startup.
+   Hosted APIs retain the app flow but skip automatic migrations; hosted changes
+   remain explicit. No reset, history repair or seeds are run. See
+   [startup migration verification](DEV_STARTUP_MIGRATIONS.md).
+
 5. Open `http://localhost:3000`, sign in, select an organization and enter
    `github.com/sindresorhus/p-limit`. Click **Analyse**, then open **Ask
    Repository (Q&A)**. Ask where `resumeNext` checks the concurrency limit.

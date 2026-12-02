@@ -27,6 +27,11 @@ Open [Anatomy](http://localhost:3000), sign in, choose an organization, and
 submit `github.com/sindresorhus/p-limit`. See the [Docker development guide](docs/DOCKER_DEVELOPMENT.md)
 for status, upgrades, troubleshooting, and backups.
 
+For daily migration-first startup with Node/pnpm installed, use `pnpm dev:docker`.
+It rebuilds, applies pending migrations through the existing bootstrap, and
+starts the app only after bootstrap succeeds. Docker-only equivalents are in
+the guide. Plain container restart does not run the migration check.
+
 ## The problem
 
 Codebases routinely contain code nobody on the team has read. An agent wrote it,
@@ -243,7 +248,8 @@ Open <http://localhost:3000>, sign in, and paste a repository URL.
 
 | Command | What it does |
 |---|---|
-| `pnpm dev` | The development server. |
+| `pnpm dev` | Check/apply matching local Supabase migrations, then start the development server. |
+| `pnpm dev:docker` | Rebuild and run Docker bootstrap migrations/readiness checks before starting the app. |
 | `pnpm build` | Production build. |
 | `pnpm lint` | ESLint over the project. |
 | `pnpm test` | The two test suites (see below). |

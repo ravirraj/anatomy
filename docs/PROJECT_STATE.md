@@ -9,14 +9,153 @@ after every approved subphase (see the maintenance rules in
 If this document and the repository disagree, the repository is right — fix
 this document and record what differed.
 
-**Last updated: 2026-11-22** (verification of every factual claim in this
+**Last updated: 2026-12-02** (verification of every factual claim in this
 file is listed alongside the claim).
 
 ---
 
 ## 1. Current stage
 
-**Latest checkpoint — Docker development on `phase6-language-adapters`.**
+**Latest approved task — automatic development migrations (2026-12-02):**
+`pnpm dev` loads Next's development environment, verifies the configured local
+API matches this checkout's CLI project, applies pending migrations through
+`supabase migration up --local --yes`, then starts Next with forwarded flags.
+Errors stop local startup; hosted APIs skip automatic migrations. `pnpm dev:docker`
+stops the app, builds, runs the existing bootstrap and starts/waits for the app
+only after successful migration/readiness/validator checks. Plain container
+restart is not this migration-first command. No new schema or publisher.
+
+Real isolated Windows Docker startup exits 0 and app is healthy. Five real CLI
+lifecycle checks in a fresh disposable database pass: pending apply, preserved
+data, repeat no-op, failure rollback and recovery. Nine startup tests pass
+(7/8 before wiring). Full tests, typecheck and production build exit 0; lint
+0 errors/56 existing warnings. Native host lacks a Supabase CLI, so its real
+process startup is not claimed. Default and accepted MVP databases were not
+migrated. Details: [DEV_STARTUP_MIGRATIONS.md](DEV_STARTUP_MIGRATIONS.md).
+Next task: user review; no commits/pushes. Existing graph/cold-load work below
+is preserved, and cold-load latency remains unresolved.
+
+**Latest sizing clarification (2026-12-02):** larger actual graph cards
+(minimum 220 x 80), 14px labels/file rows and 12px metadata. Initial readable
+zoom is at least 1; expansion preserves manual zoom and pans to the selected
+group. All groups remain on the canvas, with panning needed for offscreen groups.
+Real Docker browser: 24 IDs retained, measured 14px labels / 220 x 80 boxes,
+fold/reopen preserves 1.2 zoom. Full tests, typecheck, lint and build pass;
+12/12 graph checks pass. See [GRAPH_UX_VALIDATION.md](GRAPH_UX_VALIDATION.md).
+This supersedes the earlier full-fit camera behavior below. No commits or push.
+Next task: user review of sizing; cold-load latency remains a separate blocker.
+
+**Approved stabilization and graph clarification (2026-12-02):** the user rejected
+both the disconnected grid and the reduced tree/focused view. The original full
+map is restored: all groups/connections initially, additive local expansion,
+no unrelated node removal. Real browser: all 24 answerLoops node IDs remain
+visible after opening `app` and `lib/actions`; closing one keeps the other open.
+Twelve revised graph regressions pass after 10/12 failed against filtering.
+See [GRAPH_UX_VALIDATION.md](GRAPH_UX_VALIDATION.md).
+
+The Rendering delay was traced to repeated full physical read-back, poorly
+indexed C-collated keysets and thousands of small transport calls. Three additive
+migrations add 16 cursor indexes, 15 dependency statistics and a bounded wrapper
+around the unchanged 16-row serving RPC. Queued transport memory shares the
+existing read-back cap. The dashboard/Q&A explicitly reuse fully validated
+immutable publications in a bounded process-local cache; access, live annotations,
+source checks and final serving fences stay live. No sealing/attestation/RLS
+guarantees or existing read-back caps were relaxed. The isolated test DB has 32
+migrations; default/accepted MVP databases are untouched.
+
+Repeated real dashboard loads are about 4.2–4.4 seconds server-side; cold reads
+remain expensive (observed 89–110 seconds after optimizations, versus 4.9 minutes
+before). Do not claim cold-load presentation readiness. Live Gemini Q&A passes
+(36,339 ms total, 14,452 ms preparation / 21,880 ms model), with source citation
+`lib/actions/auth.ts:49–50` visibly highlighted on the same publication.
+Combined final gates, exact changed files, logs and remaining cold-read work are
+in [DASHBOARD_LOAD_VALIDATION.md](DASHBOARD_LOAD_VALIDATION.md).
+All existing Phase 7 changes remain uncommitted. Hide-tests/pane resizing are
+deferred. No commit, push, merge, reset, clean, history rewrite or deployment.
+
+**Git verified:** `phase6-language-adapters` at
+`ee15048f62cab6b150d770b9c1547d67ec2807d8`. Phase 7 remains uncommitted and
+the index is empty. Preserve `.claude/settings.local.json` and `.pnpm-store/`.
+No commit, push, merge, reset, clean, history rewrite or deployment is authorized.
+
+**Batch 7A — publication passes.** Bounded 64 KiB metadata frames, lossless
+property-order dictionaries, digest-bound display proofs and reduced read-back
+retention reuse the managed writer/validator/attestor/sealer. Exact durable v7
+reconstruction and legacy sealed manifests remain supported. Transaction,
+proof, reconstruction/index/memory caps and the 120-second validator deadline
+remain unchanged. The new fragment migration is applied only to disposable
+stacks; neither the default database nor accepted Docker MVP database was migrated.
+
+**Batch 7B — partial semantic coverage.** Pinned answerLoops revision
+`4d9558622eb6d3909c6f449e966641239b5fea8d` has 1,204 admitted files / 6,910,402
+source bytes. Full v7 is preserved. Semantic selection processes 301 file units
+and retains 4,588/17,533 declarations across 279 files with declaration sites;
+903 units / 12,945 declarations are omitted. All 1,204 source inventory records
+remain, which is not full fact coverage. P-limit retains all five sources and
+82 declarations. D17 records separate 500,000-node component caps under the
+same shared 24 MiB byte/depth bound. Generic JSON caps were not raised.
+
+**Batch 7C — tested target verified.** Actual signed-in Windows
+Docker submission, large dashboard (1,204 files, 99 routes), two real multi-file
+Gemini answers and clickable implementation citations pass. The first new answer
+took 134,484 ms; the corrected second new answer 150,690 ms. Its cache path also
+passes source verification (169,783 ms; no model call). These timings expose
+expensive full-publication preparation before answers, including cache hits.
+
+The real failed replacement (attempt 4) exceeded the independent heap guard
+at 402,651,320 bytes and preserved the previous serving publication. Node's
+host-sized default heap was 2,348,810,240 bytes. A stricter dedicated runtime
+(192 MiB old space / 8 MiB semi-space) now collects within the unchanged 256 MiB
+validator guard. Real pinned backend attempt 11 independently sealed in
+176,350 ms, with 147,407,088 observed validator heap bytes. Browser attempts
+5 and 6 also independently sealed within the existing deadline.
+
+The final browser rerun (attempt 6) atomically promoted
+`905b3078-6d01-42bd-9781-f365200e042e`, replacing
+`d45a10d4-6bee-4bb4-8eef-7805791dc6a2`. Read-back: 93,698 ms; observed heap:
+145,819,944 bytes; estimated memory: 230,414,134 bytes. Click-to-seal was about
+162,815 ms. The dashboard automatically displayed the new publication and
+completion banner without reloading, observed by 317,751 ms. An earlier stuck
+acknowledgement was fixed using the same rerun state and refresh flight, which
+now follows immediately and completes on authoritative publication turnover.
+Submission tokens protect newer requests from late responses. No second
+polling or analysis state system was added. A fresh Gemini answer on the new
+publication passes (140,685 ms preparation / 3,205 ms model / 143,905 ms total),
+confirming no cross-publication cache reuse. Both cited implementation ranges
+visibly opened: `components/auth/login-form.tsx:81-82` and `lib/actions/auth.ts:50`.
+The full real workflow is verified for this pinned Windows Docker target.
+
+**Small regression passes after the last UI fix:** actual p-limit resubmission,
+rerun, immediate duplicate prevention, automatic completion, fresh Gemini answer
+(6,030 ms) and highlighted `index.js:21`. New serving publication:
+`e5dbad89-2184-4b50-a408-0f5c76425e8b`.
+
+**Final gates (2026-11-29):** full `pnpm test`, budget suites (87/51/97/95),
+typecheck, lint (0 errors/56 existing warnings), production build and 27 focused
+tests pass after the last source change. Additional native contract 52/52,
+serialization 14/14, identity 12/12 and coordinate 9/9 checks pass. Real DB
+fragment corruption/lifecycle groups (7) and role-dense 1,002-file independent
+sealing pass (12,937 ms). All 288 documentation links and diff whitespace checks
+pass. Logs, failed-before controls and the exact file inventory are in
+[LARGE_REPOSITORY_VALIDATION.md](LARGE_REPOSITORY_VALIDATION.md).
+
+**Environment/limits:** Docker and normal Google/Clerk sign-in were restored
+without resetting data. The isolated stack has 29 migrations and a dedicated
+non-superuser, non-RLS-bypassing validator login. Sampled combined app/children
+memory peaked at 3.349 GiB; producer peak RSS was 1,777,748 KiB. Cold serving
+reads take about 2.5 minutes; real-data graph preparation/layout is only 28/186 ms.
+The base uses 485,673/500,000 safety nodes, so arbitrary larger/5,000-file or
+monorepo support is not established. Linux/macOS host setups remain unverified.
+
+**Acceptance:** LARGE-REPOSITORY MVP VERIFIED for the measured pinned
+answerLoops target, with the explicit semantic, latency and resource limits
+above. Final browser logs contain no errors; the Clerk development-key notice
+is expected. The default database remains untouched. The next task is review
+of these uncommitted changes and measurements, followed by the explicitly
+approved graph usability first pass documented above.
+Do not commit, push, merge, deploy or begin another roadmap phase automatically.
+
+**Historical checkpoint — Docker development before the accepted commits.**
 The accepted Local MVP commits are on the published branch, whose tip is
 `4cdd245`. The historical implementation entries below describe the state
 before those commits. The Docker changes are prepared as one local commit

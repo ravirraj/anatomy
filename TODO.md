@@ -50,9 +50,10 @@ end-to-end against live public repositories, the map renders a real dependency
 graph, row-level security has been exercised directly against the production
 database, and AI answers are cached and traced.
 
-It is **not finished**. The largest missing capability is repository-wide
-question answering, and the largest missing engineering foundation is a
-fixture corpus for the parser.
+It is **not finished**. Repository-wide Q&A and a parser fixture corpus now
+exist. Coverage, resource use and large-repository latency retain the measured
+limits in [the current project state](docs/PROJECT_STATE.md); the separate
+5,000-file benchmark remains unverified.
 
 | Area | State |
 |---|---|
@@ -267,6 +268,12 @@ designed in [docs/architecture/file-content-storage.md](docs/architecture/file-c
   - **Effort:** S.
 
 ### 2.4 Graph correctness and large-repository performance
+
+The approved Phase 7 answerLoops target is verified at 1,204 admitted files,
+including real publication, browser Q&A/citations, rerun and failure recovery.
+See [the measured envelope](docs/LARGE_REPOSITORY_VALIDATION.md). Partial semantic
+coverage, slow preparation and process memory remain documented limits. This
+does not satisfy the separate 5,000-file benchmark below or start a new phase.
 
 - [ ] **Measure the cost of a large repository end to end**
   - **Status:** Planned
@@ -881,6 +888,24 @@ A framework adapter is six methods. Existing adapters are the best guide.
 ---
 
 ## 5. Developer experience
+
+- [x] Approved automatic local development migrations (2026-12-02): native
+  preflight and migration-first Docker command reuse the CLI/bootstrap. Nine
+  startup tests and five real DB lifecycle checks pass; isolated Windows Docker
+  startup is healthy. Native CLI process remains unverified on this host.
+  See [verification and commands](docs/DEV_STARTUP_MIGRATIONS.md).
+
+- Approved graph clarification (2026-12-02): full original graph, additive local
+  expansion, no unrelated node removal. Grid/tree/filtering experiments were
+  rejected. Twelve regressions and real 24-node browser expansion/folding pass. See
+  [graph validation](docs/GRAPH_UX_VALIDATION.md). Hide-tests and panel resizing
+  are not part of this pass.
+  Later readability pass enlarges cards/text and preserves zoom during expansion;
+  measured 220 x 80 minimum, 14px labels and all 24 IDs retained in real Docker UI.
+- Approved serving stabilization: cursor indexes/statistics, bounded transport
+  batching and authorized validated-publication reuse. Warm loads improve to
+  about 4–5 seconds; cold reads remain a presentation limitation. Exact tests,
+  migrations and timings: [load validation](docs/DASHBOARD_LOAD_VALIDATION.md).
 
 - [ ] **[P1] Symbol and full-text code search**
   - **Status:** In progress — path and symbol search are done; the storage
