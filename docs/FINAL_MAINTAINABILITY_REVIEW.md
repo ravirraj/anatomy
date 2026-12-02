@@ -1,8 +1,8 @@
 # Anatomy — Final Maintainability Review
 
-**Review Date:** 2026-12-02  
-**Branch Reviewed:** `audit/pre-merge-hardening` (starting at `cd13bbe`)  
-**Target Local Integration:** `audit/pre-merge-hardening` → `phase6-language-adapters` (`6a9c28c`, merge-base `6a9c28c`, 0 commits ahead on target)
+- **Review Date:** 2026-12-02
+- **Branch Reviewed:** `audit/pre-merge-hardening` (starting at `cd13bbe`)
+- **Target Local Integration:** `audit/pre-merge-hardening` → `phase6-language-adapters` (`6a9c28c`, merge-base `6a9c28c`, 0 commits ahead on target)
 
 ---
 
@@ -139,5 +139,6 @@ All automated non-Docker suites passed after the final code edit:
 
 ## 10. Final Integration Recommendation
 
-**READY FOR LOCAL INTEGRATION (`audit/pre-merge-hardening` → `phase6-language-adapters`).**  
+**READY FOR LOCAL INTEGRATION (`audit/pre-merge-hardening` → `phase6-language-adapters`).**
+
 All automated unit, budget, typecheck, lint, build, packaging, QA, accuracy, and link gates pass after the final edit. Before opening a future PR into `ravi` or `main`, run `pnpm test:db` and smoke-test `p-limit` / `answerLoops` against a running Docker/Supabase stack.
