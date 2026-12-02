@@ -269,5 +269,23 @@ Do not merge `phase6-language-adapters` into `main` until the P1 security/depend
 - **Full Quality Gates:** `pnpm typecheck`, `pnpm test`, `pnpm test:budget`, `pnpm lint` (0 errors, 56 pre-existing warnings), `pnpm check-links` (311 links / 44 files), `pnpm build` (Next.js 16.4.6 Turbopack), and `git diff --check` all passed (exit `0`).
 - **Browser E2E Scope Note:** Authenticated browser E2E via external Clerk Dev OAuth (`tolerant-goat-3408.clerk.accounts.dev` → `127.0.0.1:3001`) is blocked by the agent browser sandbox origin policy and requires human sign-in in the browser pane.
 
-### 18.4 Updated Release Recommendation
+### 18.4 Narrow Final Verification Pass
+- **End-to-End Validator DB Read-Back (`ravirraj/answerLoops`, 41,575 rows, `--max-old-space-size=192 --max-semi-space-size=8`, `anatomy_publication_validator_login`):**
+  - `stageAndFreezeMs`: **21,324 ms**
+  - `sqlCount`: **226** queries (`sqlMs` DB I/O: **4,016 ms**)
+  - `cpuValidationMs`: **7,056 ms**
+  - `attestMs`: **17 ms**; `sealMs`: **8 ms**
+  - **Total end-to-end validator read-back + attest + seal:** **11,097 ms (11.1 s)** vs **93.7 s** baseline (**8.4x faster**), `230 MiB` RSS.
+- **Cold Q&A Preparation + Live Gemini Latency (`ravirraj/answerLoops`, `4a8fe6a2`, `gemini-3.5-flash`):**
+  - `servingMs`: **16,981 ms**; `retrievalMs`: **14,525 ms**; **cold Q&A prep (`servingMs + retrievalMs`)**: **31,506 ms (~31.5 s)** vs **~140 s** baseline (**4.4x faster**).
+  - `modelMs`: **92,225 ms** (`3,290` prompt / `431` completion tokens); `totalMs`: **123,731 ms**; **7 verified citations** (`lib/actions/auth.ts#L48-L52`, `lib/auth/providers.ts#L22-L46`).
+- **Remaining 5 Dependency Advisories (`pnpm audit --json`):**
+  1. `cross-spawn@7.0.6` (`critical`, patched `>=7.1.0`): `.>eslint>cross-spawn` (dev-only lint CLI; never bundled/executed at runtime).
+  2. `source-map-js@1.2.1` (`high`, patched `>=1.2.2`): `.>@tailwindcss/postcss>@tailwindcss/node>source-map-js` and `.>next>postcss>source-map-js` (CSS build-time only; no untrusted CSS compiled at runtime).
+  3. `zod@4.6.5` (`high`, patched `>=4.6.6`): `.>eslint-config-next>eslint-plugin-react-hooks>zod` and `.>openai>zod` (used only for fixed internal Anatomy schemas).
+  4. `minimatch@10.2.6` (`moderate`, patched `>=11.0.1` & `>=11.0.8`): `.>eslint-config-next>...>minimatch` and `.>ts-morph>@ts-morph/common>minimatch` (`skipAddingFilesFromTsConfig: true`; no untrusted glob evaluation at runtime).
+- **Fresh & Populated Migration Verification:** All 33 migrations (`0000`..`20261202133000`) verified against both a fresh empty Postgres 17 DB and the populated `pg_dump` rehearsal (`0` unprotected public tables; `anon` denied and `authenticated` granted on `read_serving_publication_page` / `read_serving_publication_batch`).
+- **Known Scalability Limitation:** `ravirraj/answerLoops` (`1,204` files) parser `peakRssKiB` remains **2,729,016 KiB (~2.60 GiB)** due to `ts-morph` AST retention alongside the envelope and planned chunks.
+
+### 18.5 Updated Release Recommendation
 **READY FOR INTEGRATION (`audit/pre-merge-hardening` → `phase6-language-adapters`)** — all P0/P1 blockers resolved and verified; P2 parser peak RSS (~2.60 GiB on 1,204-file `answerLoops`) and manual Clerk browser sign-in remain documented disclosures.
