@@ -41,7 +41,8 @@ function spawnPsql(): {
   query: (sql: string) => Promise<string>;
   close: () => Promise<void>;
 } {
-  const p = spawn("docker", ["exec", "-i", "supabase_db_cartograph", "psql", "-U", "postgres", "-d", "postgres", "-v", "ON_ERROR_STOP=1"], {
+  const container = process.env.ANATOMY_TEST_DATABASE_CONTAINER || "supabase_db_cartograph";
+  const p = spawn("docker", ["exec", "-i", container, "psql", "-U", "postgres", "-d", "postgres", "-v", "ON_ERROR_STOP=1"], {
     env: getEnv(),
     stdio: ["pipe", "pipe", "pipe"],
   });

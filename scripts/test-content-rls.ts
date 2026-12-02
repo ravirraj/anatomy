@@ -15,7 +15,7 @@
 // Deliberately NOT part of pnpm test: the default suite must run without a
 // connected database, and this one touches one.
 
-import { execSync } from "node:child_process";
+import { execFileSync, execSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
 const isLocal =
@@ -33,8 +33,9 @@ function getEnv(): NodeJS.ProcessEnv {
 
 function query(file: string): unknown {
   if (isLocal) {
+    const container = process.env.ANATOMY_TEST_DATABASE_CONTAINER || "supabase_db_cartograph";
     const sql = readFileSync(file, "utf8");
-    const stdout = execSync('docker exec -i supabase_db_cartograph psql -U postgres -d postgres -t -A -F "\t"', {
+    const stdout = execFileSync("docker", ["exec", "-i", container, "psql", "-U", "postgres", "-d", "postgres", "-t", "-A", "-F", "\t"], {
       input: sql,
       encoding: "utf8",
       stdio: ["pipe", "pipe", "pipe"],
