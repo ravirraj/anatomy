@@ -1,5 +1,3 @@
-import { Readable, Transform } from "node:stream";
-import { pipeline } from "node:stream/promises";
 import { x as extract } from "tar";
 
 export type Repository = { owner: string; name: string };
@@ -96,9 +94,15 @@ export async function fetchFileAt({ owner, name }: Repository, sha: string, file
   return Buffer.from(await withTimeout(what, API_TIMEOUT_MS, () => response.arrayBuffer()));
 }
 
+// Only regular files and directories from GitHub archives are extracted;
+// symlinks, hardlinks, and special device entries are rejected.
+export function isSafeArchiveEntry(_entryPath: string, entry: { type?: string }): boolean {
+  return entry.type === "File" || entry.type === "Directory";
+}
+
 // Streams the archive straight into the directory, dropping GitHub's
 // "<owner>-<name>-<sha>/" wrapper folder. tar refuses absolute paths and "..",
-// so nothing lands outside it.
+// and isSafeArchiveEntry rejects symlinks and hardlinks.
 export async function downloadArchive({ owner, name }: Repository, sha: string, directory: string): Promise<number> {
   const what = `Downloading the archive for ${owner}/${name}`;
   // One signal for the request and the body, so the limit is on the whole download.
@@ -114,14 +118,22 @@ export async function downloadArchive({ owner, name }: Repository, sha: string, 
 
   // content-length isn't always sent, so the limit is enforced on the bytes too.
   let received = 0;
-  const limit = new Transform({
-    transform(chunk: Buffer, _encoding, done) {
-      received += chunk.byteLength;
-      done(received > MAX_ARCHIVE_BYTES ? tooLarge(owner, name) : null, chunk);
-    },
-  });
   const body = response.body;
-  await withTimeout(what, ARCHIVE_TIMEOUT_MS, () => pipeline(Readable.from(chunks(body)), limit, extract({ cwd: directory, strip: 1 })));
+  async function* boundedChunks(): AsyncGenerator<Uint8Array> {
+    for await (const chunk of chunks(body)) {
+      received += chunk.byteLength;
+      if (received > MAX_ARCHIVE_BYTES) throw tooLarge(owner, name);
+      yield chunk;
+    }
+  }
+  await withTimeout(what, ARCHIVE_TIMEOUT_MS, () =>
+    extract({
+      cwd: directory,
+      strip: 1,
+      input: boundedChunks(),
+      filter: isSafeArchiveEntry,
+    }),
+  );
   return received;
 }
 
