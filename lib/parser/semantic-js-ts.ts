@@ -236,6 +236,12 @@ export function produceJsTsSemantics(input: JsTsSemanticsInput): SemanticFactsV1
       declarations,
       omit,
     });
+    // Each emitted declaration occupies ~42 JSON nodes (origin, sites, two spans);
+    // aborting once declarations alone exceed 1.1x maxNodes avoids building
+    // doomed full-repo snapshots during parseSelectionEnvelope halving retries.
+    if (declarations.length * 38 > limits().maxNodes * 1.1) {
+      throw new SemanticSizeError("$.facts.declarations", "structural safety budget exceeded");
+    }
   }
 
   // ---- imports: relations for exactly the sites the resolver classified as
