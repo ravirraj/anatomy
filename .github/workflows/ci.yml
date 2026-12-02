@@ -1,0 +1,150 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [ravi, main]
+  push:
+    branches: [ravi, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Test, Typecheck, Lint & Build
+    runs-on: ubuntu-latest
+    env:
+      NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: pk_test_Y2ktZHVtbXkuY2xlcmsuYWNjb3VudHMuZGV2JA
+      CLERK_SECRET_KEY: sk_test_ci_dummy_key
+      NEXT_PUBLIC_CLERK_SIGN_IN_URL: /sign-in
+      NEXT_PUBLIC_CLERK_SIGN_UP_URL: /sign-up
+      NEXT_PUBLIC_CLERK_SIGN_IN_FALLBACK_REDIRECT_URL: /
+      NEXT_PUBLIC_CLERK_SIGN_UP_FALLBACK_REDIRECT_URL: /
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_dummy
+      SUPABASE_SECRET_KEY: sb_secret_ci_dummy
+      NEXT_TELEMETRY_DISABLED: "1"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "24.21.0"
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Unit and integration tests
+        run: pnpm test
+
+      - name: Budget tests
+        run: pnpm test:budget
+
+      - name: Deterministic QA evaluation
+        run: pnpm test:qa-all
+
+      - name: Parser fixture accuracy
+        run: pnpm accuracy
+
+      - name: Tree-sitter packaging verification
+        run: pnpm test:tree-sitter-package
+
+      - name: Annotation transport tests
+        run: pnpm test:annotation-transport
+
+      - name: Documentation link check
+        run: pnpm check-links
+
+      - name: Git diff hygiene
+        run: git diff --check
+
+      - name: TypeScript typecheck
+        run: pnpm typecheck
+
+      - name: ESLint
+        run: pnpm lint
+
+      - name: Production Next.js build
+        run: pnpm build
+
+  database:
+    name: Disposable Supabase Migrations & DB Tests
+    runs-on: ubuntu-latest
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "24.21.0"
+          cache: pnpm
+
+      - name: Setup Supabase CLI
+        uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+        with:
+          version: "2.121.0"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Start disposable local Supabase
+        run: |
+          supabase start -x studio,imgproxy,edge-runtime,logflare,vector,supavisor
+          node --input-type=module -e '
+            import { execFileSync } from "node:child_process";
+            import { appendFileSync } from "node:fs";
+            const status = JSON.parse(execFileSync("supabase", ["status", "--output", "json"], { encoding: "utf8" }));
+            const envFile = process.env.GITHUB_ENV;
+            appendFileSync(envFile, `NEXT_PUBLIC_SUPABASE_URL=${status.API_URL}\n`);
+            appendFileSync(envFile, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=${status.PUBLISHABLE_KEY || status.ANON_KEY}\n`);
+            appendFileSync(envFile, `SUPABASE_SECRET_KEY=${status.SECRET_KEY || status.SERVICE_ROLE_KEY}\n`);
+            appendFileSync(envFile, `LOCAL_DB_URL=${status.DB_URL}\n`);
+          '
+
+      - name: Verify migrations and restricted validator role
+        run: |
+          node --input-type=module -e '
+            import pg from "pg";
+            const client = new pg.Client({ connectionString: process.env.LOCAL_DB_URL });
+            await client.connect();
+            const migs = await client.query("SELECT count(*)::int AS c FROM supabase_migrations.schema_migrations");
+            if (migs.rows[0].c < 33) throw new Error(`Expected >= 33 migrations, got ${migs.rows[0].c}`);
+            const role = await client.query("SELECT rolsuper, rolbypassrls, rolcanlogin FROM pg_roles WHERE rolname = '\''anatomy_publication_validator_login'\''");
+            if (role.rows.length !== 1 || role.rows[0].rolsuper || role.rows[0].rolbypassrls || !role.rows[0].rolcanlogin) {
+              throw new Error("Restricted validator role check failed");
+            }
+            console.log(`Verified ${migs.rows[0].c} migrations and restricted validator role`);
+            await client.end();
+          '
+
+      - name: Run isolated database integration tests
+        run: |
+          node scripts/test-content-pipeline-db.ts
+          node scripts/test-content-gc-db.ts
+          node scripts/test-answer-gc-db.ts
+          node scripts/test-content-security-db.ts
+          node scripts/test-qa-integration.ts
+          node scripts/test-packaging-db.ts
+
+      - name: Stop disposable Supabase
+        if: always()
+        run: supabase stop --no-backup || true
