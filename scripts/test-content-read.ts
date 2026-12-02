@@ -511,7 +511,7 @@ async function main(): Promise<void> {
     check("a retry after the unconfirmed write heals to stored", retried === truth && liar.files.get("f-lyingwrite")!.content_status === "stored" && liar.contents.length === 1);
   }
 
-  // --- backfill: racing --- 
+  // --- backfill: racing ---
   {
     // two simultaneous reads of one absent file: both fetch (documented race), both land one row
     const fake = new FakeSupabase();

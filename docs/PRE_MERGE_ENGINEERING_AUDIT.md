@@ -1,9 +1,9 @@
 # Anatomy — Comprehensive Pre-Merge Engineering Audit
 
-**Audit Date:** 2026-12-02  
-**Target Merge:** `phase6-language-adapters` → `main`  
-**Audited Commit:** `ee15048f62cab6b150d770b9c1547d67ec2807d8` (plus uncommitted working-tree Phase 7, graph UX, serving-load, and dev-startup changes)  
-**Base Commit (`main`):** `079894f` (`origin/main` is 1 commit ahead)  
+**Audit Date:** 2026-12-02
+**Target Merge:** `phase6-language-adapters` → `main`
+**Audited Commit:** `ee15048f62cab6b150d770b9c1547d67ec2807d8` (plus uncommitted working-tree Phase 7, graph UX, serving-load, and dev-startup changes)
+**Base Commit (`main`):** `079894f` (`origin/main` is 1 commit ahead)
 
 ---
 
@@ -50,8 +50,8 @@ However, **this branch is NOT READY to merge into `main`** due to confirmed bloc
 
 ## 4. Performance Benchmark Table
 
-**Hardware & Docker Configuration:**  
-- **Host:** Windows, 1 processor / 12 logical processors, 16,873,545,728 bytes (~15.71 GiB) physical RAM, Node.js `v24.21.0`, pnpm `10.32.1`.  
+**Hardware & Docker Configuration:**
+- **Host:** Windows, 1 processor / 12 logical processors, 16,873,545,728 bytes (~15.71 GiB) physical RAM, Node.js `v24.21.0`, pnpm `10.32.1`.
 - **Docker Desktop (Linux containers):** 12 CPUs, 8,175,525,888 bytes (~7.61 GiB) memory allocated.
 
 ### Standalone Capacity Benchmarks (`scripts/measure-repository-capacity.ts`)
@@ -83,9 +83,9 @@ However, **this branch is NOT READY to merge into `main`** due to confirmed bloc
 
 ## 5. Memory and CPU Findings
 
-- **Root Cause of 1.91–2.52 GiB Peak RSS (`lib/parser/index.ts:79-91`, `lib/parser/js-ts.ts:87-96`):**  
+- **Root Cause of 1.91–2.52 GiB Peak RSS (`lib/parser/index.ts:79-91`, `lib/parser/js-ts.ts:87-96`):**
   `parseSelectionEnvelope` keeps the entire `ts-morph` `Project` and all `SourceFile` ASTs alive in the `runSelection` closure while `assembled.semantics(fileLimit)` retries `produceJsTsSemantics` on `SemanticSizeError` (halving `1204 → 602 → 301` files—three full semantic passes over `answerLoops`). Additionally, `projectDurableEnvelope` (`lib/semantic/storage-profile.ts:241-249`) calls `validateAnalysisEnvelope` and `createAnalysisEnvelope` twice, and `preparePublication` (`lib/semantic/writer.ts:32-37`) validates and serializes again.
-- **Independent Validator Heap (`lib/db/publication-validator-client.ts:14-17`):**  
+- **Independent Validator Heap (`lib/db/publication-validator-client.ts:14-17`):**
   Setting `--max-old-space-size=192 --max-semi-space-size=8` keeps the validator's V8 heap within the 256 MiB `READBACK_LIMITS.memoryBytes` guard (~145.8 MiB observed heap vs 402.7 MiB before the change).
 - **Headroom Risk:** `answerLoops` uses **485,673 / 500,000** base safety nodes (97.1%) and **524,266 / 524,288** chunk bytes (99.996%). Scalability beyond ~1,200 JS/TS files is **not** established.
 
@@ -100,7 +100,7 @@ However, **this branch is NOT READY to merge into `main`** due to confirmed bloc
   4. Applied all 13 pending migrations (`20261115000000` through `20261202043929`) in order with `ON_ERROR_STOP=1` — all 13 succeeded cleanly on a fresh cluster.
   5. Verified historical records preserved (`6 orgs, 1 project, 1 analysis with active_publication_id = NULL, 577 files, 8 ai_cache`), all `public` tables have RLS enabled (`0` unprotected tables), and role privileges are strictly isolated (`authenticated`/`anon`: no seal/claim; `service_role`: claim only; `anatomy_publication_validator`: seal only, `rolsuper=f`, `rolbypassrls=f`).
   6. Verified rollback by dropping `audit_rehearsal` and restoring the 19-migration backup (`19` migrations restored cleanly), then removed the disposable container.
-- **Confirmed Defect (`supabase/migrations/20261116125339_publication_seal.sql:3-4`):**  
+- **Confirmed Defect (`supabase/migrations/20261116125339_publication_seal.sql:3-4`):**
   `create role anatomy_publication_validator ...` is not guarded by `IF NOT EXISTS`. When rehearsed on a Postgres cluster where another database had already created the role (`anatomy-premerge-restore-db`), the migration failed with `ERROR: role "anatomy_publication_validator" already exists`.
 - **Serving Keyset & Batch Integrity (`test-serving-keyset-db.ts`):** All 22 checks passed against `supabase_db_supabase-anatomy-phase7-check` (read-only).
 
@@ -139,7 +139,7 @@ However, **this branch is NOT READY to merge into `main`** due to confirmed bloc
 
 ## 9. Frontend & E2E Results
 
-- **Attempted Live Browser E2E (`http://127.0.0.1:3001`):**  
+- **Attempted Live Browser E2E (`http://127.0.0.1:3001`):**
   Halted at Clerk client handshake (`GET https://tolerant-goat-3408.clerk.accounts.dev/v1/client/handshake?...`) because the browser sandbox blocked the external-origin redirect back to loopback `127.0.0.1:3001` (`NAVIGATION_BLOCKED`).
 - **Disclosed Unverified Scenarios:** Fresh Clerk sign-in, org selection, repo submission UI, live progress UI, dashboard/graph interaction, live Gemini Q&A, citation click-to-highlight, and rerun UI were **not** exercised in a real browser during this audit session.
 - **Verified Server/Component State:** `pnpm build` and `pnpm typecheck` passed; `anatomy-phase7-check-anatomy-1` logs show warm `GET /analyses/4a8fe6a2-...` returning HTTP 200 in 4.1–4.3 s; `QAPanel` (`components/qa-panel.tsx`) uses semantic `<section>`, `tabIndex={-1}`, focus management, `role="alert"`, and `htmlFor` labels.

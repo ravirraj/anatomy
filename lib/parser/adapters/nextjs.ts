@@ -207,7 +207,7 @@ function nextRoutesFromView(view: FrameworkView, unparsed: readonly string[]): R
     }
 
     const segments = appSegments(p);
-    const intercepting = segments.find((s) => s.startsWith("(.")); 
+    const intercepting = segments.find((s) => s.startsWith("(."));
     if (intercepting) {
       report.omitted.push({ path: file.path, line: 1, reason: `${intercepting} is an intercepting segment, which matches by navigation, not by path` });
       continue;
