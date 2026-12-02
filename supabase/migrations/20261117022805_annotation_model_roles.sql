@@ -1,5 +1,13 @@
-create role anatomy_annotation_writer nologin nosuperuser nocreatedb nocreaterole noreplication nobypassrls;
-create role anatomy_annotation_executor nologin nosuperuser nocreatedb nocreaterole noreplication nobypassrls;
+do $$
+begin
+  if not exists (select 1 from pg_roles where rolname = 'anatomy_annotation_writer') then
+    create role anatomy_annotation_writer nologin nosuperuser nocreatedb nocreaterole noreplication nobypassrls;
+  end if;
+  if not exists (select 1 from pg_roles where rolname = 'anatomy_annotation_executor') then
+    create role anatomy_annotation_executor nologin nosuperuser nocreatedb nocreaterole noreplication nobypassrls;
+  end if;
+end
+$$;
 
 create table public.analysis_file_model_roles (
   organization_id text not null,
