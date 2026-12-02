@@ -2,23 +2,23 @@
 -- PostgreSQL's uuid::text cast (uuid_out) and jsonb ->> (jsonb_array_element_text)
 -- are not leakproof, which prevented RLS-protected keyset predicates from pushing
 -- into Index Cond and caused O(N^2) scans across large publications.
-create index files_serving_uuid_keyset_idx on public.files
+create index if not exists files_serving_uuid_keyset_idx on public.files
   (organization_id, analysis_id, publication_id, id) where publication_id is not null;
-create index edges_serving_uuid_keyset_idx on public.edges
+create index if not exists edges_serving_uuid_keyset_idx on public.edges
   (organization_id, analysis_id, publication_id, id) where publication_id is not null;
-create index symbols_serving_uuid_keyset_idx on public.symbols
+create index if not exists symbols_serving_uuid_keyset_idx on public.symbols
   (organization_id, analysis_id, publication_id, id) where publication_id is not null;
-create index routes_serving_uuid_keyset_idx on public.routes
+create index if not exists routes_serving_uuid_keyset_idx on public.routes
   (organization_id, analysis_id, publication_id, id) where publication_id is not null;
-create index manifests_serving_uuid_keyset_idx on public.manifests
+create index if not exists manifests_serving_uuid_keyset_idx on public.manifests
   (organization_id, analysis_id, publication_id, id) where publication_id is not null;
-create index dependencies_serving_uuid_keyset_idx on public.dependencies
+create index if not exists dependencies_serving_uuid_keyset_idx on public.dependencies
   (organization_id, analysis_id, publication_id, id) where publication_id is not null;
-create index config_references_serving_uuid_keyset_idx on public.config_references
+create index if not exists config_references_serving_uuid_keyset_idx on public.config_references
   (organization_id, analysis_id, publication_id, id) where publication_id is not null;
-create index entry_points_serving_uuid_keyset_idx on public.entry_points
+create index if not exists entry_points_serving_uuid_keyset_idx on public.entry_points
   (organization_id, analysis_id, publication_id, id) where publication_id is not null;
-create index file_roles_serving_uuid_keyset_idx on public.file_roles
+create index if not exists file_roles_serving_uuid_keyset_idx on public.file_roles
   (organization_id, id, file_id);
 
 create or replace function public.read_serving_publication_page(
