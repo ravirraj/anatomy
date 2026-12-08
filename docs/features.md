@@ -1,5 +1,15 @@
 # Feature catalogue
 
+### Public landing page — implemented; browser acceptance pending (2026-12-08)
+
+`/` renders a public landing page (`app/page.tsx`,
+`components/landing/example-map.tsx`) reusing the existing theme tokens,
+`ThemeControl`, and Geist Sans/Mono typography, with a static example
+dependency map and source-cited Q&A snippet. The authenticated dashboard lives
+at `/dashboard` (`app/(workspace)/dashboard/page.tsx`), with `proxy.ts` and
+workspace/auth redirects updated accordingly. No repository processing, model
+calls, or database changes occur on `/`.
+
 ### Live Q&A — implemented; browser acceptance pending (2026-12-08)
 
 The Q&A panel shows real retrieval/read stages, elapsed time, five recent file

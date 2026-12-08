@@ -93,6 +93,15 @@ body {
   animation: qa-traverse 0.8s linear infinite;
 }
 @keyframes qa-traverse { to { stroke-dashoffset: -22; } }
+.landing-edge-active {
+  stroke-dasharray: 5 5;
+  animation: landing-flow 3.2s linear infinite;
+}
+@keyframes landing-flow { to { stroke-dashoffset: -20; } }
 @media (prefers-reduced-motion: reduce) {
   .qa-traversing .react-flow__edge-path { animation: none; }
+  .landing-edge-active {
+    animation: none;
+    stroke-dasharray: none;
+  }
 }

@@ -1,7 +1,9 @@
 import { clerkMiddleware } from "@clerk/nextjs/server";
 
 const isPublicRoute = (pathname: string) =>
-  pathname.startsWith("/sign-in") || pathname.startsWith("/sign-up");
+  pathname === "/" ||
+  pathname.startsWith("/sign-in") ||
+  pathname.startsWith("/sign-up");
 
 // Protection happens here, before any route renders, so a signed-out visitor
 // gets a redirect and never receives the page's HTML.

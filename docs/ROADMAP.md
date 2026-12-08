@@ -1,5 +1,11 @@
 # Roadmap
 
+Landing page (2026-12-08): implemented on `feature/landing-page`; `/` serves a
+public landing page with a static example dependency map and source-cited Q&A
+specimen, while the authenticated dashboard moves to `/dashboard`. Typecheck,
+lint, build, and link checks pass; browser acceptance remains pending. This does
+not declare a new delivery phase complete.
+
 Live Q&A (2026-12-08): implementation on `feature/qa-live-progress` extends
 Phase 6 interaction with real retrieval activity, graph evidence highlights,
 indexed expansion animation, cancellation and provisional answer streaming.

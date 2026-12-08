@@ -1,6 +1,33 @@
 # Project state
 
-## Active work — live Q&A (2026-12-08)
+## Active work — public landing page (2026-12-08)
+
+Branch: `feature/landing-page`, based on `dd11d49` (live Q&A checkpoint,
+verified with Git). No commit, push, merge, dependency install, schema change,
+or attribution trailer is authorized. Preserve untracked `.claude/settings.local.json`.
+
+Implemented: public landing page at `/` (`app/page.tsx`,
+`components/landing/example-map.tsx`) with quiet header (`anatomy`,
+`ThemeControl`, `Sign in` / `Open workspace`), hero, static example dependency
+map with source-cited Q&A specimen and three benefits, closing invitation,
+and minimal footer. Moved authenticated dashboard from `/` to `/dashboard`
+(`app/(workspace)/dashboard/page.tsx`) and updated `proxy.ts` (`pathname === "/"`)
+plus workspace, `/start`, `/sign-in`, and `/sign-up` redirects to `/dashboard`.
+Protected routes (`/dashboard`, `/analyses/*`, `/start`, `/api/*`) remain
+guarded by `proxy.ts` and `WorkspaceLayout`. Slow, sparse edge animation
+respects `prefers-reduced-motion`. Spec: [landing page](specs/landing-page.md).
+
+Evidence: `pnpm typecheck`, `pnpm lint` (0 errors, 55 pre-existing warnings),
+`pnpm build` (3 pre-existing parser tracing warnings), `pnpm check-links`, and
+`git diff --check` pass after final edits; `pnpm test` fails only on the
+pre-existing Windows CRLF parser fixture mismatches (`class-methods` /
+`express-routes`). Browser acceptance (public access, CTA navigation, 360px
+mobile layout, light/dark/system themes, reduced motion) remains the user's.
+Exact next task: user browser acceptance of `/` and `/dashboard`.
+
+---
+
+## Earlier active work — live Q&A (2026-12-08)
 
 User approved the full live-progress feature and a new child branch. Current
 branch: `feature/qa-live-progress`, based on `fix/graph-hierarchy` at
