@@ -10,6 +10,17 @@ import { CategorySwatch } from "./swatch";
 
 export type FoldedNode = Node<FoldedObject, "folded">;
 export type PanelNode = Node<PanelObject, "panel">;
+export type FolderBoundaryNode = Node<{ dir: string; label: string }, "folder-boundary">;
+
+export function FolderBoundaryNodeView({ data }: NodeProps<FolderBoundaryNode>) {
+  return (
+    <div className="pointer-events-none size-full rounded-lg border border-dashed border-fg-muted/50" title={data.dir}>
+      <div className="px-6 pt-3 font-mono text-[14px] font-semibold text-fg-muted">
+        {data.label}<span className="ml-2 text-[11px] font-normal">{data.dir === "." ? "repository level" : "top-level folder"}</span>
+      </div>
+    </div>
+  );
+}
 
 // Actions and selection come through context rather than node data, so node
 // data stays the plain view object and React Flow never diffs a fresh closure.

@@ -67,7 +67,6 @@ export function buildView(
 ): MapView {
   const byPath = new Map(files.map((f) => [f.path, f]));
   const fan = groupFan(folding, edges);
-  const groupLabels = shortestUniqueLabels(folding.groups.map((g) => g.dir));
 
   const windows = new Map<string, { ranked: string[]; offset: number; shown: string[] }>();
   for (const g of folding.groups) {
@@ -84,7 +83,7 @@ export function buildView(
     const common: Common = {
       id: groupId(g.dir),
       dir: g.dir,
-      label: g.dir === "." ? "(root)" : (groupLabels.get(g.dir) ?? g.dir),
+      label: g.dir === "." ? "(root files)" : g.dir,
       fileCount: g.files.length,
       fanIn: fan.get(g.dir)?.fanIn ?? 0,
       fanOut: fan.get(g.dir)?.fanOut ?? 0,

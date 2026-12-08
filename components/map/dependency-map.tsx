@@ -13,7 +13,7 @@ import {
 } from "@xyflow/react";
 import "@xyflow/react/dist/base.css";
 import { useEffect, useMemo, useState, useRef } from "react";
-import type { Folding } from "@/lib/graph/fold";
+import { directoryScope, type Folding } from "@/lib/graph/fold";
 import {
   categoryFocus,
   endpointKey,
@@ -24,17 +24,19 @@ import {
 import { focusedView, type MapDirection } from "@/lib/graph/focus";
 import { UNCLASSIFIED, type ModelRole } from "@/lib/roles";
 import type { Edge, ParsedFile } from "@/lib/parser/types";
-import { layout, type Box } from "./layout";
+import { layoutWithScopes, type Box } from "./layout";
 import {
   FoldedNodeView,
   MapActions,
   MapSelection,
   PanelNodeView,
+  FolderBoundaryNodeView,
   type FoldedNode,
   type PanelNode,
+  type FolderBoundaryNode,
 } from "./nodes";
 
-const nodeTypes: NodeTypes = { folded: FoldedNodeView, panel: PanelNodeView };
+const nodeTypes: NodeTypes = { folded: FoldedNodeView, panel: PanelNodeView, "folder-boundary": FolderBoundaryNodeView };
 const FIT_PADDING = 0.06;
 const MIN_ZOOM = 0.1;
 const MAX_ZOOM = 2;
@@ -98,7 +100,7 @@ function MapCanvas({
   const width = useStore((s) => s.width);
   const height = useStore((s) => s.height);
   const view = useMemo(() => focusedView(files, edges, folding, open, selection, direction, depth), [files, edges, folding, open, selection, direction, depth]);
-  const boxes = useMemo(() => layout(view.objects, view.edges), [view]);
+  const { boxes, scopes } = useMemo(() => layoutWithScopes(view.objects, view.edges), [view]);
   const lit = useMemo(() => highlightFor({ ...view, edges: view.edges.filter(e => view.relatedEdges.has(e.id)) }, view.relations, selection), [view, selection]);
   const hovered = useMemo(() => hoverEndpoint(view, hover), [view, hover]);
   const railKeys = useMemo(
@@ -108,14 +110,22 @@ function MapCanvas({
   const focus = useMemo(() => categoryFocus(view, category, railKeys), [view, category, railKeys]);
 
   const nodes = useMemo(
-    () =>
-      view.objects.map((o): FoldedNode | PanelNode => {
+    () => [
+      ...[...scopes.values()].map((scope): FolderBoundaryNode => ({
+        id: scope.id, type: "folder-boundary", position: { x: scope.x, y: scope.y },
+        width: scope.width, height: scope.height, data: { dir: scope.dir, label: scope.label },
+        selectable: false, draggable: false, connectable: false,
+      })),
+      ...view.objects.map((o): FoldedNode | PanelNode => {
         const box = boxes.get(o.id);
         if (!box) throw new Error(`No layout box for ${o.id}`);
-        const base = { id: o.id, position: { x: box.x, y: box.y }, width: box.width, height: box.height };
+        const scope = scopes.get(directoryScope(o.dir))!;
+        const base = { id: o.id, parentId: scope.id,
+          position: { x: box.x - scope.x, y: box.y - scope.y }, width: box.width, height: box.height };
         return o.kind === "folded" ? { ...base, type: "folded", data: o } : { ...base, type: "panel", data: o };
       }),
-    [view, boxes],
+    ],
+    [view, boxes, scopes],
   );
 
   const flowEdges = useMemo(
@@ -158,7 +168,7 @@ function MapCanvas({
   const { setViewport, getZoom } = useReactFlow();
   const fitted = useRef(false);
   const lastRefit = useRef(refit);
-  const { x: boundsX, y: boundsY, width: boundsWidth, height: boundsHeight } = boxes.size ? boundsOf(boxes) : { x: 0, y: 0, width: 0, height: 0 };
+  const { x: boundsX, y: boundsY, width: boundsWidth, height: boundsHeight } = scopes.size ? boundsOf(scopes) : { x: 0, y: 0, width: 0, height: 0 };
   const selectedId = selection?.kind === "group" ? selection.id : selection?.kind === "file" ? view.endpointOf.get(selection.path)?.object : undefined;
   const hub = view.objects.reduce<(typeof view.objects)[number] | undefined>((best, object) =>
     !best || object.fanIn + object.fanOut > best.fanIn + best.fanOut ? object : best, undefined);
@@ -202,6 +212,7 @@ function MapCanvas({
         </div>
         {selection && <button type="button" aria-pressed={depth === 2} onClick={() => setExpandedSelection(depth === 1 ? selectionKey : null)} className="text-fg underline underline-offset-4">{depth === 1 ? 'Expand to 2 hops' : 'Direct only'}</button>}
         <span role="status" className="basis-full text-fg-muted">{view.objects.length} folders · {view.edges.length} connections{selection ? ` · ${view.relations.length} related file relationships (${depth === 1 ? 'direct' : 'up to 2 hops'})` : ' · click a folder to expand'} · drag to pan</span>
+        <span className="text-fg-muted">Dashed boxes: folder boundaries · arrows: imports</span>
       </div>
       <div className="relative min-h-0 flex-1">
     <MapActions.Provider value={actions}>

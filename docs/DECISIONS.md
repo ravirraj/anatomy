@@ -537,6 +537,16 @@ See [DEV_STARTUP_MIGRATIONS.md](DEV_STARTUP_MIGRATIONS.md).
 
 ## Pending (unresolved — do not decide unilaterally)
 
+Graph hierarchy clarification (2026-12-08, explicitly approved): preserve real
+top-level directory boundaries generically, without hardcoding names. Sparse
+files may fold within a boundary but never into a fictitious repository-root
+group. The 24-group target yields to the minimum number of real boundaries.
+Show full folder paths and dashed containment wrappers; wrappers have no import
+handles and introduce no graph edges. Existing full-context expansion/emphasis
+and manual-zoom behavior remain. This supersedes only the earlier root-folding
+and abbreviated folder-label policy, not the rejection of filtered/tree views.
+Specification: [graph-hierarchy.md](specs/graph-hierarchy.md).
+
 | # | Decision | Where it is discussed |
 |---|---|---|
 | P1 | **Test framework adoption** — the suites are plain scripts with no runner. | [TODO.md](../TODO.md) §2.1 (needs verification) |

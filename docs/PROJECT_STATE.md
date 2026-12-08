@@ -16,6 +16,48 @@ file is listed alongside the claim).
 
 ## 1. Current stage
 
+**Latest approved implementation — generic graph hierarchy (2026-12-08):**
+Branch `fix/graph-hierarchy`; implementation starts from checkpoint `295e789`
+(existing Docker/Q&A fixes, committed at the user's request; no push). The user
+reviewed the graph preview, said it looks good and authorized this graph commit.
+Sparse folders retain top-level boundaries, nested files cannot
+enter root, folder cards show full paths, and dashed React Flow parents show
+containment separately from dependency arrows. The 24-group target is soft
+where real top-level boundaries require more nodes. There are no hardcoded
+project names, fake dependency edges, database writes or new dependencies.
+Behavior/acceptance contract: [graph-hierarchy spec](specs/graph-hierarchy.md).
+Planning policy: compact / dependency / impact / delegation none.
+
+Evidence: four membership/label regressions fail before the implementation;
+20/20 final graph tests pass including existing expansion/emphasis invariants,
+root-only, sparse nesting, duplicate names, 33 top-level folders, containment
+and non-overlap. Read-only current-analysis replay retains 71 file memberships,
+18 groups and 49 projected connections in `client`/`server` scopes; the server
+entry now belongs to `server` with no invented root group (42 ms sampled layout).
+Typecheck, all four budget suites and production build pass; lint 0 errors /
+55 existing warnings. Build retains three existing dynamic-filesystem tracing
+warnings. Full `pnpm test` still fails on the pre-existing `class-methods` and
+`express-routes` fixture CRLF/hash mismatches; no snapshots or fixtures changed.
+No real model call. Final documentation check resolves 346 relative links
+across 46 Markdown files; diff hygiene passes. Standard Docker rebuild was
+stopped after slow registry downloads/timeouts invalidated the dependency layer
+on a scripts-only package.json change. A source preview image was built instead
+from the verified running app image: dependency/devDependency maps and lockfile
+SHA-256 exactly matched the checkout, so no dependency changes were introduced.
+This is a preview build, not a claim that a fresh network-dependent Docker
+installation completed. Local production build remains independently verified.
+The app was recreated from the preview image without migrations and is healthy.
+The user reviewed the preview and approved committing it; no cross-platform
+browser coverage is claimed. No rerun of repository analysis is required.
+
+Changed graph files: `lib/graph/{fold,view}.ts`,
+`components/map/{layout.ts,nodes.tsx,dependency-map.tsx}`, `package.json`,
+`scripts/test-graph-hierarchy.ts`, this file, roadmap, decisions, architecture,
+features and `docs/specs/graph-hierarchy.md`. Preserve untracked
+`.claude/settings.local.json`. Commit only the reviewed graph files; no further
+implementation, push or merge is authorized. Prior commit restrictions below
+describe earlier checkpoints.
+
 **Current authorization — graph hierarchy branch (2026-12-08):** user requested
 a relevant new branch, committing existing fixes, then implementing the generic
 graph hierarchy correction. Working branch is `fix/graph-hierarchy`, created

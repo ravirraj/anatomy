@@ -11,6 +11,14 @@ The accepted Phase 6 small-repository Local MVP now has a Docker
 development setup. The [Docker development guide](DOCKER_DEVELOPMENT.md)
 tracks container and browser verification separately.
 
+Generic graph hierarchy (2026-12-08): implemented on `fix/graph-hierarchy`,
+after checkpoint commit `295e789` for the existing startup/Q&A fixes. Sparse
+folders stay inside top-level boundaries, root membership is honest, full
+directory labels retain context and dashed containment is separate from import
+arrows. Twenty graph checks and read-only real-data replay pass. The user
+reviewed the local preview and approved committing it; no push/merge or further
+delivery phase is authorized.
+
 Output-cutoff diagnosis (2026-12-08): Docker now forwards existing optional
 model-budget settings, cutoff diagnostics name the actual request cap, and
 prompt v5 prefers concise complete answers. Limits and truncation rejection
