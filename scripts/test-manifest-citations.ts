@@ -21,6 +21,7 @@ import {
 } from "../lib/ai/citations.ts";
 import { answerQuestion, cacheKey, type Cache } from "../lib/ai/tasks.ts";
 import { QUESTION_SYSTEM, questionMessage, type QuestionInput } from "../lib/ai/prompts.ts";
+import { loadPackagingEvidence, formatPackagingEvidence } from "../lib/ai/packaging.ts";
 
 const results: string[] = [];
 const pass = (m: string) => results.push(`ok    ${m}`);
@@ -29,6 +30,42 @@ const fail = (m: string) => results.push(`FAIL  ${m}`);
 async function run() {
   const currentAnalysisId = "analysis_curr";
   const otherAnalysisId = "analysis_other";
+
+  console.log("=== 0. Packaging distinguishes metadata paths from citable manifests ===");
+  {
+    const rows = ["package.json", "server/package.json", "client/package.json"].map(path => ({
+      path, dir: path.includes("/") ? path.split("/")[0] : ".", ecosystem: "npm",
+      name: null, workspaces: [], scripts: [], problems: [],
+    }));
+    const db = {
+      from(table: string) {
+        if (table === "files") return {
+          select: () => ({ eq: () => ({ in: async () => ({ data: [
+            { path: "package.json", content_status: "stored" },
+            { path: "client/package.json", content_status: "excluded" },
+          ], error: null }) }) }),
+        };
+        return { select: () => ({ eq: async () => ({ data: table === "manifests" ? rows : [], error: null }) }) };
+      },
+    };
+    const evidence = await loadPackagingEvidence(
+      db as unknown as Parameters<typeof loadPackagingEvidence>[0], currentAnalysisId, "dependencies",
+    );
+    const text = formatPackagingEvidence(evidence);
+    const manifests = new Map((evidence.manifests ?? []).map(m => [m.path, m]));
+    for (const path of ["package.json", "server/package.json", "client/package.json"]) {
+      const permitted = verifyCitations(`See \`${path}\`.`, new Map(), {
+        manifestsByPath: manifests, analysisId: currentAnalysisId,
+      }).paths.length === 0;
+      const row = text.split("\n").find(line => line.startsWith(`- ${path} (`)) ?? "";
+      const label = permitted ? "filename citation: permitted (bare path only)" : "filename citation: unavailable";
+      if (row.includes(label)) pass(`rendered citation permission agrees with verifier for ${path}`);
+      else fail(`missing authoritative citation label for ${path}: ${row}`);
+    }
+    if (/metadata-only.*do not repeat.*path/i.test(QUESTION_SYSTEM)) {
+      pass("generator is instructed to omit metadata-only paths from answers");
+    } else fail("generator lacks explicit metadata-only citation instruction");
+  }
 
   console.log("=== 1. Valid Line Citations to Stored Retrieved Primary Manifests ===");
   {

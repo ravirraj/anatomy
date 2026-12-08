@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { MAX_DRAFT } from "../qa/progress.ts";
 import { isModelRole, MODEL_ROLES, type ModelRole } from "../roles.ts";
 import { traceable } from "langsmith/traceable";
 import { isContentHash, IntegrityError } from "../content/store.ts";
@@ -192,6 +193,9 @@ export async function answerQuestion(
     cacheScope?: readonly (string | number | null)[];
     recheck?: () => Promise<void>;
     numberedContext?: string;
+    signal?: AbortSignal;
+    onDelta?: (text: string) => void;
+    onStage?: (stage: "generating" | "verifying") => void;
   },
 ): Promise<QuestionAnswer> {
   const model = MODELS.question;
@@ -216,6 +220,7 @@ export async function answerQuestion(
   }
 
   const run = traceable(async (question: QuestionInput): Promise<QuestionAnswer> => {
+    deps.signal?.throwIfAborted();
     // Deterministic abstention: when retrieval has genuinely found no usable evidence,
     // return an honest abstention response without calling the model or caching.
     const isExplicitlyInsufficient =
@@ -268,6 +273,7 @@ export async function answerQuestion(
       try {
         verifyCitationsEvidence(hit, allowedEvidence, deps.allAnalysisFiles, deps.manifestsByPath, deps.analysisId);
         await deps.recheck?.();
+        deps.signal?.throwIfAborted();
         return {
           body: hit,
           model,
@@ -303,11 +309,16 @@ export async function answerQuestion(
     const user = questionMessage(question);
     assertPromptBudget(profile, system, user);
 
-    const completer = deps.complete ?? ((m, s, u) => complete(m, s, u, { task: "answer-question" }));
+    const completer = deps.complete ?? ((m, s, u) => complete(m, s, u, { task: "answer-question", signal: deps.signal, onDelta: deps.onDelta }));
     await deps.recheck?.();
+    deps.signal?.throwIfAborted();
+    deps.onStage?.("generating");
     const body = await completer(model, system, user);
+    deps.signal?.throwIfAborted();
+    deps.onStage?.("verifying");
     await deps.recheck?.();
     verifyCitationsEvidence(body, allowedEvidence, deps.allAnalysisFiles, deps.manifestsByPath, deps.analysisId);
+    deps.signal?.throwIfAborted();
     await deps.cache.write({ key, task: "answer-question", model, body });
     return {
       body,
@@ -456,6 +467,8 @@ export function deterministicSamplingParams(
 export type CompleteOptions = {
   task?: Task;
   maxTokens?: number;
+  signal?: AbortSignal;
+  onDelta?: (text: string) => void;
 };
 
 async function complete(
@@ -469,6 +482,43 @@ async function complete(
 
   const taskTarget = options.maxTokens ?? (options.task ? TASK_MAX_OUTPUT_TOKENS[options.task] : 3500);
   const max_completion_tokens = Math.min(profile.maxOutputTokens, taskTarget);
+
+  // Provisional text only: the caller still verifies citations and publication
+  // identity before returning a final result or writing its cache.
+  if (options.onDelta) {
+    options.signal?.throwIfAborted();
+    const response = await ai().chat.completions.create({
+      model,
+      messages: [{ role: "system", content: system }, { role: "user", content: user }],
+      reasoning_effort: "low",
+      max_completion_tokens,
+      ...deterministicSamplingParams(model, profile.provider),
+      ...openAIOnly(),
+      stream: true,
+    }, { signal: options.signal });
+    let body = "", reason: string | null = null;
+    try {
+      for await (const chunk of response) {
+        options.signal?.throwIfAborted();
+        const choice = chunk.choices.find(c => c.index === 0);
+        if (!choice) continue;
+        if (choice.delta.tool_calls?.length || choice.delta.function_call) throw new Error("Unexpected tool call in answer stream.");
+        if (choice.finish_reason) reason = choice.finish_reason;
+        const text = choice.delta.content;
+        if (text) {
+          if (reason && reason !== "stop") throw new Error("Answer stream ended before completion.");
+          body += text;
+          if (body.length > MAX_DRAFT) throw new Error("Answer draft exceeded its size limit.");
+          options.onDelta(text);
+        }
+      }
+      options.signal?.throwIfAborted();
+      if (!reason) throw new Error("Answer connection ended without a completion status; please retry.");
+      return takeCompletion(model, { message: { content: body }, finish_reason: reason }, max_completion_tokens);
+    } finally {
+      response.controller.abort();
+    }
+  }
 
   let attempts = 0;
   while (true) {
@@ -492,7 +542,7 @@ async function complete(
         const promptTokens = usage.prompt_tokens ?? 0;
         const completionTokens = usage.completion_tokens ?? 0;
         console.log(
-          `[AI complete] model=${model} elapsed=${elapsed}ms promptTokens=${promptTokens} completionTokens=${completionTokens}`,
+          `[AI complete] model=${model} elapsed=${elapsed}ms promptTokens=${promptTokens} completionTokens=${completionTokens} requestedCap=${max_completion_tokens} finishReason=${response.choices[0]?.finish_reason ?? "missing"}`,
         );
         emitTelemetry({
           task: options.task,
@@ -503,7 +553,7 @@ async function complete(
           totalTokens: usage.total_tokens,
         });
       }
-      const body = takeCompletion(model, response.choices[0]);
+      const body = takeCompletion(model, response.choices[0], max_completion_tokens);
       return body;
     } catch (err: unknown) {
       if (isContextLengthExceededError(err)) {
@@ -541,7 +591,7 @@ async function complete(
 // expose for their own token cap; OpenAI itself uses "length".)
 type CompletionChoice = { message: { content: string | null }; finish_reason: string | null | undefined };
 
-function takeCompletion(model: string, choice: CompletionChoice): string {
+function takeCompletion(model: string, choice: CompletionChoice, requestedCap: number): string {
   if (!choice) throw new Error(`${model} returned an empty answer (finish reason: none)`);
   const reason: string | null | undefined = choice.finish_reason;
   const body = choice.message.content?.trim();
@@ -556,7 +606,7 @@ function takeCompletion(model: string, choice: CompletionChoice): string {
       case "length":
       case "max_tokens":
         throw new Error(
-          `${model} was cut off by the completion-token limit (finish reason "${reason}"): the incomplete answer was neither served nor stored`,
+          `${model} was cut off by the completion-token limit (finish reason "${reason}", requested cap: ${requestedCap} tokens): the incomplete answer was neither served nor stored`,
         );
       case "content_filter":
         throw new Error(
@@ -621,7 +671,7 @@ async function askForRole(model: string, system: string, user: string): Promise<
         totalTokens: response.usage.total_tokens,
       });
     }
-    return takeCompletion(model, response.choices[0]);
+    return takeCompletion(model, response.choices[0], max_completion_tokens);
   } catch (error) {
     if (isContextLengthExceededError(error)) {
       throw new BudgetOverflowError(model, (error as Error)?.message ?? String(error));
@@ -647,7 +697,7 @@ async function askForRole(model: string, system: string, user: string): Promise<
           totalTokens: response.usage.total_tokens,
         });
       }
-      return takeCompletion(model, response.choices[0]);
+      return takeCompletion(model, response.choices[0], max_completion_tokens);
     } catch (fallbackError) {
       if (isContextLengthExceededError(fallbackError)) {
         throw new BudgetOverflowError(model, (fallbackError as Error)?.message ?? String(fallbackError));

@@ -1,5 +1,19 @@
 # Architecture
 
+Live Q&A transport (2026-12-08): `lib/analysis/answer-question.ts` owns the
+shared question pipeline used by the server action and
+`app/api/analyses/[id]/question/route.ts`. The route authenticates user/org,
+checks Origin against Host (Next may use a Docker bind address in request.url),
+and sends bounded NDJSON events with disconnect cancellation. Normal authenticated
+Supabase clients, publication pins and all final evidence checks remain in place.
+Optional retrieval observers report real window reads and indexed expansions;
+model output deltas stay provisional until the existing citation/publication
+checks pass. No intermediate answer persistence. The client rejects incomplete
+streams and clears drafts on error/abort. A pure graph projection validates
+exact directed file edges before marking existing visible edges. Folded nodes
+count only matching files; progress never changes selection, folding or viewport.
+
+
 Development startup (2026-12-02): `scripts/dev.mjs` loads the installed Next
 environment and gates native Next startup on `scripts/dev-startup.mjs` local
 Supabase identity/migration checks. `scripts/dev-docker.mjs` gates Docker app
@@ -404,10 +418,12 @@ and they can be reasoned about on their own.
 
 ### 4.1 Folding
 
-`foldDirectories(files)` raises a threshold until the number of groups is at
-most `MAX_GROUPS` (24), starting at 2. At each depth, every directory with
-fewer than `threshold` files is merged into its parent. The root is never
-merged upward, so it can hold fewer files than the threshold.
+`foldDirectories(files)` raises a threshold from 2 toward a target of
+`MAX_GROUPS` (24). Sparse directories may merge upward only within their actual
+top-level folder. Nested files never merge into the repository root; its group
+contains actual root files only. If the number of top-level boundaries plus
+actual root membership exceeds 24, preserving those boundaries takes priority
+over the overview target. Each admitted file still has exactly one group.
 
 The repository's own shape decides the depth. Nothing about which folders
 matter is picked in advance.
@@ -421,8 +437,8 @@ canvas draws:
 - A panel shows at most `MAX_ROWS` (14) rows and scrolls through the rest;
   rows outside the window are represented by the `^` and `v` handles.
 - Rows are ranked by fan-in, so the most-depended-on file is at the top.
-- Labels are the shortest trailing path segment unique across the visible set:
-  `components` until there are two of them, then `ui/components`.
+- Folder labels show the complete repository-relative directory path; root
+  membership is labelled `(root files)`. File rows keep shortest unique labels.
 - Each file maps to an **endpoint** on the canvas — a row, a handle, or the
   folded box standing for it. Every edge is drawn between endpoints.
 - An edge whose two endpoints are on the same canvas object is not drawn, but
@@ -446,6 +462,15 @@ does not reset the camera. Offscreen groups remain reachable by pan; Fit View
 is explicit. The grid and spanning-tree experiments were rejected and removed.
 Within-folder links remain listed
 in the existing detail pane rather than drawn as self-loops.
+
+The generic hierarchy clarification (2026-12-08) adds top-level visual
+containment through `layoutWithScopes`. Dagre first places groups inside each
+scope, then places the scopes using real cross-scope imports as constraints.
+React Flow parents are dashed boundary boxes without dependency handles;
+existing group/file endpoints keep every projected import. Boundary headers
+are excluded from file/folder counts. No artificial hierarchy edges, new graph
+engine, repository-specific folder names or persisted schema were introduced.
+See [the hierarchy spec](specs/graph-hierarchy.md).
 
 Serving stabilization (2026-12-02): additive indexes match publication equality
 filters plus exact cursor collation; dependency statistics describe their

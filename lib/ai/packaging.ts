@@ -20,7 +20,7 @@ import { withinQuestionPublication, type QuestionPublication } from "../analysis
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../supabase/database.types.ts";
-import type { ManifestFile, ManifestStatus } from "./citations.ts";
+import { isManifestFileGrounded, type ManifestFile, type ManifestStatus } from "./citations.ts";
 import { matchWorkspaceGlobs } from "../parser/manifests.ts";
 import { extractQueryTokens, identifierSubtokens, tokenVariants } from "./retrieval.ts";
 
@@ -322,10 +322,14 @@ export async function loadPackagingEvidence(
         rendered: true,
       });
     }
+    const manifestCitations = new Map(renderedManifests.map(m => [m.path, m]));
     const lines = ranked.map(({ m }) => {
       const name = m.name ? sanitizeEvidenceValue(m.name) : "";
       const parts = [
         `- ${sanitizeEvidenceValue(m.path)} (${sanitizeEvidenceValue(m.ecosystem)}${name ? `, declares "${name}"` : ""})`,
+        isManifestFileGrounded(m.path, manifestCitations, analysisId)
+          ? "filename citation: permitted (bare path only)"
+          : "filename citation: unavailable (metadata-only path; use retrieved source citations instead)",
       ];
       const workspaces = stringArray(m.workspaces).map(sanitizeEvidenceValue);
       const scripts = scriptList(m.scripts);

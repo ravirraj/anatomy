@@ -2,6 +2,7 @@
 // groups out. The repository's own shape decides the depth; nothing about which
 // folders matter is picked in advance.
 
+/** Overview target; real top-level boundaries take priority over this count. */
 export const MAX_GROUPS = 24;
 /** "Fewer than a couple of files" is the starting rule. */
 const START_THRESHOLD = 2;
@@ -14,7 +15,7 @@ export type Group = {
 };
 
 export type Folding = {
-  /** The lowest threshold that landed at or under MAX_GROUPS. */
+  /** The lowest threshold that fits the target without merging top-level folders. */
   threshold: number;
   groups: Group[];
   groupOf: ReadonlyMap<string, string>;
@@ -23,11 +24,13 @@ export type Folding = {
 type FileInDir = { path: string; module: string };
 
 export function foldDirectories(files: readonly FileInDir[]): Folding {
-  // Raise the threshold one step at a time and keep the first that fits. At a
-  // high enough threshold everything folds into the root, so this terminates.
+  // Every top-level folder (and actual root files) needs its own group at
+  // minimum. A wide repository must not be flattened into a fictitious root.
+  const boundaries = new Set(files.map(f => directoryScope(f.module)));
+  const target = Math.max(MAX_GROUPS, boundaries.size);
   for (let threshold = START_THRESHOLD; ; threshold++) {
     const groups = foldAt(files, threshold);
-    if (groups.length <= MAX_GROUPS) {
+    if (groups.length <= target) {
       const groupOf = new Map<string, string>();
       for (const g of groups) for (const f of g.files) groupOf.set(f, g.dir);
       return { threshold, groups, groupOf };
@@ -45,7 +48,7 @@ function foldAt(files: readonly FileInDir[], threshold: number): Group[] {
   }
 
   const maxDepth = Math.max(0, ...[...members.keys()].map(depth));
-  for (let d = maxDepth; d >= 1; d--) {
+  for (let d = maxDepth; d >= 2; d--) {
     // Decide the whole level before applying any of it, so no merge at this
     // depth changes what another merge at the same depth sees.
     const merging = [...members].filter(([dir, list]) => depth(dir) === d && list.length < threshold);
@@ -59,6 +62,11 @@ function foldAt(files: readonly FileInDir[], threshold: number): Group[] {
     .filter(([, list]) => list.length > 0)
     .map(([dir, list]) => ({ dir, files: list.sort() }))
     .sort((a, b) => a.dir.localeCompare(b.dir));
+}
+
+/** Repository-relative top-level boundary, or "." for actual root files. */
+export function directoryScope(dir: string): string {
+  return dir.split("/")[0];
 }
 
 function depth(dir: string): number {

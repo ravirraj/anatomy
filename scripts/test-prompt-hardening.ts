@@ -44,7 +44,9 @@ const TRUST_MESSAGES = [
 
 function run() {
   // ---- Prompt version -----------------------------------------------------
-  check(PROMPT_VERSION === 3, "PROMPT_VERSION is 3 after B1");
+  check(PROMPT_VERSION === 5, "PROMPT_VERSION is 5 after concise-answer guidance");
+  check(QUESTION_SYSTEM.includes("120-200 words") && QUESTION_SYSTEM.includes("Unless the user explicitly requests more detail"),
+    "Q&A defaults to concise complete answers while allowing explicitly requested detail");
 
   // ---- QUESTION_SYSTEM carries every mandated trust statement -------------
   check(QUESTION_SYSTEM.length > 7000, "QUESTION_SYSTEM contains the trust boundary (length grew)");
@@ -80,7 +82,7 @@ function run() {
   const digestOf = (version: number) =>
     createHash("sha256").update(JSON.stringify({ task: "answer-question", version, model: "m", input })).digest("hex");
   check(key === digestOf(PROMPT_VERSION), "cacheKey digests exactly the recorded inputs incl. PROMPT_VERSION");
-  check(digestOf(2) !== digestOf(3), "any promptVersion-2 cache row can never match a v3 read (answer, explain or classify)");
+  check([2, 3, 4].every(version => key !== digestOf(version)), "earlier prompt versions cannot match the current cache key");
   const explainKey = cacheKey("explain-file", "m", { path: "a.ts", hash: "h" });
   const explainDigest = createHash("sha256").update(JSON.stringify({ task: "explain-file", version: PROMPT_VERSION, model: "m", input: { path: "a.ts", hash: "h" } })).digest("hex");
   check(explainKey === explainDigest, "explain-file keys carry PROMPT_VERSION too");

@@ -76,3 +76,23 @@ body {
   stroke: var(--edge);
   fill: none;
 }
+
+.qa-evidence-node > div {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  box-shadow: 0 0 14px color-mix(in srgb, var(--accent) 30%, transparent);
+  opacity: 1;
+}
+[data-qa="read"], [data-qa="reading"] {
+  box-shadow: inset 3px 0 var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+[data-qa="reading"] { outline: 1px solid var(--accent); }
+.qa-traversing .react-flow__edge-path {
+  stroke-dasharray: 6 5;
+  animation: qa-traverse 0.8s linear infinite;
+}
+@keyframes qa-traverse { to { stroke-dashoffset: -22; } }
+@media (prefers-reduced-motion: reduce) {
+  .qa-traversing .react-flow__edge-path { animation: none; }
+}

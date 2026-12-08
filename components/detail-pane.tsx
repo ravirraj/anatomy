@@ -13,6 +13,7 @@ import { railLabel, UNCLASSIFIED, type ModelRole } from "@/lib/roles";
 import { ExplanationPanel, targetKey, type ExplainTarget, type ExplanationState, type Freshness } from "./explanation-panel";
 import { CategorySwatch } from "./map/swatch";
 
+import type { QAOverlay } from "@/lib/qa/progress";
 import { QAPanel } from "./qa-panel";
 
 export type Tab = "structure" | "explanation" | "qa";
@@ -29,6 +30,7 @@ export type RepositoryFacts = {
 };
 
 type Props = {
+  onQAActivity: (overlay: QAOverlay) => void;
   files: ParsedFile[];
   byPath: ReadonlyMap<string, ParsedFile>;
   edges: Edge[];
@@ -91,6 +93,7 @@ export function DetailPane(props: Props) {
       analysisId={props.analysisId}
       publicationId={props.publicationId}
       onReveal={props.onReveal}
+      onActivity={props.onQAActivity}
       isPath={(p) => byPath.has(p)}
     />
   );
@@ -160,6 +163,7 @@ function RepositorySummary({
   analysisId,
   publicationId,
   commitSha,
+  onQAActivity,
 }: Props & { paths: PathActions }) {
   const ranked = useMemo(() => rankRepository(files), [files]);
   const rootAdapter = repository.projects[0]?.adapter ?? "none";
@@ -206,7 +210,7 @@ function RepositorySummary({
       </header>
 
       {repoTab === "qa" ? (
-        <QAPanel key={publicationId ?? commitSha} analysisId={analysisId} publicationId={publicationId} onReveal={paths.onReveal} isPath={(p) => byPath.has(p)} />
+        <QAPanel onActivity={onQAActivity} key={publicationId ?? commitSha} analysisId={analysisId} publicationId={publicationId} onReveal={paths.onReveal} isPath={(p) => byPath.has(p)} />
       ) : (
         <>
 

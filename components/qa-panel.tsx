@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition, type FormEvent } from "react";
-import { askQuestionAction, readCitationSourceAction, type QAResult } from "@/app/(workspace)/analyses/[id]/actions";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { readCitationSourceAction, type QAResult } from "@/app/(workspace)/analyses/[id]/actions";
 import { parseCitation, stripLineSuffix, type ParsedCitation } from "@/lib/ai/citations";
+import { consumeQAStream, EMPTY_OVERLAY, type QAOverlay, type QAStage } from "@/lib/qa/progress";
 import { ExplanationText } from "./explanation-text";
 
 type Props = {
@@ -10,6 +11,7 @@ type Props = {
   publicationId: string | null;
   onReveal: (path: string) => void;
   isPath: (path: string) => boolean;
+  onActivity?: (overlay: QAOverlay) => void;
 };
 
 const SUGGESTIONS = [
@@ -19,10 +21,32 @@ const SUGGESTIONS = [
   "How does request handling flow?",
 ];
 
-export function QAPanel({ analysisId, publicationId, onReveal, isPath }: Props) {
+export function QAPanel({ analysisId, publicationId, onReveal, isPath, onActivity }: Props) {
   const [question, setQuestion] = useState("");
   const [activeQuestion, setActiveQuestion] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const [isPending, setPending] = useState(false);
+  const [stage, setStage] = useState<QAStage>("searching");
+  const [draft, setDraft] = useState("");
+  const [activity, setActivity] = useState<QAOverlay>(EMPTY_OVERLAY);
+  const [elapsed, setElapsed] = useState(0);
+  const flight = useRef<AbortController | null>(null);
+  const notify = useRef(onActivity);
+  useEffect(() => { notify.current = onActivity; }, [onActivity]);
+  useEffect(() => () => {
+    flight.current?.abort(); flight.current = null;
+    notify.current?.(EMPTY_OVERLAY);
+  }, [analysisId, publicationId]);
+  useEffect(() => {
+    if (!isPending) return;
+    const started = Date.now();
+    const timer = setInterval(() => setElapsed(Math.floor((Date.now() - started) / 1000)), 1000);
+    return () => clearInterval(timer);
+  }, [isPending]);
+  function stop() {
+    flight.current?.abort(); flight.current = null;
+    setPending(false); setDraft(""); setError("Stopped. You can ask again.");
+    setActivity(EMPTY_OVERLAY); notify.current?.(EMPTY_OVERLAY);
+  }
   const [result, setResult] = useState<Extract<QAResult, { ok: true }> | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [source, setSource] = useState<Awaited<ReturnType<typeof readCitationSourceAction>> | null>(null);
@@ -34,7 +58,7 @@ export function QAPanel({ analysisId, publicationId, onReveal, isPath }: Props) 
 
   const handleSubmit = (qToAsk?: string) => {
     const q = (qToAsk ?? question).trim();
-    if (!q || isPending) return;
+    if (!q || flight.current) return;
 
     setActiveQuestion(q);
     setError(null);
@@ -42,14 +66,52 @@ export function QAPanel({ analysisId, publicationId, onReveal, isPath }: Props) 
     sourceRequest.current++;
     setSource(null);
 
-    startTransition(async () => {
-      const res = await askQuestionAction(analysisId, q, publicationId);
-      if (res.ok) {
-        setResult(res);
-      } else {
-        setError(res.error);
+    const controller = new AbortController();
+    flight.current = controller;
+    setPending(true); setElapsed(0); setStage("searching"); setDraft("");
+    let overlay: QAOverlay = { ...EMPTY_OVERLAY, pending: true };
+    const publish = () => { setActivity(overlay); notify.current?.(overlay); };
+    publish();
+    void (async () => {
+      try {
+        const response = await fetch(`/api/analyses/${encodeURIComponent(analysisId)}/question`, {
+          method: "POST", headers: { "content-type": "application/json" },
+          body: JSON.stringify({ question: q, publicationId }), signal: controller.signal,
+        });
+        let final: QAResult | null = null;
+        await consumeQAStream(response, event => {
+          if (flight.current !== controller) return;
+          if (event.type === "delta") { setDraft(previous => previous + event.text); return; }
+          if (event.type === "complete") { final = event.result; return; }
+          if (event.type === "stage") {
+            setStage(event.stage);
+            overlay = { ...overlay, active: null, pending: event.stage === "searching" || event.stage === "reading" };
+          } else if (event.type === "reading") {
+            setStage("reading"); overlay = { ...overlay, active: event.path };
+          } else if (event.type === "read") {
+            overlay = { ...overlay, active: null, paths: [...new Set([...overlay.paths, event.path])].slice(-256) };
+          } else if (event.type === "traversal") {
+            overlay = { ...overlay, traversals: [...overlay.traversals, { source: event.source, target: event.target }].slice(-256) };
+          }
+          publish();
+        }, controller.signal);
+        if (flight.current !== controller) return;
+        // Only accept the terminal payload after the whole transport ended cleanly.
+        const completed = final as QAResult | null;
+        if (!completed) throw new Error("Answer connection interrupted. Please retry.");
+        if (completed.ok) {
+          setResult(completed);
+          overlay = { paths: completed.retrieval.files.map(f => f.path), active: null, traversals: [], pending: false };
+          publish();
+        } else { setError(completed.error); overlay = EMPTY_OVERLAY; publish(); }
+      } catch (error) {
+        if (flight.current !== controller) return;
+        setError(error instanceof Error ? error.message : "Could not answer. Please retry.");
+        overlay = EMPTY_OVERLAY; publish();
+      } finally {
+        if (flight.current === controller) { flight.current = null; setPending(false); setDraft(""); }
       }
-    });
+    })();
   };
 
   const handleForm = (e: FormEvent) => {
@@ -130,6 +192,7 @@ export function QAPanel({ analysisId, publicationId, onReveal, isPath }: Props) 
           <input
             id="repo-qa-input"
             type="text"
+            maxLength={2000}
             value={question}
             onChange={(e) => setQuestion(e.target.value)}
             placeholder="e.g. How does authentication work?"
@@ -169,7 +232,13 @@ export function QAPanel({ analysisId, publicationId, onReveal, isPath }: Props) 
 
       {isPending && (
         <div className="rounded-[3px] border border-line bg-raised/30 px-3 py-3">
-          <p className="text-fg-muted">Grounding question and verifying source code citations…</p>
+          <div className="flex items-center justify-between gap-2" role="status" aria-live="polite">
+            <span>{({ searching: "Finding repository evidence…", reading: "Reading source windows…", generating: "Writing answer…", verifying: "Checking citations and source version…" })[stage]} · {elapsed}s</span>
+            <button type="button" onClick={stop} className="text-accent hover:underline">Stop</button>
+          </div>
+          <p className="mt-1 text-[10px] text-fg-muted">{activity.paths.length} files read{activity.active ? " · " + activity.active : ""}</p>
+          {activity.paths.length > 0 && <ul className="mt-2 max-h-24 overflow-y-auto font-mono text-[10px] text-fg-muted" aria-label="Files read">{activity.paths.slice(-5).map(path => <li key={path} className="truncate" title={path}>{path}</li>)}</ul>}
+          {draft && <div className="mt-3 border-t border-line pt-2"><p className="mb-1 text-[10px] text-fg-muted">Draft — verification pending</p><p className="whitespace-pre-wrap break-words">{draft}</p></div>}
         </div>
       )}
 

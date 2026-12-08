@@ -1,5 +1,18 @@
 # Feature catalogue
 
+### Live Q&A — implemented; browser acceptance pending (2026-12-08)
+
+The Q&A panel shows real retrieval/read stages, elapsed time, five recent file
+paths and Stop. Evidence files/folders glow on the map; only real indexed
+expansions animate existing edges, with reduced-motion support. Provisional
+answer text streams without clickable citations; only the final verified answer
+activates source links. Cached answers have no simulated typing. Aborted or
+failed streams discard drafts. Uses the same question service and authenticated
+publication fences, with bounded POST/NDJSON transport. Local mock, graph,
+retrieval/publication/citation regressions, budgets, types, lint and build are
+verified; live provider and browser acceptance are not claimed.
+
+
 Development convenience: `pnpm dev` checks/applies pending matching local
 Supabase migrations before launching Next. `pnpm dev:docker` runs the existing
 bootstrap before starting the app. Hosted migrations remain manual. Windows
@@ -181,11 +194,18 @@ draws the boxes and the edges between them.
 **The problem it solves.** A thousand files is a thousand nodes, which is not a
 map.
 
-**How it works internally.** `lib/graph/fold.ts` raises a threshold until at
-most `MAX_GROUPS` (24) groups remain, merging directories with too few files
-into their parent. `lib/graph/view.ts` projects that onto the canvas: a group
-is a folded box until opened, and a scrolling panel of rows after. Rows are
-ranked by fan-in. Labels are the shortest unique trailing path segment.
+**How it works internally.** `lib/graph/fold.ts` targets 24 groups, merging
+sparse directories only within their top-level folder. Actual root files remain
+separate; more than 24 boundaries are preserved rather than flattened.
+`lib/graph/view.ts` projects groups into folded boxes or open panels. Folder
+labels show full directory paths; file rows use shortest unique labels and are
+ranked by fan-in. Dashed top-level containers show folder membership while
+arrows retain real dependency endpoints. Expansion remains additive.
+
+The 2026-12-08 hierarchy revision passes 20 graph regressions and a read-only
+replay of the 71-file analysis, including sparse and many-root cases. The user
+reviewed the local preview and approved the new boundaries for this change;
+this does not establish cross-platform browser coverage.
 
 **Files.** `lib/graph/fold.ts`, `view.ts`, `labels.ts`, `components/map/`.
 

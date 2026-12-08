@@ -10,6 +10,17 @@ import { CategorySwatch } from "./swatch";
 
 export type FoldedNode = Node<FoldedObject, "folded">;
 export type PanelNode = Node<PanelObject, "panel">;
+export type FolderBoundaryNode = Node<{ dir: string; label: string }, "folder-boundary">;
+
+export function FolderBoundaryNodeView({ data }: NodeProps<FolderBoundaryNode>) {
+  return (
+    <div className="pointer-events-none size-full rounded-lg border border-dashed border-fg-muted/50" title={data.dir}>
+      <div className="px-6 pt-3 font-mono text-[14px] font-semibold text-fg-muted">
+        {data.label}<span className="ml-2 text-[11px] font-normal">{data.dir === "." ? "repository level" : "top-level folder"}</span>
+      </div>
+    </div>
+  );
+}
 
 // Actions and selection come through context rather than node data, so node
 // data stays the plain view object and React Flow never diffs a fresh closure.
@@ -24,6 +35,8 @@ export const MapActions = createContext<{
   /** Reports what the pointer is over, so the detail pane can mark it too. */
   hover: (hover: Selection) => void;
 }>({ close: () => {}, selectFile: () => {}, scroll: () => {}, hover: () => {} });
+
+export const MapQA = createContext<{ paths: ReadonlySet<string>; counts: ReadonlyMap<string, number>; active: string | null }>({ paths: new Set(), counts: new Map(), active: null });
 
 export const MapSelection = createContext<{
   selection: Selection;
@@ -48,6 +61,7 @@ const HOVER_RING = "shadow-[inset_0_0_0_1px_var(--accent)]";
 const anchor = "!size-px !min-h-0 !min-w-0 !border-0 !bg-transparent";
 
 export function FoldedNodeView({ id, data }: NodeProps<FoldedNode>) {
+  const qa = useContext(MapQA);
   const { hover } = useContext(MapActions);
   const { highlight, hovered, focus, category } = useContext(MapSelection);
   const key = endpointKey(id, null);
@@ -66,6 +80,7 @@ export function FoldedNodeView({ id, data }: NodeProps<FoldedNode>) {
     >
       <Handle type="target" position={Position.Left} className={anchor} isConnectable={false} />
       <span className="truncate font-mono text-[14px] leading-[20px] text-fg">{data.label}</span>
+      {qa.counts.has(id) && <span className="px-2 text-[10px] text-accent">{qa.counts.get(id)} evidence {qa.counts.get(id) === 1 ? "file" : "files"}</span>}
       <Meta
         fileCount={data.fileCount}
         fanIn={data.fanIn}
@@ -78,6 +93,7 @@ export function FoldedNodeView({ id, data }: NodeProps<FoldedNode>) {
 }
 
 export function PanelNodeView({ id, data }: NodeProps<PanelNode>) {
+  const qa = useContext(MapQA);
   const { close, selectFile, scroll, hover } = useContext(MapActions);
   const { selection, highlight, hovered, focus, category } = useContext(MapSelection);
   const selected = selection?.kind === "group" && selection.id === id;
@@ -147,7 +163,7 @@ export function PanelNodeView({ id, data }: NodeProps<PanelNode>) {
           const rowSelected = selection?.kind === "file" && selection.path === row.path;
           const rowHovered = hovered === endpointKey(id, row.path);
           return (
-            <li key={row.path} className="relative" style={{ height: ROW_HEIGHT }}>
+            <li key={row.path} data-qa={qa.active === row.path ? "reading" : qa.paths.has(row.path) ? "read" : undefined} className="relative" style={{ height: ROW_HEIGHT }}>
               <Handle id={row.path} type="target" position={Position.Left} className={anchor} isConnectable={false} />
               <button
                 type="button"

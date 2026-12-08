@@ -94,7 +94,7 @@ await check("old and candidate annotations are not reused and convention has pre
   state.roles=[{role:"controller",source:"convention"}];
   assert.equal((await loadFileInput(db,analysisId,"src/app.ts",pin))?.input.role,"controller");
   assert.equal(state.reads,1);
-  assert((await loadFolderInput(db,analysisId,".",pin))?.files.every(file=>file.role==="controller"));
+  assert((await loadFolderInput(db,analysisId,"src",pin))?.files.every(file=>file.role==="controller"));
 });
 await check("invalid managed annotations and embedded model roles reject", async () => {
   const { db,state } = fixture();

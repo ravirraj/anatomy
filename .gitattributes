@@ -1,3 +1,6 @@
 # Line-ending rules for parser test fixture repositories
 fixtures/declared-entries/repo/** text eol=lf
 fixtures/polyglot-manifests/repo/** text eol=lf
+
+# Executed by Linux through its shebang, including from Windows checkouts.
+docker/docker-loopback.mjs text eol=lf

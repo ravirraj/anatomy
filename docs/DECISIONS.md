@@ -535,7 +535,31 @@ with the app stopped during migrations and no Docker socket added to the app.
 Hosted development still starts without automatic migration. No reset/repair.
 See [DEV_STARTUP_MIGRATIONS.md](DEV_STARTUP_MIGRATIONS.md).
 
+### D18. Live Q&A exposes bounded activity and provisional text; verification remains final
+
+Adopted 2026-12-08, user-approved full feature on `feature/qa-live-progress`.
+A POST/NDJSON route reuses the question service and ordinary authenticated RLS
+clients. One request carries real retrieval activity, content deltas and a final
+result; no polling jobs, new persistence or dependencies. Drafts are plain text,
+labelled pending verification, and never activate citation links. The same
+publication/evidence checks gate final results and cache writes. Missing stream
+termination, truncation, invalid citations and cancellation refuse the draft.
+Cache hits return directly. Indexed expansion events animate only exact real
+edges after projection; independently retrieved nodes do not imply a traversal.
+Bound request/frame/queue/draft sizes; respect reduced-motion preferences.
+See [spec](specs/qa-live-progress.md). Browser acceptance remains pending.
+
 ## Pending (unresolved — do not decide unilaterally)
+
+Graph hierarchy clarification (2026-12-08, explicitly approved): preserve real
+top-level directory boundaries generically, without hardcoding names. Sparse
+files may fold within a boundary but never into a fictitious repository-root
+group. The 24-group target yields to the minimum number of real boundaries.
+Show full folder paths and dashed containment wrappers; wrappers have no import
+handles and introduce no graph edges. Existing full-context expansion/emphasis
+and manual-zoom behavior remain. This supersedes only the earlier root-folding
+and abbreviated folder-label policy, not the rejection of filtered/tree views.
+Specification: [graph-hierarchy.md](specs/graph-hierarchy.md).
 
 | # | Decision | Where it is discussed |
 |---|---|---|
@@ -549,6 +573,20 @@ See [DEV_STARTUP_MIGRATIONS.md](DEV_STARTUP_MIGRATIONS.md).
 | P8 | **Adapter-to-persistence seam integration** — architecture approved as D15. Producer Batch 3 integrates JS/TS SemanticFacts into managed production ingestion. Batch 4 uses the same serving identity across retrieval, citations and answer caching, and feeds validated declaration locations to the existing retrieval engine. IR stays outside ingestion. | [PROJECT_STATE.md](PROJECT_STATE.md), [architecture.md](architecture.md) |
 
 ## Historical (context for earlier work)
+
+Q&A output budgets (2026-12-08): retain the conservative unknown-model ceiling
+and reject/cache no truncated completion. Forward existing explicit budget
+overrides into Docker without inventing model capabilities or changing private
+configuration. Prompt v5 prefers concise answers; errors report the effective
+cap instead of leaving the 3,500-token task target open to interpretation.
+No automatic retry or larger default generation allowance was introduced.
+
+Q&A metadata guidance (2026-12-08): packaging must distinguish a parsed manifest
+declaration from an authorized filename citation. Rendering reuses the existing
+stored/rendered/same-analysis manifest gate; prompt v4 tells generation to omit
+metadata-only paths unless source evidence was retrieved. F5 remains unchanged:
+textual presence alone never authorizes a citation. No verifier relaxation,
+automatic retry or source-storage redesign is part of this correction.
 
 - **Deterministic planning without an extra LLM call** — the planner uses
   `extractQueryTokens`, `tokenVariants` and onboarding patterns only

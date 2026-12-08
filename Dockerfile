@@ -11,6 +11,8 @@ COPY --from=docker-cli /usr/local/bin/docker /usr/local/bin/docker
 RUN npm install --prefix /opt/supabase supabase@2.121.0
 ENV PATH="/opt/anatomy-bin:/opt/supabase/node_modules/.bin:${PATH}"
 COPY --chmod=755 docker/docker-loopback.mjs /opt/anatomy-bin/docker
+# Existing Windows checkouts may still have CRLF before Git refreshes the file.
+RUN sed -i 's/\r$//' /opt/anatomy-bin/docker
 COPY supabase ./supabase
 COPY docker/bootstrap.mjs docker/forward-port.mjs ./docker/
 ENTRYPOINT ["node", "docker/bootstrap.mjs"]

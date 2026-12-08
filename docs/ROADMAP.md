@@ -1,5 +1,13 @@
 # Roadmap
 
+Live Q&A (2026-12-08): implementation on `feature/qa-live-progress` extends
+Phase 6 interaction with real retrieval activity, graph evidence highlights,
+indexed expansion animation, cancellation and provisional answer streaming.
+Authenticated transport and final citation/publication/cache fences reuse the
+existing question pipeline. Local mock/terminal checks pass; browser acceptance
+remains pending. This does not declare a new delivery phase complete.
+
+
 The public-facing view. For the authoritative task list, see
 [TODO.md](../TODO.md); for what is true *right now* — branch, uncommitted
 work, next approved task — see [PROJECT_STATE.md](PROJECT_STATE.md).
@@ -10,6 +18,29 @@ real parsing, with answers that cite the code. This is where it is going.
 The accepted Phase 6 small-repository Local MVP now has a Docker
 development setup. The [Docker development guide](DOCKER_DEVELOPMENT.md)
 tracks container and browser verification separately.
+
+Generic graph hierarchy (2026-12-08): implemented on `fix/graph-hierarchy`,
+after checkpoint commit `295e789` for the existing startup/Q&A fixes. Sparse
+folders stay inside top-level boundaries, root membership is honest, full
+directory labels retain context and dashed containment is separate from import
+arrows. Twenty graph checks and read-only real-data replay pass. The user
+reviewed the local preview and approved committing it; no push/merge or further
+delivery phase is authorized.
+
+Output-cutoff diagnosis (2026-12-08): Docker now forwards existing optional
+model-budget settings, cutoff diagnostics name the actual request cap, and
+prompt v5 prefers concise complete answers. Limits and truncation rejection
+remain unchanged. Mock-provider/config checks are distinct from live demo
+readiness, which remains unverified.
+
+Q&A guidance correction (2026-12-08): rendered manifest metadata now labels
+bare-path citation permission using the existing verifier gate. Prompt v4
+directs answers away from metadata-only filenames. Verification rules stay
+unchanged; live browser/model retest remains pending. No new delivery phase.
+
+Windows startup fix (2026-12-08): pin the executable Docker wrapper to LF and
+normalize it in the bootstrap image, preventing a CRLF `node\r` interpreter
+failure. This changes packaging only; no new phase or database change.
 
 Development documentation (2026-12-08): the README offers two short quick starts;
 the detailed [without-Docker hosted Supabase guide](HOSTED_DEVELOPMENT.md)

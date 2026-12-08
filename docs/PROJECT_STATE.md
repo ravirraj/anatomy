@@ -1,5 +1,58 @@
 # Project state
 
+## Active work — live Q&A (2026-12-08)
+
+User approved the full live-progress feature and a new child branch. Current
+branch: `feature/qa-live-progress`, based on `fix/graph-hierarchy` at
+`44cf7ee` (verified with Git). The earlier graph commit is complete. The user
+authorized committing this live Q&A checkpoint on 2026-12-08. This commit includes
+the feature and its verification records; push and merge are not authorized.
+Pre-commit HEAD: `44cf7ee`; the resulting commit ID is obtained from Git.
+Preserve untracked `.claude/settings.local.json`. Earlier authorization and
+branch notes below are historical and superseded by this section.
+
+Implemented: one shared question service for the existing action and an
+organization-authenticated POST/NDJSON route; real source-window read and
+indexed expansion events; elapsed status/Stop; exact file/folded-folder glow;
+real projected dependency-edge animation with reduced-motion support;
+noninteractive provisional answer chunks; verified final citation links.
+Only the final retrieval evidence stays highlighted. Cache hits have no fake
+streaming. Cancel, stale publication, invalid citations, cutoff and incomplete
+stream endings fail closed. No schema/dependency/model configuration change.
+The route compares Origin to the public Host (not Next's Docker bind address),
+requires JSON, limits body/question/frame/queue/draft sizes and propagates abort.
+Spec/policy: [live Q&A](specs/qa-live-progress.md), deep/dependency/impact/none.
+
+Evidence: the mock stream regression first fails on absent chunks against the
+old implementation, then passes. Eight transport/projection cases pass;
+20 existing graph cases pass; retrieval (including actual read/expansion hooks),
+mock provider, publication Q&A, Q&A, retrieval-loop, citations and prompt
+hardening pass. Publication turnover after streaming and aborted drafts cannot
+write cache in the local regression. All four budget suites pass. Production
+build and standalone typecheck pass; lint has 0 errors/55 existing warnings.
+Build has three existing parser filesystem tracing warnings. Full test command
+still fails at unchanged class-methods/express-routes CRLF byte/hash fixtures;
+no baseline was rewritten. No live model request or browser acceptance claimed.
+
+Local preview uses a source overlay on the running Docker image after exact
+checks of dependency maps and lockfile SHA-256, not a fresh dependency install.
+Only the app is recreated; no migrations or backend changes. Browser acceptance
+remains the user's: refresh, ask an uncached question, inspect stages/files/glow,
+stop/retry and check final links. Exact next task: user review of this preview;
+fix any observed feature bug within this approved scope. Commit is authorized
+for this checkpoint only; push/merge require a new explicit request. Runtime and final verification details are below.
+
+Final preview: source image refreshed after the Docker-origin correction;
+`docker compose --env-file .env.docker.local up --no-deps --force-recreate --wait -d anatomy`
+reports Healthy. Final standalone typecheck/build/lint and `test:qa-progress`
+pass; documentation check resolves 350 links across 47 Markdown files. No
+browser/provider request was used for acceptance. The full test command was
+rerun after the last transport change and still reports only the same two
+fixture mismatches before it can reach later suites (run separately above).
+Targeted verification VERDICT: PASS.
+Full-suite VERDICT: FAIL -- pre-existing CRLF fixture byte/hash mismatches.
+
+
 **The first document every agent reads, and the first one every agent must
 re-verify.** It records what is true right now: current stage, Git state,
 uncommitted work, the exact next approved task, and blockers. It is updated
@@ -15,6 +68,139 @@ file is listed alongside the claim).
 ---
 
 ## 1. Current stage
+
+**Latest approved implementation — generic graph hierarchy (2026-12-08):**
+Branch `fix/graph-hierarchy`; implementation starts from checkpoint `295e789`
+(existing Docker/Q&A fixes, committed at the user's request; no push). The user
+reviewed the graph preview, said it looks good and authorized this graph commit.
+Sparse folders retain top-level boundaries, nested files cannot
+enter root, folder cards show full paths, and dashed React Flow parents show
+containment separately from dependency arrows. The 24-group target is soft
+where real top-level boundaries require more nodes. There are no hardcoded
+project names, fake dependency edges, database writes or new dependencies.
+Behavior/acceptance contract: [graph-hierarchy spec](specs/graph-hierarchy.md).
+Planning policy: compact / dependency / impact / delegation none.
+
+Evidence: four membership/label regressions fail before the implementation;
+20/20 final graph tests pass including existing expansion/emphasis invariants,
+root-only, sparse nesting, duplicate names, 33 top-level folders, containment
+and non-overlap. Read-only current-analysis replay retains 71 file memberships,
+18 groups and 49 projected connections in `client`/`server` scopes; the server
+entry now belongs to `server` with no invented root group (42 ms sampled layout).
+Typecheck, all four budget suites and production build pass; lint 0 errors /
+55 existing warnings. Build retains three existing dynamic-filesystem tracing
+warnings. Full `pnpm test` still fails on the pre-existing `class-methods` and
+`express-routes` fixture CRLF/hash mismatches; no snapshots or fixtures changed.
+No real model call. Final documentation check resolves 346 relative links
+across 46 Markdown files; diff hygiene passes. Standard Docker rebuild was
+stopped after slow registry downloads/timeouts invalidated the dependency layer
+on a scripts-only package.json change. A source preview image was built instead
+from the verified running app image: dependency/devDependency maps and lockfile
+SHA-256 exactly matched the checkout, so no dependency changes were introduced.
+This is a preview build, not a claim that a fresh network-dependent Docker
+installation completed. Local production build remains independently verified.
+The app was recreated from the preview image without migrations and is healthy.
+The user reviewed the preview and approved committing it; no cross-platform
+browser coverage is claimed. No rerun of repository analysis is required.
+
+Changed graph files: `lib/graph/{fold,view}.ts`,
+`components/map/{layout.ts,nodes.tsx,dependency-map.tsx}`, `package.json`,
+`scripts/test-graph-hierarchy.ts`, this file, roadmap, decisions, architecture,
+features and `docs/specs/graph-hierarchy.md`. Preserve untracked
+`.claude/settings.local.json`. Commit only the reviewed graph files; no further
+implementation, push or merge is authorized. Prior commit restrictions below
+describe earlier checkpoints.
+
+**Current authorization — graph hierarchy branch (2026-12-08):** user requested
+a relevant new branch, committing existing fixes, then implementing the generic
+graph hierarchy correction. Working branch is `fix/graph-hierarchy`, created
+from `main` at `f63cdbe`. Existing Docker CRLF, metadata citation guidance and
+output-budget wiring/diagnostic changes below are the approved checkpoint
+commit. Prior notes saying commit is unauthorized are historical. No push or
+merge is authorized, and no attribution trailer is requested.
+
+Pre-commit verification remains as recorded below: startup, mock provider,
+manifest/Q&A, budget and prompt-hardening checks pass; typecheck/lint pass;
+full tests hit the unchanged fixture CRLF mismatch. Preserve untracked
+`.claude/settings.local.json`. Next approved task: generic graph boundaries,
+honest root grouping and directory context, without hardcoded folder names or
+removing existing dependency relationships. Graph implementation will follow
+the checkpoint commit and have separate tests/documentation.
+
+**Latest task — Q&A output cutoff diagnosis (2026-12-08):**
+User reports a `length` termination before tomorrow's presentation. Actual
+logs confirm rejection; configured model is on the unknown-model profile,
+so Q&A requests at most 1,500 output tokens despite its 3,500 task target.
+Compose previously did not forward the two existing optional model-budget
+settings. A real Compose render with temporary test values demonstrates the
+failure before the fix and successful forwarding afterward; blank settings
+still preserve fallback behavior. No private env, provider account, model
+selection, default safety limit or credential was changed.
+
+Prompt v5 requests concise complete answers by default. Provider errors/logs
+now expose the effective request cap; termination and citation rejection stay
+unchanged. New cutoff diagnostic test fails before the fix, then passes against
+a local mock endpoint; prompt hardening 30/30 and all four budget suites pass.
+Typecheck passes. Full `pnpm test` still fails at the previously documented
+fixture CRLF/hash checks; no fixture baseline was changed. Lint passes (0 errors
+/ 55 warnings); 343 links and diff hygiene pass. App image rebuilt/recreated
+without migrations and is healthy. A no-request runtime probe confirms prompt
+v5 with fallback output cap still 1,500; private provider limits were not guessed
+or changed. No real AI-service requests or model/browser success claimed.
+Next task: demonstration rehearsal with a provider the presenter is eligible
+to use; current configuration can still hit the output cap. Preserve all earlier local
+Docker/citation fixes. No commit or push authorized for this task.
+
+**Latest approved investigation/fix — metadata-only manifest citations (2026-12-08):**
+Real app logs reproduce the screenshot's `server/package.json` rejection for
+the active `ravirraj/code-nexus` analysis. Read-only DB inspection finds both
+client/server manifest metadata on its active publication but no corresponding
+source `files` rows. The existing verifier correctly refuses these bare paths;
+its acceptance, quarantine, analysis ownership and line-window rules are unchanged.
+Packaging now labels bare-filename permission using that same grounding function,
+and Q&A prompt v4 tells generation to omit metadata-only filenames unless the
+source was actually retrieved. No blanket manifest allowlist, source backfill,
+automatic generation retry or extra provider request was introduced. New prompt
+version invalidates old prompt caches. Earlier Docker CRLF fix stays uncommitted.
+
+Four new regression checks fail before this guidance (missing permission labels
+and generation instruction), then all 28 manifest checks pass. Packaging 231/231,
+prompt hardening 29/29, citation verifier, citation-context integration and Q&A
+suites pass. Typecheck and all four budget suites pass. Full `pnpm test` still
+fails at the two previously documented fixture CRLF/hash mismatches; no fixture
+or expected output was edited. Lint passes (0 errors / 55 warnings), and 343
+documentation links plus diff whitespace checks pass. The app image was rebuilt
+and recreated without migrations; container is healthy. A diagnostic attempt
+to call the authenticated serving-snapshot RPC with the admin/service client
+was rejected (`rpc-failure`); it was not bypassed and does not verify the
+authenticated browser flow. No database writes/migrations or commit/push.
+Next task: user refreshes and retries the browser question. Actual model/browser
+success is not yet claimed; a model that ignores guidance is still rejected.
+
+**Latest approved fix — Windows Docker wrapper CRLF (2026-12-08):**
+The user's `pnpm dev:docker` builds successfully but bootstrap fails because
+Linux reads the wrapper's interpreter as `node\r`. Observed local first-line
+bytes end in `0D-0A`; a disposable existing bootstrap image reproduces the
+exact error. A new startup regression fails before the fix (9 pass / 1 fail).
+Git now pins `docker/docker-loopback.mjs` to LF; the current working copy is
+normalized, and Dockerfile also normalizes the installed wrapper for existing
+Windows checkouts. Troubleshooting and roadmap record this targeted fix.
+No database, schema, credential or dependency changes, no commit/push.
+Git at start: `main` at `f63cdbe`, clean tracked tree; unrelated untracked
+`.claude/settings.local.json` preserved.
+Verification after fix: startup tests 10/10 pass; bootstrap image builds; its
+actual wrapper executes `--version` successfully (Docker 28.5.2). A disposable
+Linux container also injects CRLF, observes failure, then runs the exact
+Dockerfile normalization command and successfully executes the wrapper.
+`corepack pnpm typecheck` passes; lint passes (0 errors / 56 existing warnings).
+`corepack pnpm test` FAILS in parser fixtures (`class-methods`, `express-routes`)
+because this Windows main checkout has `i/lf w/crlf` fixture sources. No fixture
+or baseline was edited; a sampled fixture's Git-normalized hash matches HEAD.
+The focused startup suite completes before that unrelated full-suite failure.
+343 documentation links resolve and `git diff --check` passes. Budgets unchanged.
+Next task: user reruns `pnpm dev:docker`; full stack startup/migrations were not
+executed by this fix. The existing fixture checkout line-ending issue remains
+outside the targeted Docker fix. No commit or push authorized for this change.
 
 **Documentation integration authorized (2026-12-08):** user explicitly requested
 commit, push and merge into `main`. Pre-commit HEAD is `c27a253`; fetched
