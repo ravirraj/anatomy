@@ -9,12 +9,47 @@ after every approved subphase (see the maintenance rules in
 If this document and the repository disagree, the repository is right — fix
 this document and record what differed.
 
-**Last updated: 2026-12-02** (verification of every factual claim in this
+**Last updated: 2026-12-08** (verification of every factual claim in this
 file is listed alongside the claim).
 
 ---
 
 ## 1. Current stage
+
+**Latest approved task — README hosted development guide (2026-12-08):**
+Documentation only: a separate README section walks through native Node/pnpm,
+hosted Supabase migrations, Clerk, dedicated validator/annotation logins,
+environment configuration and manual workflow verification without Docker.
+It explicitly records the unverified hosted workflow and the current validator
+pooler-username incompatibility. No application, schema, credential, dependency
+or database changes; no hosted migrations were executed. Roadmap note updated.
+
+**Pre-commit Git state, re-verified 2026-12-08:** branch
+`phase6-language-adapters`, HEAD `95f56d9` (`docs: remove trailing whitespace in
+FINAL_MAINTAINABILITY_REVIEW.md`). The index was empty and only
+`.claude/settings.local.json` was untracked before this task. Earlier claims
+below that Phase 6/7 changes remain uncommitted describe historical checkpoints,
+not the current checkout. This task modifies only `README.md`, this file and
+`docs/ROADMAP.md`; unrelated local settings are preserved. The user subsequently
+explicitly authorized committing and pushing these three documentation files.
+`git ls-remote` confirms the remote branch matches this pre-commit HEAD; no
+upstream is configured locally, so push explicitly to the same branch.
+
+**Verification:** README relative links and anchors resolve using
+`node scripts/check-links.mjs`; initial `git diff --check` passed. The default
+PATH pnpm is 11.25.0 and attempted an automatic dependency reinstall before
+running scripts, then aborted with `ERR_PNPM_ABORTED_REMOVE_MODULES_DIR_NO_TTY`.
+Cached project-pinned pnpm 10.32.1 is available through elevated Corepack.
+Final checks with `corepack pnpm`: full `test` exit 0; `typecheck` exit 0;
+`lint` exit 0 (0 errors, 56 existing warnings). Documentation check:
+339 relative links across 44 Markdown files resolve; `git diff --check` exit 0.
+No new regression test or failed-before demonstration applies to this prose-only
+change. No resource budgets changed; no database tests or migrations were run.
+Hosted infrastructure and startup remain unverified; an instruction document
+does not establish hosted compatibility or an 8 GB resource guarantee.
+**Exact next task:** commit these documentation changes, push to
+`origin/phase6-language-adapters` and verify the remote hash. Hosted setup,
+validator pooler support and runtime performance changes remain outside scope.
 
 **Latest approved task — automatic development migrations (2026-12-02):**
 `pnpm dev` loads Next's development environment, verifies the configured local

@@ -32,6 +32,205 @@ It rebuilds, applies pending migrations through the existing bootstrap, and
 starts the app only after bootstrap succeeds. Docker-only equivalents are in
 the guide. Plain container restart does not run the migration check.
 
+## Without Docker: local app with hosted Supabase
+
+This setup runs Next.js directly on your computer and uses Supabase Cloud for
+Postgres, the Data API and Realtime. Docker is not needed for daily app startup.
+Repository fetching, parsing and independent validation still run on your
+computer: this reduces local backend overhead, but does not establish an 8 GB
+memory guarantee. Start with small repositories and one analysis at a time.
+
+**Verification status:** these instructions follow the current code, but the
+complete hosted workflow has not been verified. Check the database connection
+requirement below before setting up accounts or applying migrations.
+
+### 1. Check requirements and database connectivity
+
+Install Git, Node.js 24 (the Docker setup pins 24.21.0), and pnpm 10.32.1.
+Use a terminal to confirm `git --version`, `node --version` and `pnpm --version`.
+You also need internet access, a Supabase development project, a Clerk
+development application and an AI provider key for AI features.
+
+The independent publication validator needs a **direct PostgreSQL connection**
+to Supabase Cloud, not just the HTTPS project URL. Supabase's direct endpoint
+normally requires IPv6; its paid IPv4 add-on is another option. Copy the direct
+host from the project's **Connect** dialog. On Windows, check it with:
+
+```powershell
+Test-NetConnection db.YOUR_PROJECT_REF.supabase.co -Port 5432
+```
+
+Replace the placeholder with your actual direct host. If `TcpTestSucceeded` is
+false, resolve network reachability before continuing. A successful TCP check
+does not yet verify credentials or TLS.
+
+**IPv4-only limitation:** Supabase offers an IPv4-compatible session pooler,
+but this checkout's validator accepts only the exact username
+`anatomy_publication_validator_login`. It currently rejects the pooler's
+`anatomy_publication_validator_login.PROJECT_REF` username. Do not substitute
+the pooler URL and assume analysis will work; supporting that path requires a
+separate code change. See [Supabase connection options](https://supabase.com/docs/guides/database/connecting-to-postgres).
+
+### 2. Clone and install
+
+The commands below use PowerShell on Windows. Select the same Git branch your
+team is developing before installing dependencies or applying migrations.
+
+```powershell
+git clone https://github.com/ravirraj/anatomy.git
+cd anatomy
+git branch --show-current
+pnpm install --frozen-lockfile
+Copy-Item .env.example .env.local
+```
+
+For an existing checkout, keep your existing `.env.local` instead of overwriting
+it. It is gitignored; never commit credentials.
+
+### 3. Create the hosted development database and apply migrations
+
+Create a **separate development project** in the
+[Supabase dashboard](https://supabase.com/dashboard). Save its database password
+privately. Use PostgreSQL 17, matching `supabase/config.toml`. From its API
+settings, copy the project URL, publishable key and
+server-only secret key. Use values from this same project throughout setup.
+
+Use the Supabase CLI version pinned by this repo's Docker setup. The following
+commands download/run the CLI without adding a project dependency or starting
+local containers. Inspect its help, log in, and link **the new development
+project**, replacing `YOUR_DEV_PROJECT_REF`:
+
+```powershell
+pnpm dlx supabase@2.121.0 --help
+pnpm dlx supabase@2.121.0 link --help
+pnpm dlx supabase@2.121.0 db push --help
+pnpm dlx supabase@2.121.0 login
+pnpm dlx supabase@2.121.0 link --project-ref YOUR_DEV_PROJECT_REF
+pnpm dlx supabase@2.121.0 db push --dry-run
+```
+
+Check the linked project and preview, then apply and inspect migration history:
+
+```powershell
+pnpm dlx supabase@2.121.0 db push
+pnpm dlx supabase@2.121.0 migration list
+```
+
+This applies the migrations from **your checked-out branch**, in order. Do not
+use a historical migration count as the target. If a migration fails, stop and
+investigate its error; do not reset the database, repair history or skip the
+migration to get past it. The hosted migration sequence remains unverified.
+See the [CLI migration reference](https://supabase.com/docs/reference/cli/supabase-db-push).
+
+### 4. Configure Clerk authentication and organizations
+
+Create or use a team-approved **Clerk development application**. Copy its
+publishable and secret keys from the same application, enable Organizations
+and at least one sign-in method, and add this custom session-token claim:
+
+```json
+{ "org_name": "{{org.name}}" }
+```
+
+Activate [Clerk's Connect with Supabase setup](https://dashboard.clerk.com/setup/supabase).
+In the hosted Supabase project, add **Clerk** under Authentication's
+**Third-Party Auth** providers using that Clerk instance's domain. The Clerk
+session must include `role: "authenticated"` and the active organization.
+Merge the `org_name` claim with existing token settings instead of replacing
+other required claims. Sign out and back in after changing token settings.
+
+Use the current [Clerk third-party authentication integration](https://supabase.com/docs/guides/auth/third-party/clerk),
+not the deprecated Supabase JWT-template integration. Editing local
+`supabase/config.toml` alone does not configure the hosted project's provider.
+
+### 5. Provision the dedicated database logins
+
+After migrations succeed, open **SQL Editor in the development project** as
+the database administrator. On a fresh project, run the following after
+replacing both password placeholders with different strong private passwords.
+If a role already exists, verify its configuration and use its existing
+credentials instead of dropping it. Keep this password-bearing SQL private.
+
+```sql
+CREATE ROLE anatomy_publication_validator_login
+  LOGIN INHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION
+  PASSWORD 'REPLACE_WITH_PRIVATE_VALIDATOR_PASSWORD';
+GRANT anatomy_publication_validator TO anatomy_publication_validator_login;
+
+CREATE ROLE anatomy_annotation_writer_login
+  LOGIN INHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION
+  PASSWORD 'REPLACE_WITH_DIFFERENT_PRIVATE_ANNOTATION_PASSWORD';
+GRANT anatomy_annotation_writer TO anatomy_annotation_writer_login;
+```
+
+Migrations create the authority roles granted above. The validator login is
+required for independently validating and sealing repository analyses; the
+annotation writer supports persisted AI file classifications. Each login must
+inherit only its corresponding authority. Do not grant either administrator
+privileges or use the administrator's database URL as an application login.
+
+### 6. Fill in `.env.local`
+
+Keep the route settings copied from `.env.example`, then fill these values in
+your editor. Replace placeholders; URL-encode special characters in database
+passwords before inserting them into connection URLs.
+
+```dotenv
+NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=YOUR_CLERK_DEVELOPMENT_PUBLISHABLE_KEY
+CLERK_SECRET_KEY=YOUR_CLERK_DEVELOPMENT_SECRET_KEY
+
+NEXT_PUBLIC_SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=YOUR_SUPABASE_PUBLISHABLE_KEY
+SUPABASE_SECRET_KEY=YOUR_SUPABASE_SERVER_SECRET_KEY
+
+ANATOMY_PUBLICATION_VALIDATOR_DATABASE_URL=postgresql://anatomy_publication_validator_login:URL_ENCODED_VALIDATOR_PASSWORD@db.YOUR_PROJECT_REF.supabase.co:5432/postgres
+ANATOMY_ANNOTATION_DATABASE_URL=postgresql://anatomy_annotation_writer_login:URL_ENCODED_ANNOTATION_PASSWORD@db.YOUR_PROJECT_REF.supabase.co:5432/postgres
+
+LANGSMITH_TRACING=false
+```
+
+Both database transports enforce verified TLS for remote hosts. Their URLs
+must have **no query string**, including no `?sslmode=require`. If the endpoint
+needs a CA outside Node's default trust store, supply the certificate's PEM
+text through `ANATOMY_PUBLICATION_VALIDATOR_DATABASE_CA` and
+`ANATOMY_ANNOTATION_DATABASE_CA` as appropriate; do not disable verification.
+
+For AI, use the team's working provider configuration: copy its `AI_BASE_URL`,
+`AI_API_KEY`, `AI_MODEL_EXPLAIN`, `AI_MODEL_CLASSIFY` and `AI_MODEL_QUESTION`
+values into `.env.local`, or configure `OPENAI_API_KEY` for the default provider.
+Use your own authorized key. Consult [`.env.example`](.env.example) for optional
+custom model limits. Never give secret keys a `NEXT_PUBLIC_` prefix.
+
+Remove any Docker-only `ANATOMY_SUPABASE_INTERNAL_URL` override from your host
+environment: it must not send server requests to an old local container.
+Likewise, remove old shell overrides that would replace the hosted values in
+`.env.local`. This workflow reads `.env.local`, not `.env.docker.local`.
+
+### 7. Start and verify the full workflow
+
+```powershell
+pnpm dev
+```
+
+For a hosted API, startup reports **Hosted Supabase configured: automatic
+migrations skipped**. Open <http://localhost:3000>, sign in, select/create an
+organization and analyse `github.com/sindresorhus/p-limit`. Confirm analysis
+finishes, the map loads, a repository question returns an answer, and a source
+citation opens the highlighted lines. Also try a file explanation/classification
+to exercise the optional annotation connection. A working sign-in page alone
+does not verify the validator or the full hosted workflow.
+
+If analysis cannot finish, check the direct database connection, restricted
+validator login and TLS configuration. If authenticated reads fail, check
+Clerk's third-party provider and organization/role claims. AI failures require
+checking the selected provider's key, model access and quota.
+
+For daily work, use `pnpm dev` and stop it with **Ctrl+C**. After pulling schema
+changes, coordinate with the team and preview/apply pending hosted migrations
+explicitly using step 3. Do not run `supabase start` or `pnpm dev:docker` for
+this setup. Database integration suites documented as local/disposable checks
+are not a command to run against a shared hosted development database.
+
 ## The problem
 
 Codebases routinely contain code nobody on the team has read. An agent wrote it,

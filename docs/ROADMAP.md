@@ -11,6 +11,12 @@ The accepted Phase 6 small-repository Local MVP now has a Docker
 development setup. The [Docker development guide](DOCKER_DEVELOPMENT.md)
 tracks container and browser verification separately.
 
+Development documentation (2026-12-08): the README now has a separate
+[without-Docker hosted Supabase guide](../README.md#without-docker-local-app-with-hosted-supabase).
+It covers setup from scratch and explicitly records the unverified hosted
+workflow and current validator incompatibility with pooler usernames. No runtime
+or infrastructure change, no hosted migration and no new delivery phase.
+
 Phase 7 large-repository capacity, approved on 2026-11-22 ahead of opening the
 MVP PR, is verified for pinned `ravirraj/answerLoops` on Windows Docker Desktop.
 This approved priority supersedes the framework-adapter Phase 7 label in the
