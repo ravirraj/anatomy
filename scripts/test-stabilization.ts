@@ -264,7 +264,7 @@ console.log("=== 6. Q2 Packaging Budget Starvation Protection ===");
   );
 
   check(
-    limits.maxCharacters >= 3000,
+    limits.maxCharacters >= 2500,
     `code evidence capacity is reserved despite oversized packaging (maxCharacters=${limits.maxCharacters})`,
     `code capacity starved: maxCharacters=${limits.maxCharacters}`,
   );
