@@ -16,6 +16,56 @@ file is listed alongside the claim).
 
 ## 1. Current stage
 
+**Documentation integration authorized (2026-12-08):** user explicitly requested
+commit, push and merge into `main`. Pre-commit HEAD is `c27a253`; fetched
+`origin/main` is `dae4f07` (the previously merged MVP). The branch comparison
+contains only the earlier hosted guide documentation; no unrelated application
+changes will be introduced. Commit the five documentation files listed below,
+push `phase6-language-adapters`, then merge its documentation PR into `main`
+and verify remote refs. Preserve `.claude/settings.local.json`. Prior task
+notes saying no commit/push authorization describe the earlier review stage.
+
+**Latest approved task — clarify without-Docker instructions (2026-12-08):**
+The README's Without Docker text is shorter. `docs/HOSTED_DEVELOPMENT.md` now
+has five numbered steps, a table showing where credentials come from, and a
+shortcut for contributors joining an already-configured team. First-project
+migrations/logins, connection troubleshooting and advanced settings use
+collapsible sections; fresh-project setup is explicitly required before Clerk.
+Direct-connection limitations and unverified hosted status remain visible.
+Earlier uncommitted documentation changes below are preserved; HEAD is still
+`c27a253` on `phase6-language-adapters`. No application, database or dependency
+change, no commit or push. Final verification: `corepack pnpm test` and
+`corepack pnpm typecheck` exit 0; `corepack pnpm lint` exit 0 (0 errors,
+56 existing warnings). Link check resolves 343 relative links across 45 Markdown
+files; diff whitespace check passes. Four expandable sections have balanced
+opening/closing tags. No new behavior test or budget changes apply to prose.
+Next task: user review of the simpler instructions; hosted runtime validation
+and pooler support remain outside scope.
+
+**Earlier documentation reorganization (2026-12-08):**
+The detailed hosted setup moved to `docs/HOSTED_DEVELOPMENT.md`; the README now
+has short With Docker / Without Docker quick starts and links to full guides.
+The duplicate older Requirements/Getting started block was removed. Relative
+links were adjusted for the move; the documentation index and roadmap link to
+the new guide. Hosted compatibility limitations remain explicit. This is a
+documentation-only reorganization, with no runtime, schema or dependency change.
+
+**Git at start:** `phase6-language-adapters` at `c27a253` (the preceding hosted
+guide commit, already pushed and remote-verified in the preceding task).
+Index and tracked working tree were clean; `.claude/settings.local.json` was
+untracked and is preserved. This task changes `README.md`,
+`docs/HOSTED_DEVELOPMENT.md`, `docs/README.md`, `docs/ROADMAP.md` and this file.
+Verification after the reorganization: `corepack pnpm test` and
+`corepack pnpm typecheck` exit 0; `corepack pnpm lint` exit 0 (0 errors,
+56 existing warnings). `node scripts/check-links.mjs` resolves 343 relative
+links across 45 Markdown files; `git diff --check` exits 0. A deterministic
+comparison against `git show HEAD:README.md` confirms the detailed hosted guide
+was preserved exactly except its heading levels, back link and relative env-file
+link before the subsequent clarity rewrite above. No new behavior test or failed-before control applies to moving prose;
+budgets are unchanged. No new commit or push is authorized for this revision.
+**Exact next task:** review the simplified README and hosted guide. Hosted
+runtime validation and validator pooler support remain outside this task.
+
 **Latest approved task — README hosted development guide (2026-12-08):**
 Documentation only: a separate README section walks through native Node/pnpm,
 hosted Supabase migrations, Clerk, dedicated validator/annotation logins,

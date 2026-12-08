@@ -11,8 +11,11 @@ The accepted Phase 6 small-repository Local MVP now has a Docker
 development setup. The [Docker development guide](DOCKER_DEVELOPMENT.md)
 tracks container and browser verification separately.
 
-Development documentation (2026-12-08): the README now has a separate
-[without-Docker hosted Supabase guide](../README.md#without-docker-local-app-with-hosted-supabase).
+Development documentation (2026-12-08): the README offers two short quick starts;
+the detailed [without-Docker hosted Supabase guide](HOSTED_DEVELOPMENT.md)
+is separate to keep setup instructions in one place.
+The hosted guide uses five numbered steps, credential sources and collapsible
+first-project/advanced instructions, with a shortcut for existing team members.
 It covers setup from scratch and explicitly records the unverified hosted
 workflow and current validator incompatibility with pooler usernames. No runtime
 or infrastructure change, no hosted migration and no new delivery phase.

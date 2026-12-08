@@ -27,6 +27,7 @@ Everything written about Anatomy. Start at the top.
 | Document | What is in it | Read it when |
 |---|---|---|
 | [DOCKER_DEVELOPMENT.md](DOCKER_DEVELOPMENT.md) | Docker Compose setup, bootstrap, migrations, and troubleshooting | You are running Anatomy in Docker |
+| [HOSTED_DEVELOPMENT.md](HOSTED_DEVELOPMENT.md) | Setup from scratch without Docker, using hosted Supabase | You want to run the app locally with a cloud backend |
 | [DEV_STARTUP_MIGRATIONS.md](DEV_STARTUP_MIGRATIONS.md) | Migration-first native and Docker startup checks | You are modifying startup or migration behavior |
 | [LOCAL_MVP_V1.md](LOCAL_MVP_V1.md) | Native local setup runbook and Phase 6 small-repo MVP checkpoint | You are setting up native CLI dev or reviewing small-repo MVP |
 | [LARGE_REPOSITORY_VALIDATION.md](LARGE_REPOSITORY_VALIDATION.md) | Pinned `answerLoops` capacity, latency, and verification evidence | You want measured large-repository limits |
