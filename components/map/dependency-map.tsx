@@ -13,6 +13,8 @@ import {
 } from "@xyflow/react";
 import "@xyflow/react/dist/base.css";
 import { useEffect, useMemo, useState, useRef } from "react";
+import { EMPTY_OVERLAY, type QAOverlay } from "@/lib/qa/progress";
+import { projectQAOverlay } from "@/lib/graph/qa-overlay";
 import { directoryScope, type Folding } from "@/lib/graph/fold";
 import {
   categoryFocus,
@@ -29,6 +31,7 @@ import {
   FoldedNodeView,
   MapActions,
   MapSelection,
+  MapQA,
   PanelNodeView,
   FolderBoundaryNodeView,
   type FoldedNode,
@@ -46,6 +49,7 @@ const INITIAL_READABLE_ZOOM = 1;
 
 /** What the map draws and what it reports back. State lives with the caller, so the detail pane can drive the same selection. */
 export type MapControl = {
+  qaActivity?: QAOverlay;
   files: ParsedFile[];
   edges: Edge[];
   /** Roles the model gave files convention left unclassified, for the category focus. */
@@ -77,6 +81,7 @@ export function DependencyMap(props: MapControl) {
 }
 
 function MapCanvas({
+  qaActivity = EMPTY_OVERLAY,
   files,
   edges,
   modelRoles,
@@ -100,6 +105,7 @@ function MapCanvas({
   const width = useStore((s) => s.width);
   const height = useStore((s) => s.height);
   const view = useMemo(() => focusedView(files, edges, folding, open, selection, direction, depth), [files, edges, folding, open, selection, direction, depth]);
+  const qa = useMemo(() => projectQAOverlay(view, edges, qaActivity), [view, edges, qaActivity]);
   const { boxes, scopes } = useMemo(() => layoutWithScopes(view.objects, view.edges), [view]);
   const lit = useMemo(() => highlightFor({ ...view, edges: view.edges.filter(e => view.relatedEdges.has(e.id)) }, view.relations, selection), [view, selection]);
   const hovered = useMemo(() => hoverEndpoint(view, hover), [view, hover]);
@@ -121,11 +127,12 @@ function MapCanvas({
         if (!box) throw new Error(`No layout box for ${o.id}`);
         const scope = scopes.get(directoryScope(o.dir))!;
         const base = { id: o.id, parentId: scope.id,
+          className: qa.counts.has(o.id) ? "qa-evidence-node" : undefined,
           position: { x: box.x - scope.x, y: box.y - scope.y }, width: box.width, height: box.height };
         return o.kind === "folded" ? { ...base, type: "folded", data: o } : { ...base, type: "panel", data: o };
       }),
     ],
-    [view, boxes, scopes],
+    [view, boxes, scopes, qa],
   );
 
   const flowEdges = useMemo(
@@ -136,13 +143,14 @@ function MapCanvas({
         // Direction only gets colour once there's a selection for it to be
         // relative to: green flows into it, amber flows out of it.
         const related = view.relatedEdges.has(e.id);
-        const stroke = lit?.incoming.has(e.id) ? "var(--incoming)" : lit?.outgoing.has(e.id) ? "var(--outgoing)" : undefined;
+        const stroke = qa.traversed.has(e.id) ? "var(--accent)" : lit?.incoming.has(e.id) ? "var(--incoming)" : lit?.outgoing.has(e.id) ? "var(--outgoing)" : undefined;
         // Under a category, a line stays bright only when both of its ends do.
         const outOfFocus =
           focus !== null &&
           !(focus.endpoints.has(endpointKey(e.source, e.sourceHandle)) && focus.endpoints.has(endpointKey(e.target, e.targetHandle)));
         (stroke ? bright : dim).push({
           id: e.id,
+          className: qa.pending && qa.traversed.has(e.id) ? "qa-traversing" : undefined,
           source: e.source,
           sourceHandle: e.sourceHandle,
           target: e.target,
@@ -152,7 +160,7 @@ function MapCanvas({
             // Thickness says how many imports one line stands for, gently.
             strokeWidth: Math.min(2.5, 0.75 + Math.log2(e.count) / 3),
             stroke,
-            opacity: outOfFocus || (selection && !related) ? 0.15 : 0.65,
+            opacity: qa.traversed.has(e.id) ? 1 : outOfFocus || (selection && !related) ? 0.15 : 0.65,
           },
         });
       }
@@ -160,7 +168,7 @@ function MapCanvas({
       // not zIndex: a raised edge would also draw over the nodes.
       return [...dim, ...bright];
     },
-    [view, lit, focus, selection],
+    [view, lit, focus, selection, qa],
   );
 
   // All nodes remain on the canvas; readability takes precedence over fitting
@@ -216,7 +224,8 @@ function MapCanvas({
       </div>
       <div className="relative min-h-0 flex-1">
     <MapActions.Provider value={actions}>
-      <MapSelection.Provider value={selectionValue}>
+      <MapQA.Provider value={qa}>
+        <MapSelection.Provider value={selectionValue}>
         <ReactFlow
           nodes={nodes}
           edges={flowEdges}
@@ -236,6 +245,7 @@ function MapCanvas({
           onPaneClick={onDeselect}
         ><Controls showInteractive={false} /></ReactFlow>
       </MapSelection.Provider>
+        </MapQA.Provider>
     </MapActions.Provider>
       </div>
     </div>

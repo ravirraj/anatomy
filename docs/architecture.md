@@ -1,5 +1,19 @@
 # Architecture
 
+Live Q&A transport (2026-12-08): `lib/analysis/answer-question.ts` owns the
+shared question pipeline used by the server action and
+`app/api/analyses/[id]/question/route.ts`. The route authenticates user/org,
+checks Origin against Host (Next may use a Docker bind address in request.url),
+and sends bounded NDJSON events with disconnect cancellation. Normal authenticated
+Supabase clients, publication pins and all final evidence checks remain in place.
+Optional retrieval observers report real window reads and indexed expansions;
+model output deltas stay provisional until the existing citation/publication
+checks pass. No intermediate answer persistence. The client rejects incomplete
+streams and clears drafts on error/abort. A pure graph projection validates
+exact directed file edges before marking existing visible edges. Folded nodes
+count only matching files; progress never changes selection, folding or viewport.
+
+
 Development startup (2026-12-02): `scripts/dev.mjs` loads the installed Next
 environment and gates native Next startup on `scripts/dev-startup.mjs` local
 Supabase identity/migration checks. `scripts/dev-docker.mjs` gates Docker app

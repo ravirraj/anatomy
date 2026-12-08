@@ -1,5 +1,18 @@
 # Feature catalogue
 
+### Live Q&A — implemented; browser acceptance pending (2026-12-08)
+
+The Q&A panel shows real retrieval/read stages, elapsed time, five recent file
+paths and Stop. Evidence files/folders glow on the map; only real indexed
+expansions animate existing edges, with reduced-motion support. Provisional
+answer text streams without clickable citations; only the final verified answer
+activates source links. Cached answers have no simulated typing. Aborted or
+failed streams discard drafts. Uses the same question service and authenticated
+publication fences, with bounded POST/NDJSON transport. Local mock, graph,
+retrieval/publication/citation regressions, budgets, types, lint and build are
+verified; live provider and browser acceptance are not claimed.
+
+
 Development convenience: `pnpm dev` checks/applies pending matching local
 Supabase migrations before launching Next. `pnpm dev:docker` runs the existing
 bootstrap before starting the app. Hosted migrations remain manual. Windows

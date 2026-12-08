@@ -1,3 +1,4 @@
+import type { QAObserver } from "../qa/progress.ts";
 import { withinQuestionPublication, type QuestionPublication } from "../analysis/question-publication.ts";
 import { readComplete } from "../analysis/load.ts";
 import type { SemanticFactsV1 } from "../semantic/types.ts";
@@ -649,7 +650,7 @@ export async function retrieveWithCoverageLoop(
   analysisId: string,
   rawQuery: string,
   budget: RetrievalLoopBudget = {},
-  context?: { publication: QuestionPublication; semantics?: SemanticFactsV1; backfill?: Omit<BackfillDeps, "publication"> },
+  context?: { observer?: QAObserver; publication: QuestionPublication; semantics?: SemanticFactsV1; backfill?: Omit<BackfillDeps, "publication"> },
 ): Promise<IterativeRetrievalResult> {
   const publication = context?.publication;
   const backfill = { ...context?.backfill, publication };
@@ -675,7 +676,7 @@ export async function retrieveWithCoverageLoop(
   }
 
   // Pass 0: the unchanged deterministic pipeline, now concept-aware.
-  const base = await retrieveGroundedContext(db, analysisId, rawQuery, retrievalBudget, conceptIndex, backfill, context?.semantics);
+  const base = await retrieveGroundedContext(db, analysisId, rawQuery, retrievalBudget, conceptIndex, backfill, context?.semantics, context?.observer);
   let windows: RetrievedWindow[] = [...base.windows];
   let totalCharacters = base.totalCharacters;
 
@@ -905,6 +906,7 @@ export async function retrieveWithCoverageLoop(
         conceptIndex,
         backfill,
         context?.semantics,
+        context?.observer,
       );
       // Absorb the focused pass's symbol rows so files newly introduced by
       // this pass carry their exact appendix cost at merge time (appendix

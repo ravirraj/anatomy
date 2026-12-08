@@ -535,6 +535,20 @@ with the app stopped during migrations and no Docker socket added to the app.
 Hosted development still starts without automatic migration. No reset/repair.
 See [DEV_STARTUP_MIGRATIONS.md](DEV_STARTUP_MIGRATIONS.md).
 
+### D18. Live Q&A exposes bounded activity and provisional text; verification remains final
+
+Adopted 2026-12-08, user-approved full feature on `feature/qa-live-progress`.
+A POST/NDJSON route reuses the question service and ordinary authenticated RLS
+clients. One request carries real retrieval activity, content deltas and a final
+result; no polling jobs, new persistence or dependencies. Drafts are plain text,
+labelled pending verification, and never activate citation links. The same
+publication/evidence checks gate final results and cache writes. Missing stream
+termination, truncation, invalid citations and cancellation refuse the draft.
+Cache hits return directly. Indexed expansion events animate only exact real
+edges after projection; independently retrieved nodes do not imply a traversal.
+Bound request/frame/queue/draft sizes; respect reduced-motion preferences.
+See [spec](specs/qa-live-progress.md). Browser acceptance remains pending.
+
 ## Pending (unresolved — do not decide unilaterally)
 
 Graph hierarchy clarification (2026-12-08, explicitly approved): preserve real

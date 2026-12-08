@@ -1,3 +1,4 @@
+import type { QAObserver } from "../qa/progress.ts";
 import { withinQuestionPublication } from "../analysis/question-publication.ts";
 import { readComplete } from "../analysis/load.ts";
 import type { SemanticFactsV1 } from "../semantic/types.ts";
@@ -910,11 +911,18 @@ export async function retrieveGroundedContext(
    */
   backfillDeps: BackfillDeps = {},
   semantics?: SemanticFactsV1,
+  observer: QAObserver = {},
 ): Promise<RetrievalResult> {
   const { publication } = backfillDeps;
   if (publication && publication.analysisId !== analysisId) throw new Error("Retrieval publication does not belong to the analysis");
-  const readWindow = (file: Pick<TargetWindow, "fileId" | "contentHash">, start: number, end: number) =>
-    getFileLines(db, file.fileId, start, end, publication ? { ...backfillDeps, expectedHash: file.contentHash } : backfillDeps);
+  const readWindow = async (file: Pick<TargetWindow, "fileId" | "contentHash" | "path">, start: number, end: number) => {
+    observer.signal?.throwIfAborted();
+    observer.onActivity?.({ type: "reading", path: file.path });
+    const text = await getFileLines(db, file.fileId, start, end, publication ? { ...backfillDeps, expectedHash: file.contentHash } : backfillDeps);
+    observer.signal?.throwIfAborted();
+    if (text !== null) observer.onActivity?.({ type: "read", path: file.path });
+    return text;
+  };
   const config = { ...DEFAULT_BUDGET, ...budget };
   const tokens = extractQueryTokens(rawQuery);
   const plan = planQuestion(rawQuery, conceptIndex ?? undefined);
@@ -1709,6 +1717,8 @@ export async function retrieveGroundedContext(
       const neighbour = fileMap.get(neighbourId);
       const seedFile = fileMap.get(seedId);
       if (!neighbour || !seedFile) continue;
+      observer.signal?.throwIfAborted();
+      observer.onActivity?.({ type: "traversal", source: fileMap.get(edge.source_file_id)!.path, target: fileMap.get(edge.target_file_id)!.path });
       seenIds.add(neighbourId);
       hop1Files.push(neighbourId);
 
@@ -1745,6 +1755,8 @@ export async function retrieveGroundedContext(
         neighbour: { id: string; path: string; hash: string; lines: number };
         seedFile: { path: string };
         kind: string;
+        source: string;
+        target: string;
         relevant: boolean;
       }[] = [];
       for (const edge of await loadEdgeRows(focus)) {
@@ -1761,6 +1773,7 @@ export async function retrieveGroundedContext(
           neighbour,
           seedFile,
           kind: edge.kind,
+          source: left.path, target: right.path,
           relevant: plan.expectedEvidence.some((c) => lower.includes(c.toLowerCase())),
         });
         hop2IdSeen.add(neighbour.id);
@@ -1770,10 +1783,12 @@ export async function retrieveGroundedContext(
           Number(b.relevant) - Number(a.relevant) ||
           a.neighbour.path.localeCompare(b.neighbour.path),
       );
-      for (const { neighbour, seedFile, kind, relevant } of hop2Candidates.slice(
+      for (const { neighbour, seedFile, kind, relevant, source, target } of hop2Candidates.slice(
         0,
         MAX_TRANSITIVE_WINDOWS,
       )) {
+        observer.signal?.throwIfAborted();
+        observer.onActivity?.({ type: "traversal", source, target });
         seenIds.add(neighbour.id);
         expandedWindows.push({
           fileId: neighbour.id,

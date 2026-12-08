@@ -8,6 +8,7 @@ import {
   repositoryHeadAction,
   type HeadResult,
 } from "@/app/(workspace)/analyses/[id]/actions";
+import { EMPTY_OVERLAY, type QAOverlay } from "@/lib/qa/progress";
 import { foldDirectories } from "@/lib/graph/fold";
 import type { Selection } from "@/lib/graph/highlight";
 import type { Direction } from "@/lib/graph/reach";
@@ -52,6 +53,7 @@ export function AnalysisView({
   publicationId: string | null;
   repository: Omit<RepositoryFacts, "routes">;
 }) {
+  const [qaActivity, setQAActivity] = useState<QAOverlay>(EMPTY_OVERLAY);
   const folding = useMemo(() => foldDirectories(files), [files]);
   const byPath = useMemo(() => new Map(files.map((f) => [f.path, f])), [files]);
   const [open, setOpen] = useState<ReadonlyMap<string, number>>(() => new Map());
@@ -203,6 +205,7 @@ export function AnalysisView({
             {/* The map stays mounted under the table, so switching back keeps its viewport. */}
             <div className={`absolute inset-0 ${centre === "map" ? "" : "invisible"}`}>
               <DependencyMap
+                qaActivity={qaActivity}
                 files={files}
                 edges={edges}
                 modelRoles={modelRoles}
@@ -235,6 +238,7 @@ export function AnalysisView({
       }
       detail={
         <DetailPane
+          onQAActivity={setQAActivity}
           files={files}
           byPath={byPath}
           edges={edges}

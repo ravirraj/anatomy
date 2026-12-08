@@ -16,6 +16,7 @@ import {
   specifierCandidates,
   type TargetWindow,
 } from "../lib/ai/retrieval.ts";
+import type { QAActivity } from "../lib/qa/progress.ts";
 import type { BackfillDeps } from "../lib/content/read.ts";
 
 const results: string[] = [];
@@ -276,7 +277,15 @@ class MockDb {
 const mockDb = new MockDb();
 
 // Test symbol-driven query
-const resultA = await retrieveGroundedContext(mockDb as unknown as Db, "test_analysis", "How does validateSession verify users?");
+const activity: QAActivity[] = [];
+const resultA = await retrieveGroundedContext(mockDb as unknown as Db, "test_analysis", "How does validateSession verify users?", {}, undefined, {}, undefined, { onActivity: event => activity.push(event) });
+const reading = activity.filter(e => e.type === "reading");
+const read = activity.filter(e => e.type === "read");
+if (reading.length && read.length && read.every(e => reading.some(r => r.path === e.path))) pass("progress reports actual attempted and successful source reads");
+else fail("source-read progress missing or fabricated");
+const expansions = activity.filter(e => e.type === "traversal");
+if (expansions.length && expansions.every(e => e.source !== e.target)) pass("indexed expansion reports directed traversal endpoints");
+else fail("indexed traversal progress missing or invalid");
 if (!resultA.insufficientEvidence && resultA.windows.length > 0) {
   pass("symbol query retrieves candidate windows");
 } else {

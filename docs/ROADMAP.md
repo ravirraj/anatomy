@@ -1,5 +1,13 @@
 # Roadmap
 
+Live Q&A (2026-12-08): implementation on `feature/qa-live-progress` extends
+Phase 6 interaction with real retrieval activity, graph evidence highlights,
+indexed expansion animation, cancellation and provisional answer streaming.
+Authenticated transport and final citation/publication/cache fences reuse the
+existing question pipeline. Local mock/terminal checks pass; browser acceptance
+remains pending. This does not declare a new delivery phase complete.
+
+
 The public-facing view. For the authoritative task list, see
 [TODO.md](../TODO.md); for what is true *right now* — branch, uncommitted
 work, next approved task — see [PROJECT_STATE.md](PROJECT_STATE.md).

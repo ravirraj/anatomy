@@ -1,18 +1,16 @@
 "use server";
 
+import { answerRepositoryQuestion } from "@/lib/analysis/answer-question";
 import { createHash } from "node:crypto";
-import { MODELS, tracingStatus, type TracingStatus } from "@/lib/ai/client";
-import { type ManifestFile, type ParsedCitation } from "@/lib/ai/citations";
-import { type QuestionInput } from "@/lib/ai/prompts";
-import { computeEvidenceLimits, formatRetrievedContext } from "@/lib/ai/retrieval";
-import { retrieveWithCoverageLoop, type IterativeRetrievalResult } from "@/lib/ai/retrieval-loop";
-import { answerQuestion, classifyFile, explainFile, explainFolder, INSUFFICIENT_EVIDENCE_ANSWER } from "@/lib/ai/tasks";
-import { allowedAnalysisPaths, loadFileInput, loadFolderInput } from "@/lib/analysis/context";
+import { tracingStatus, type TracingStatus } from "@/lib/ai/client";
+import { type ParsedCitation } from "@/lib/ai/citations";
+import { type IterativeRetrievalResult } from "@/lib/ai/retrieval-loop";
+import { classifyFile, explainFile, explainFolder } from "@/lib/ai/tasks";
+import { loadFileInput, loadFolderInput } from "@/lib/analysis/context";
 import { loadCitationSource, type CitationSourceTarget } from "@/lib/analysis/citation-source";
 import { checkExplanationPublication, pinExplanationPublication } from "@/lib/analysis/explanation-publication";
-import { checkQuestionFiles, checkQuestionPublication, pinQuestionPublication } from "@/lib/analysis/question-publication";
 import { classifyManagedExplanation } from "@/lib/analysis/managed-classification";
-import { AnalysisLoadError, loadServingAnalysis, servingPublicationCache } from "@/lib/analysis/serving";
+import { AnalysisLoadError } from "@/lib/analysis/serving";
 import { getFileContent } from "@/lib/content/read";
 import { persistAnnotationRole } from "@/lib/db/annotation-writer";
 import { fetchFileAt, resolveHeadCommit } from "@/lib/pipeline/github";
@@ -142,159 +140,7 @@ export async function explainFolderAction(analysisId: string, dir: string): Prom
 }
 
 export async function askQuestionAction(analysisId: string, question: string, expectedPublicationId?: string | null): Promise<QAResult> {
-  const t0 = performance.now();
-  try {
-    const trimmed = question.trim();
-    if (!trimmed) {
-      return { ok: false, error: "Question cannot be empty" };
-    }
-
-    const db = await createServerSupabase({ renewForLongRequest: true });
-    const publication = await pinQuestionPublication(db, analysisId, expectedPublicationId);
-    const managed = publication.publicationId !== null
-      ? await loadServingAnalysis(db, { ...publication, kind: "managed" }, { includeSemantics: true, cache: servingPublicationCache })
-      : undefined;
-    const semantics = managed?.semantics?.status === "present" ? managed.semantics.facts : undefined;
-
-    // 1. Deterministic retrieval, then bounded targeted passes for any
-    //    category the coverage evaluation could not establish. No model call.
-    const evidenceLimits = computeEvidenceLimits({ model: MODELS.question }, trimmed);
-    const loop = await retrieveWithCoverageLoop(db, analysisId, trimmed, {
-      model: MODELS.question,
-      // Leave room for original line prefixes in the formatted evidence.
-      maxCharacters: Math.floor(evidenceLimits.maxCharacters * 0.8),
-      maxTokens: Math.floor(evidenceLimits.maxTokens * 0.75),
-    }, { publication, semantics });
-    const retrieved = loop.result;
-    const recheck = async () => {
-      await checkQuestionFiles(db, publication, retrieved.files);
-      await checkQuestionPublication(db, publication);
-    };
-    const tRetrieval = performance.now();
-
-    // Deterministic abstention: when retrieval finds genuinely no usable evidence
-    // (zero code windows AND zero packaging facts), return immediately without
-    // dispatching an LLM request or writing to cache.
-    if (retrieved.insufficientEvidence) {
-      await recheck();
-      const tTotal = performance.now();
-      console.log(
-        `[Q&A Timing] analysisId=${analysisId} retrievalMs=${Math.round(tRetrieval - t0)} llmMs=0 totalMs=${Math.round(tTotal - t0)} retrievedFiles=0 insufficientEvidence=true passes=${loop.passes.length} stop=${loop.stoppedBecause} (abstained)`,
-      );
-      return {
-        ok: true,
-        body: INSUFFICIENT_EVIDENCE_ANSWER,
-        model: MODELS.question,
-        cached: false,
-        tracing: tracingStatus(),
-        citations: [],
-        retrieval: {
-          totalCharacters: 0,
-          files: [],
-          insufficientEvidence: true,
-          coverage: loop.coverage.summary,
-          stoppedBecause: loop.stoppedBecause,
-          passes: loop.passes.length,
-        },
-      };
-    }
-
-    const contextText = formatRetrievedContext(retrieved);
-
-    // Coverage -> synthesis-friendly layer lists (concept-agnostic union).
-    const coverageLayers = { verified: new Set<string>(), partial: new Set<string>(), unknown: new Set<string>() };
-    for (const concept of loop.coverage.concepts) {
-      for (const cat of concept.categories) {
-        if (cat.status === "found") coverageLayers.verified.add(cat.category);
-        else if (cat.status === "partial") coverageLayers.partial.add(cat.category);
-        else coverageLayers.unknown.add(cat.category);
-      }
-    }
-    // A layer is only "unknown" if no concept verified or partially found it.
-    for (const layer of coverageLayers.verified) coverageLayers.partial.delete(layer);
-    for (const layer of coverageLayers.verified) coverageLayers.unknown.delete(layer);
-    for (const layer of coverageLayers.partial) coverageLayers.unknown.delete(layer);
-
-    // 2. The citation allowlist, read after the retrieval loop completes: only
-    // `stored`, non-skipped paths of this analysis may be cited outside the
-    // evidence actually retrieved. Excluded and legacy-unclassified paths are
-    // never in this set, and an absent path only becomes citable by being
-    // successfully read into the answer's evidence map (the first tier of the
-    // verification below).
-    const allAnalysisFiles = await allowedAnalysisPaths(db, analysisId, publication);
-    const manifestsByPath = new Map<string, ManifestFile>(
-      (retrieved.manifests ?? []).map((m) => [m.path, m]),
-    );
-
-    // 3. Answer question using bounded grounded context
-    const questionInput: QuestionInput = {
-      question: trimmed,
-      contextText,
-      files: retrieved.files.map((f) => ({
-        path: f.path,
-        contentHash: f.contentHash,
-        totalLines: f.totalLines,
-        ...(f.windows ? { windows: f.windows } : {}),
-      })),
-      coverage: {
-        verified: [...coverageLayers.verified].sort(),
-        partial: [...coverageLayers.partial].sort(),
-        unknown: [...coverageLayers.unknown].sort(),
-        unknownNote: loop.coverage.unknownNote,
-      },
-      insufficientEvidence: retrieved.insufficientEvidence,
-    };
-
-    const cache = cacheFor(db, publication.organizationId);
-    const tLlm = performance.now();
-    const answer = await answerQuestion(questionInput, {
-      cache,
-      allAnalysisFiles,
-      manifestsByPath,
-      analysisId,
-      cacheScope: [
-        publication.organizationId, analysisId, publication.publicationId, publication.revision,
-        publication.startedAt, publication.finishedAt,
-        ...(publication.publicationId === null ? [] : [publication.attempt, publication.freezeToken]),
-      ],
-      recheck,
-      numberedContext: formatRetrievedContext(retrieved, { numberLines: true }),
-    });
-    await recheck();
-    const tLlmEnd = performance.now();
-    const tTotal = performance.now();
-
-    console.log(
-      `[Q&A Timing] analysisId=${analysisId} retrievalMs=${Math.round(tRetrieval - t0)} llmMs=${Math.round(tLlmEnd - tLlm)} totalMs=${Math.round(tTotal - t0)} retrievedFiles=${retrieved.files.length} insufficientEvidence=${retrieved.insufficientEvidence} passes=${loop.passes.length} stop=${loop.stoppedBecause}`,
-    );
-
-    return {
-      ok: true,
-      body: answer.body,
-      model: answer.model,
-      cached: answer.cached,
-      tracing: tracingStatus(),
-      citations: answer.citations,
-      sourceIdentity: { revision: publication.revision, startedAt: publication.startedAt, finishedAt: publication.finishedAt },
-      retrieval: {
-        totalCharacters: retrieved.totalCharacters,
-        files: retrieved.files.map((f) => ({
-          fileId: f.fileId,
-          path: f.path,
-          totalLines: f.totalLines,
-          contentHash: f.contentHash,
-          ...(f.windows ? { windows: f.windows } : {}),
-        })),
-        insufficientEvidence: retrieved.insufficientEvidence,
-        coverage: loop.coverage.summary,
-        stoppedBecause: loop.stoppedBecause,
-        passes: loop.passes.length,
-      },
-    };
-  } catch (error) {
-    console.error(`Asking question on ${analysisId} failed:`, error);
-    return { ok: false, error: messageOf(error) };
-  }
+  return answerRepositoryQuestion(analysisId, question, expectedPublicationId);
 }
 
 export async function readCitationSourceAction(analysisId: string, publicationId: string | null, target: CitationSourceTarget) {
