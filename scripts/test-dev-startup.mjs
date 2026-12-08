@@ -6,6 +6,13 @@ import { prepareNativeDevelopment, prepareDockerDevelopment } from "./dev-startu
 const env = { NEXT_PUBLIC_SUPABASE_URL: "http://localhost:54321" };
 const quiet = () => {};
 
+test("Linux Docker wrapper has an LF-only interpreter line", () => {
+  const wrapper = readFileSync(new URL("../docker/docker-loopback.mjs", import.meta.url));
+  const firstLine = wrapper.subarray(0, wrapper.indexOf(10) + 1).toString("utf8");
+  assert.equal(firstLine, "#!/usr/bin/env node\n",
+    "A CRLF shebang makes Linux look for node\\r and blocks Supabase startup");
+});
+
 test("pnpm dev runs preflight; Docker image uses the bootstrap-gated Next command", () => {
   const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url)));
   assert.equal(pkg.scripts.dev, "node scripts/dev.mjs");

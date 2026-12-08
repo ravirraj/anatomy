@@ -423,7 +423,7 @@ export function findMatchingPath(
  * stopped, and manifests never rendered into this answer are not citable
  * through this tier.
  */
-function isManifestFileGrounded(
+export function isManifestFileGrounded(
   normalizedPath: string,
   manifestsByPath?: Map<string, ManifestFile>,
   currentAnalysisId?: string,

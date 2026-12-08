@@ -550,6 +550,20 @@ See [DEV_STARTUP_MIGRATIONS.md](DEV_STARTUP_MIGRATIONS.md).
 
 ## Historical (context for earlier work)
 
+Q&A output budgets (2026-12-08): retain the conservative unknown-model ceiling
+and reject/cache no truncated completion. Forward existing explicit budget
+overrides into Docker without inventing model capabilities or changing private
+configuration. Prompt v5 prefers concise answers; errors report the effective
+cap instead of leaving the 3,500-token task target open to interpretation.
+No automatic retry or larger default generation allowance was introduced.
+
+Q&A metadata guidance (2026-12-08): packaging must distinguish a parsed manifest
+declaration from an authorized filename citation. Rendering reuses the existing
+stored/rendered/same-analysis manifest gate; prompt v4 tells generation to omit
+metadata-only paths unless source evidence was retrieved. F5 remains unchanged:
+textual presence alone never authorizes a citation. No verifier relaxation,
+automatic retry or source-storage redesign is part of this correction.
+
 - **Deterministic planning without an extra LLM call** — the planner uses
   `extractQueryTokens`, `tokenVariants` and onboarding patterns only
   ([coverage-audit.md](coverage-audit.md) §6.5).

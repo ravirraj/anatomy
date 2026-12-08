@@ -538,6 +538,11 @@ scenario = "normal";
   } else {
     fail(`answerQuestion truncation handling wrong: ok=${out.ok} message=${out.message}`);
   }
+  if (!out.ok && out.message.includes("requested cap: 1500 tokens")) {
+    pass("truncation error reports the effective provider request cap, not the task target");
+  } else {
+    fail("truncation error omits the effective provider request cap");
+  }
 }
 
 // l. CI-5 / T8: answerQuestion content filter policy (refuses content_filter and never caches)

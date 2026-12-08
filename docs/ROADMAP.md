@@ -11,6 +11,21 @@ The accepted Phase 6 small-repository Local MVP now has a Docker
 development setup. The [Docker development guide](DOCKER_DEVELOPMENT.md)
 tracks container and browser verification separately.
 
+Output-cutoff diagnosis (2026-12-08): Docker now forwards existing optional
+model-budget settings, cutoff diagnostics name the actual request cap, and
+prompt v5 prefers concise complete answers. Limits and truncation rejection
+remain unchanged. Mock-provider/config checks are distinct from live demo
+readiness, which remains unverified.
+
+Q&A guidance correction (2026-12-08): rendered manifest metadata now labels
+bare-path citation permission using the existing verifier gate. Prompt v4
+directs answers away from metadata-only filenames. Verification rules stay
+unchanged; live browser/model retest remains pending. No new delivery phase.
+
+Windows startup fix (2026-12-08): pin the executable Docker wrapper to LF and
+normalize it in the bootstrap image, preventing a CRLF `node\r` interpreter
+failure. This changes packaging only; no new phase or database change.
+
 Development documentation (2026-12-08): the README offers two short quick starts;
 the detailed [without-Docker hosted Supabase guide](HOSTED_DEVELOPMENT.md)
 is separate to keep setup instructions in one place.

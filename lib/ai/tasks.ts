@@ -492,7 +492,7 @@ async function complete(
         const promptTokens = usage.prompt_tokens ?? 0;
         const completionTokens = usage.completion_tokens ?? 0;
         console.log(
-          `[AI complete] model=${model} elapsed=${elapsed}ms promptTokens=${promptTokens} completionTokens=${completionTokens}`,
+          `[AI complete] model=${model} elapsed=${elapsed}ms promptTokens=${promptTokens} completionTokens=${completionTokens} requestedCap=${max_completion_tokens} finishReason=${response.choices[0]?.finish_reason ?? "missing"}`,
         );
         emitTelemetry({
           task: options.task,
@@ -503,7 +503,7 @@ async function complete(
           totalTokens: usage.total_tokens,
         });
       }
-      const body = takeCompletion(model, response.choices[0]);
+      const body = takeCompletion(model, response.choices[0], max_completion_tokens);
       return body;
     } catch (err: unknown) {
       if (isContextLengthExceededError(err)) {
@@ -541,7 +541,7 @@ async function complete(
 // expose for their own token cap; OpenAI itself uses "length".)
 type CompletionChoice = { message: { content: string | null }; finish_reason: string | null | undefined };
 
-function takeCompletion(model: string, choice: CompletionChoice): string {
+function takeCompletion(model: string, choice: CompletionChoice, requestedCap: number): string {
   if (!choice) throw new Error(`${model} returned an empty answer (finish reason: none)`);
   const reason: string | null | undefined = choice.finish_reason;
   const body = choice.message.content?.trim();
@@ -556,7 +556,7 @@ function takeCompletion(model: string, choice: CompletionChoice): string {
       case "length":
       case "max_tokens":
         throw new Error(
-          `${model} was cut off by the completion-token limit (finish reason "${reason}"): the incomplete answer was neither served nor stored`,
+          `${model} was cut off by the completion-token limit (finish reason "${reason}", requested cap: ${requestedCap} tokens): the incomplete answer was neither served nor stored`,
         );
       case "content_filter":
         throw new Error(
@@ -621,7 +621,7 @@ async function askForRole(model: string, system: string, user: string): Promise<
         totalTokens: response.usage.total_tokens,
       });
     }
-    return takeCompletion(model, response.choices[0]);
+    return takeCompletion(model, response.choices[0], max_completion_tokens);
   } catch (error) {
     if (isContextLengthExceededError(error)) {
       throw new BudgetOverflowError(model, (error as Error)?.message ?? String(error));
@@ -647,7 +647,7 @@ async function askForRole(model: string, system: string, user: string): Promise<
           totalTokens: response.usage.total_tokens,
         });
       }
-      return takeCompletion(model, response.choices[0]);
+      return takeCompletion(model, response.choices[0], max_completion_tokens);
     } catch (fallbackError) {
       if (isContextLengthExceededError(fallbackError)) {
         throw new BudgetOverflowError(model, (fallbackError as Error)?.message ?? String(fallbackError));

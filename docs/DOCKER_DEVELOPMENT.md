@@ -150,6 +150,11 @@ importing any data. Keep the source database and backup during the rehearsal.
 
 ## Troubleshooting
 
+- **`/usr/bin/env: 'node\r': No such file or directory`.** The Linux Docker
+  wrapper was copied with Windows CRLF line endings. Git now pins that wrapper
+  to LF and the bootstrap image normalizes it during build. After pulling this
+  fix, rerun `pnpm dev:docker` (or the Docker-only build/start sequence above).
+  No database reset or volume deletion is needed.
 - **Bootstrap failed.** Check `logs bootstrap`, available Docker disk
   space, and port conflicts. The first start may take several minutes.
 - **Clerk login or Supabase access fails.** Confirm the two Clerk keys are
@@ -163,6 +168,16 @@ importing any data. Keep the source database and backup during the rehearsal.
   containers show failures.
 - **Gemini answers fail.** Check the configured key, model availability and
   quota. Keep the key out of screenshots, logs, and shell history.
+- **Answer cut off by the completion-token limit.** The app refuses truncated
+  answers instead of serving or caching them. Its error now reports the actual
+  requested cap, which can be lower than the 3,500-token Q&A task target:
+  unverified models default to 1,500 output tokens. Docker forwards optional
+  `AI_CONTEXT_WINDOW_TOKENS` and `AI_MAX_OUTPUT_TOKENS` from the env file; leave
+  them blank unless verified for your authorized provider/model. Invalid values
+  still fail validation, and raising the profile ceiling does not raise the task
+  cap. Q&A defaults to concise answers; explicitly requesting extensive detail
+  can still exceed the configured limit. Provider reasoning may also consume
+  generation budget, so visible answer length alone does not establish usage.
 - **An analysis exceeds its budget.** Use the small JS/TS repository above.
   The [Local MVP runbook](LOCAL_MVP_V1.md) records the larger-repository limits.
 
