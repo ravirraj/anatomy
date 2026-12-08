@@ -12,25 +12,43 @@ without ever guessing that two files are connected.
 
 ---
 
-## Docker quick start
+## Getting started
 
-Install Git and Docker with Compose, then clone the repository and copy
-`.env.docker.example` to `.env.docker.local`. Fill in your Clerk development
-keys and Gemini API key. Enable Organizations and the Supabase integration
-in your Clerk instance. From the checkout, run:
+Choose where the backend runs:
+
+| Setup | Runs on your computer | Full instructions |
+|---|---|---|
+| **With Docker** | App and local Supabase services | [Docker guide](docs/DOCKER_DEVELOPMENT.md) |
+| **Without Docker** | App only; Supabase runs in the cloud | [Hosted Supabase guide](docs/HOSTED_DEVELOPMENT.md) |
+
+### With Docker
+
+Install Git and Docker with Compose. Clone the repo, copy
+`.env.docker.example` to `.env.docker.local`, and configure the Clerk and Gemini
+keys using the [Docker guide](docs/DOCKER_DEVELOPMENT.md).
+
+With Node/pnpm installed, start with:
 
 ```sh
-docker compose --env-file .env.docker.local up --build -d
+pnpm dev:docker
 ```
 
-Open [Anatomy](http://localhost:3000), sign in, choose an organization, and
-submit `github.com/sindresorhus/p-limit`. See the [Docker development guide](docs/DOCKER_DEVELOPMENT.md)
-for status, upgrades, troubleshooting, and backups.
+This rebuilds the app and checks migrations before startup. For a Docker-only
+computer, use the equivalent commands in the guide.
 
-For daily migration-first startup with Node/pnpm installed, use `pnpm dev:docker`.
-It rebuilds, applies pending migrations through the existing bootstrap, and
-starts the app only after bootstrap succeeds. Docker-only equivalents are in
-the guide. Plain container restart does not run the migration check.
+### Without Docker
+
+Use Node.js locally and Supabase in the cloud.
+[Complete the one-time setup](docs/HOSTED_DEVELOPMENT.md), then run:
+
+```sh
+pnpm dev
+```
+
+Hosted setup is not yet verified; check the guide's connection requirement first.
+
+For either setup, open <http://localhost:3000>, sign in, select an organization
+and try `github.com/sindresorhus/p-limit`.
 
 ## The problem
 
@@ -159,90 +177,6 @@ Full detail in [docs/architecture.md](docs/architecture.md).
 | Archive | tar 8.0.5, streamed from `codeload.github.com` |
 | Styling | Tailwind CSS 4.3 |
 | Tooling | pnpm 10, ESLint 9 |
-
-## Requirements
-
-- **Node.js 22.18 or newer** (developed and tested on 24.21.0). The `scripts/`
-  entry points run TypeScript directly, which needs Node's native type
-  stripping.
-- **pnpm 10** — the version is pinned in `package.json` via `packageManager`.
-- A **Clerk application**, a **Supabase project**, and a **model provider
-  key**. The model provider is optional for everything except the Explain
-  button.
-
-## Getting started
-
-```bash
-git clone https://github.com/ravirraj/anatomy.git
-cd anatomy
-pnpm install
-cp .env.example .env.local     # then fill it in
-```
-
-### Environment
-
-```bash
-# CLERK
-NEXT_PUBLIC_CLERK_SIGN_IN_URL=/sign-in
-NEXT_PUBLIC_CLERK_SIGN_UP_URL=/sign-up
-NEXT_PUBLIC_CLERK_SIGN_IN_FALLBACK_REDIRECT_URL=/
-NEXT_PUBLIC_CLERK_SIGN_UP_FALLBACK_REDIRECT_URL=/
-NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=
-CLERK_SECRET_KEY=
-
-# SUPABASE
-NEXT_PUBLIC_SUPABASE_URL=
-NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=
-SUPABASE_SECRET_KEY=
-
-# LANGSMITH (optional - tracing is off without it, and says so)
-LANGSMITH_TRACING=true
-LANGSMITH_API_KEY=
-LANGSMITH_PROJECT=anatomy
-LANGSMITH_ENDPOINT=https://api.smith.langchain.com
-
-# Model provider - OpenAI by default, or any OpenAI-compatible endpoint
-OPENAI_API_KEY=
-# AI_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/
-# AI_API_KEY=
-# AI_MODEL_EXPLAIN=
-# AI_MODEL_CLASSIFY=
-```
-
-See [`.env.example`](.env.example) for the authoritative list, and
-[docs/development.md](docs/development.md) for how to obtain each value.
-
-Two Clerk-side steps are easy to miss and both break the app visibly:
-
-- **Enable Organizations.** Without it the API returns
-  `organization_not_enabled` and the app cannot create the team a first
-  sign-in needs.
-- **Add `{"org_name": "{{org.name}}"}` to the session token.** The dashboard
-  reads that claim and throws `Session token has no org_name claim` without it.
-
-### Database
-
-Apply the migrations in `supabase/migrations/` in filename order. They create
-every table, enable row-level security on all of them, and create the policies
-that read the organization claim off the Clerk token.
-
-```bash
-pnpm dlx supabase login
-pnpm dlx supabase link --project-ref <your-project-ref>
-pnpm dlx supabase db push
-```
-
-`supabase db push` applies each migration as a unit and records it, so it is
-re-runnable and will not double-apply. To apply them by hand instead, paste
-them into the Supabase SQL editor in the same order.
-
-### Run it
-
-```bash
-pnpm dev
-```
-
-Open <http://localhost:3000>, sign in, and paste a repository URL.
 
 ## Commands
 
@@ -433,6 +367,7 @@ Known boundaries and limitations (tracked in [TODO.md](TODO.md) and
 |---|---|
 | [docs/README.md](docs/README.md) | Index of all documentation. |
 | [docs/DOCKER_DEVELOPMENT.md](docs/DOCKER_DEVELOPMENT.md) | Docker Compose quick start, bootstrap, and troubleshooting. |
+| [docs/HOSTED_DEVELOPMENT.md](docs/HOSTED_DEVELOPMENT.md) | Setup from scratch without Docker, using hosted Supabase. |
 | [docs/DEV_STARTUP_MIGRATIONS.md](docs/DEV_STARTUP_MIGRATIONS.md) | Migration-first native and Docker development startup. |
 | [docs/architecture.md](docs/architecture.md) | Components, data flow, the parser, the graph engine, managed publication, AI lifecycle. |
 | [docs/features.md](docs/features.md) | Feature catalogue: what works, what is partial, what is planned. |
