@@ -19,14 +19,14 @@ export default async function WorkspaceLayout({ children }: LayoutProps<"/">) {
     <div className="flex min-h-0 flex-1 flex-col">
       <header className="flex h-9 shrink-0 items-center gap-3 border-b border-line bg-surface px-3">
         {/* The way back to the list of analyses, from anywhere in the app. */}
-        <Link href="/" className="font-mono text-xs font-semibold tracking-tight text-fg hover:underline">
+        <Link href="/dashboard" className="font-mono text-xs font-semibold tracking-tight text-fg hover:underline">
           anatomy
         </Link>
         <span className="text-line">/</span>
         <OrganizationSwitcher
           hidePersonal
-          afterSelectOrganizationUrl="/"
-          afterCreateOrganizationUrl="/"
+          afterSelectOrganizationUrl="/dashboard"
+          afterCreateOrganizationUrl="/dashboard"
           afterLeaveOrganizationUrl="/start"
         />
         <div className="ml-auto flex items-center gap-3">
