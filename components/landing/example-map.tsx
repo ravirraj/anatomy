@@ -14,7 +14,14 @@ export function ExampleMap() {
       {/* Map + Q&A specimen */}
       <div className="grid lg:grid-cols-[minmax(0,1fr)_19rem]">
         {/* Dependency map */}
-        <div className="bg-canvas p-4 sm:p-6">
+        <div
+          className="bg-canvas p-4 sm:p-6"
+          style={{
+            backgroundImage:
+              "linear-gradient(to right, color-mix(in srgb, var(--line) 45%, transparent) 1px, transparent 1px), linear-gradient(to bottom, color-mix(in srgb, var(--line) 45%, transparent) 1px, transparent 1px)",
+            backgroundSize: "32px 32px",
+          }}
+        >
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-[minmax(0,1fr)_4.5rem_minmax(0,1fr)] sm:gap-0">
             {/* Left top-level folder */}
             <div className="rounded-lg border border-dashed border-fg-muted/45 p-3">
@@ -73,8 +80,15 @@ export function ExampleMap() {
                   d="M -12 56 C 22 56, 50 56, 84 56"
                   fill="none"
                   stroke="var(--accent)"
+                  strokeOpacity="0.3"
                   strokeWidth="1.75"
-                  className="landing-edge-active"
+                />
+                <path
+                  d="M -12 56 C 22 56, 50 56, 84 56"
+                  fill="none"
+                  stroke="var(--accent)"
+                  strokeWidth="1.75"
+                  className="landing-map-edge"
                 />
               </svg>
             </div>
@@ -86,9 +100,9 @@ export function ExampleMap() {
                 <span className="text-[10px] text-fg-muted/80">top-level folder</span>
               </div>
               <div className="mt-2 space-y-3">
-                <div className="flex h-14 flex-col justify-center rounded-[4px] border border-accent bg-surface px-2.5">
+                <div className="flex h-14 flex-col justify-center rounded-[4px] border border-accent bg-surface px-2.5 transition-colors duration-200">
                   <div className="flex items-center gap-1.5">
-                    <span className="size-1.5 shrink-0 rounded-full bg-[var(--kind-4)]" aria-hidden="true" />
+                    <span className="landing-pulse-dot size-1.5 shrink-0 rounded-full bg-[var(--kind-4)]" aria-hidden="true" />
                     <span className="truncate font-mono text-xs text-fg">auth/session.ts</span>
                   </div>
                   <div className="mt-0.5 flex items-center gap-2 font-mono text-[10px] text-fg-muted">

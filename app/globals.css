@@ -94,14 +94,79 @@ body {
 }
 @keyframes qa-traverse { to { stroke-dashoffset: -22; } }
 .landing-edge-active {
-  stroke-dasharray: 5 5;
-  animation: landing-flow 3.2s linear infinite;
+  stroke-dasharray: 12 42;
+  animation: landing-flow 1.6s linear infinite;
 }
-@keyframes landing-flow { to { stroke-dashoffset: -20; } }
+.landing-map-edge {
+  stroke-dasharray: 6 6;
+  animation: landing-map-flow 1.2s linear infinite;
+}
+.landing-edge-secondary {
+  stroke-dasharray: 8 76;
+  animation: landing-flow-sec 2.6s linear infinite;
+}
+.landing-orbit-slow {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: landing-orbit 12s linear infinite;
+}
+.landing-orbit-reverse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: landing-orbit 18s linear infinite reverse;
+}
+.landing-pulse-dot {
+  animation: landing-pulse 1.8s ease-in-out infinite;
+}
+.landing-node-active {
+  animation: landing-node-glow 1.8s ease-in-out infinite;
+}
+.landing-reveal {
+  animation: landing-enter 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes landing-flow {
+  from { stroke-dashoffset: 54; }
+  to { stroke-dashoffset: 0; }
+}
+@keyframes landing-map-flow {
+  to { stroke-dashoffset: -12; }
+}
+@keyframes landing-flow-sec {
+  from { stroke-dashoffset: 84; }
+  to { stroke-dashoffset: 0; }
+}
+@keyframes landing-orbit { to { transform: rotate(360deg); } }
+@keyframes landing-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+@keyframes landing-node-glow {
+  0%, 100% { stroke-opacity: 1; }
+  50% { stroke-opacity: 0.45; }
+}
+@keyframes landing-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .qa-traversing .react-flow__edge-path { animation: none; }
-  .landing-edge-active {
+  .landing-edge-active,
+  .landing-map-edge,
+  .landing-edge-secondary {
     animation: none;
     stroke-dasharray: none;
+  }
+  .landing-orbit-slow,
+  .landing-orbit-reverse,
+  .landing-pulse-dot,
+  .landing-node-active,
+  .landing-reveal {
+    animation: none;
   }
 }
