@@ -483,10 +483,20 @@ async function complete(
   const taskTarget = options.maxTokens ?? (options.task ? TASK_MAX_OUTPUT_TOKENS[options.task] : 3500);
   const max_completion_tokens = Math.min(profile.maxOutputTokens, taskTarget);
 
+  // Q&A is interactive: cap generation across the entire stream and avoid
+  // multiplying SDK retries by the outer retry loop. Other tasks keep their
+  // existing retry policy. Caller cancellation remains authoritative.
+  const interactive = options.task === "answer-question";
+  const deadline = interactive ? AbortSignal.timeout(45_000) : undefined;
+  const signal = deadline && options.signal
+    ? AbortSignal.any([deadline, options.signal])
+    : deadline ?? options.signal;
+  const requestOptions = { signal, ...(interactive ? { maxRetries: 0 } : {}) };
+
   // Provisional text only: the caller still verifies citations and publication
   // identity before returning a final result or writing its cache.
   if (options.onDelta) {
-    options.signal?.throwIfAborted();
+    signal?.throwIfAborted();
     const response = await ai().chat.completions.create({
       model,
       messages: [{ role: "system", content: system }, { role: "user", content: user }],
@@ -495,11 +505,11 @@ async function complete(
       ...deterministicSamplingParams(model, profile.provider),
       ...openAIOnly(),
       stream: true,
-    }, { signal: options.signal });
+    }, requestOptions);
     let body = "", reason: string | null = null;
     try {
       for await (const chunk of response) {
-        options.signal?.throwIfAborted();
+        signal?.throwIfAborted();
         const choice = chunk.choices.find(c => c.index === 0);
         if (!choice) continue;
         if (choice.delta.tool_calls?.length || choice.delta.function_call) throw new Error("Unexpected tool call in answer stream.");
@@ -512,7 +522,7 @@ async function complete(
           options.onDelta(text);
         }
       }
-      options.signal?.throwIfAborted();
+      signal?.throwIfAborted();
       if (!reason) throw new Error("Answer connection ended without a completion status; please retry.");
       return takeCompletion(model, { message: { content: body }, finish_reason: reason }, max_completion_tokens);
     } finally {
@@ -525,6 +535,7 @@ async function complete(
     attempts++;
     const t0 = performance.now();
     try {
+      signal?.throwIfAborted();
       const response = await ai().chat.completions.create({
         model,
         messages: [
@@ -535,7 +546,8 @@ async function complete(
         max_completion_tokens,
         ...deterministicSamplingParams(model, profile.provider),
         ...openAIOnly(),
-      });
+      }, requestOptions);
+      signal?.throwIfAborted();
       const elapsed = Math.round(performance.now() - t0);
       if (response.usage) {
         const usage = response.usage;
@@ -562,7 +574,7 @@ async function complete(
       }
       const status = (err as { status?: number })?.status;
       const isTransient = status === 503 || status === 429 || status === 502;
-      if (isTransient && attempts <= 3) {
+      if (!interactive && isTransient && attempts <= 3) {
         const delayMs = attempts * 3000;
         console.warn(`[AI complete] Transient ${status} error, retrying attempt ${attempts}/3 in ${delayMs}ms...`);
         await new Promise((resolve) => setTimeout(resolve, delayMs));

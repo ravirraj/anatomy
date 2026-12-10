@@ -1,5 +1,15 @@
 # Feature catalogue
 
+### Stage 1 Q&A preparation — locally verified (2026-12-10)
+
+Independent concept metadata queries run concurrently; coverage passes reuse
+request-local metadata without retaining failed reads. Q&A generation stops
+after 45 seconds or caller cancellation and makes one provider attempt. Other
+AI tasks retain their retry behavior. Timing logs separate publication pinning,
+serving load, retrieval, preparation, generation and first streamed token.
+Local mock/full-suite verification passes; live latency improvement is not yet
+measured. See [Stage 1 review](STAGE1_QA_REVIEW.md).
+
 ### Public landing page — implemented; browser acceptance pending (2026-12-08)
 
 `/` renders a public landing page (`app/page.tsx`,

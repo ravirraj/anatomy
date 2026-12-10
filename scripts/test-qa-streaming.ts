@@ -4,12 +4,14 @@ import type { AddressInfo } from "node:net";
 
 let finish = "stop", text = "Read `index.ts:1`.";
 let calls = 0;
+let stall = false;
 const server = createServer((req, res) => {
   let body = "";
   req.on("data", chunk => body += chunk);
   req.on("end", () => {
     calls++;
     const input = JSON.parse(body);
+    if (stall && !input.stream) return; // Connected, but no response headers.
     if (!input.stream) {
       res.writeHead(200, { "content-type": "application/json" });
       res.end(JSON.stringify({ id: "mock", choices: [{ message: { role: "assistant", content: text }, finish_reason: finish }] }));
@@ -19,6 +21,7 @@ const server = createServer((req, res) => {
     for (const part of [text.slice(0, 5), text.slice(5)]) {
       res.write(`data: ${JSON.stringify({ id: "mock", choices: [{ index: 0, delta: { content: part, reasoning_content: "private" }, finish_reason: null }] })}\n\n`);
     }
+    if (stall) return; // Headers/chunks arrived, but generation never finished.
     if (finish !== "missing") res.write(`data: ${JSON.stringify({ id: "mock", choices: [{ index: 0, delta: {}, finish_reason: finish }] })}\n\n`);
     res.end("data: [DONE]\n\n");
   });
@@ -65,5 +68,27 @@ try {
   const before = calls;
   await assert.rejects(answerQuestion(input, { cache, signal: stale.signal, onDelta: () => {} }));
   assert.equal(calls, before, "pre-aborted work must not contact provider");
+  // Exercise the real SDK abort paths without waiting 45 seconds per case.
+  const timeout = AbortSignal.timeout;
+  try {
+    AbortSignal.timeout = ms => { assert.equal(ms, 45_000); return timeout(100); };
+    stall = true;
+    for (const streaming of [false, true]) {
+      entries.clear();
+      const started = performance.now(), before = calls;
+      await assert.rejects(answerQuestion(input, { cache, ...(streaming ? { onDelta: () => {} } : {}) }));
+      assert.ok(performance.now() - started < 5_000, "deadline must interrupt stalled generation");
+      assert.equal(calls - before, 1, "deadline must not cause a retry");
+      assert.equal(entries.size, 0, "timed-out answers cannot be cached");
+      const cancel = new AbortController();
+      const timer = setTimeout(() => cancel.abort(), 20);
+      try {
+        await assert.rejects(answerQuestion(input, { cache, signal: cancel.signal, ...(streaming ? { onDelta: () => {} } : {}) }));
+        assert.ok(cancel.signal.aborted, "caller cancellation must win before the deadline");
+        assert.equal(entries.size, 0, "cancelled answers cannot be cached");
+      } finally { clearTimeout(timer); }
+    }
+  } finally { AbortSignal.timeout = timeout; stall = false; }
+  console.log("PASS: streaming and non-streaming deadlines, stalled responses, caller cancellation, no retries or cache writes");
   console.log("PASS: streamed chunks, verified final, cache hit, cutoff/filter/tools/missing finish, citations and cancellation");
 } finally { server.closeAllConnections(); server.close(); }

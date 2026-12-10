@@ -1,5 +1,13 @@
 # Roadmap
 
+Stage 1 Q&A performance patch (2026-12-10): reviewed on `main` at `17d49f4`.
+Parallel concept reads, request-local retrieval metadata reuse, generation
+deadlines and timing instrumentation pass local verification after correcting
+failed optional snapshot loads. Fixture inputs now use LF across platforms.
+Full patched and LF-normalized baseline suites pass. See the
+[review evidence](STAGE1_QA_REVIEW.md). No additional delivery phase, live
+latency result, early answer caching or new language support is declared.
+
 Landing page (2026-12-08): implemented on `feature/landing-page`; `/` serves a
 public landing page with a static example dependency map and source-cited Q&A
 specimen, while the authenticated dashboard moves to `/dashboard`. Typecheck,

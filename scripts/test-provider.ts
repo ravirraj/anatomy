@@ -9,6 +9,7 @@ import type { AddressInfo } from "node:net";
 
 const requests: Record<string, unknown>[] = [];
 let rejectSchema = false;
+let rateLimited = false;
 
 // The termination decision CI-3 checks is scenario-controllable, so one
 // endpoint can serve every shape: stop, each refusal reason, missing
@@ -46,6 +47,11 @@ const server = createServer((req, res) => {
   req.on("end", () => {
     const parsed = JSON.parse(body) as Record<string, unknown>;
     requests.push(parsed);
+    if (rateLimited) {
+      res.writeHead(429, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ error: { message: "Daily quota exhausted", code: "insufficient_quota" } }));
+      return;
+    }
 
     if (rejectSchema && (parsed.response_format as { type?: string })?.type === "json_schema") {
       res.writeHead(400, { "Content-Type": "application/json" });
@@ -592,6 +598,29 @@ scenario = "normal";
     pass("Q&A answerQuestion normal completion succeeds, verifies citations, and caches");
   } else {
     fail(`answerQuestion normal handling wrong: ${JSON.stringify(ans)}`);
+  }
+}
+
+// Interactive Q&A must not multiply retries on an exhausted quota.
+{
+  rateLimited = true;
+  try {
+    for (const streaming of [false, true]) {
+      const { cache, texts } = freshCache();
+      const before = requests.length;
+      const out = await attempt(() => answerQuestion({
+        question: "Where is the helper?",
+        contextText: "--- File: index.ts (lines 1-1) ---\nexport const h = 1;\n",
+        files: [{ path: "index.ts", contentHash: "a1".repeat(32), totalLines: 1, windows: [{ startLine: 1, endLine: 1 }] }],
+      }, { cache, ...(streaming ? { onDelta: () => {} } : {}) }));
+      if (!out.ok && requests.length - before === 1 && texts.size === 0) {
+        pass(`Q&A quota failure is not retried or cached (streaming=${streaming})`);
+      } else {
+        fail(`Q&A quota failure handling: ok=${out.ok} calls=${requests.length - before} cached=${texts.size}`);
+      }
+    }
+  } finally {
+    rateLimited = false;
   }
 }
 

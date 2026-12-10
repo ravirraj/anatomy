@@ -24,10 +24,13 @@ export async function answerRepositoryQuestion(analysisId: string, question: str
 
     const db = await createServerSupabase({ renewForLongRequest: true });
     const publication = await pinQuestionPublication(db, analysisId, expectedPublicationId);
+    const tPin = performance.now();
     const managed = publication.publicationId !== null
       ? await loadServingAnalysis(db, { ...publication, kind: "managed" }, { includeSemantics: true, cache: servingPublicationCache })
       : undefined;
     const semantics = managed?.semantics?.status === "present" ? managed.semantics.facts : undefined;
+
+    const tServing = performance.now();
 
     // 1. Deterministic retrieval, then bounded targeted passes for any
     //    category the coverage evaluation could not establish. No model call.
@@ -54,7 +57,7 @@ export async function answerRepositoryQuestion(analysisId: string, question: str
       await recheck();
       const tTotal = performance.now();
       console.log(
-        `[Q&A Timing] analysisId=${analysisId} retrievalMs=${Math.round(tRetrieval - t0)} llmMs=0 totalMs=${Math.round(tTotal - t0)} retrievedFiles=0 insufficientEvidence=true passes=${loop.passes.length} stop=${loop.stoppedBecause} (abstained)`,
+        `[Q&A Timing] analysisId=${analysisId} pinMs=${Math.round(tPin - t0)} servingMs=${Math.round(tServing - tPin)} retrievalMs=${Math.round(tRetrieval - tServing)} llmMs=0 totalMs=${Math.round(tTotal - t0)} retrievedFiles=0 insufficientEvidence=true passes=${loop.passes.length} stop=${loop.stoppedBecause} (abstained)`,
       );
       return {
         ok: true,
@@ -122,10 +125,14 @@ export async function answerRepositoryQuestion(analysisId: string, question: str
 
     const cache = createAiCache(db, publication.organizationId);
     const tLlm = performance.now();
+    let firstTokenMs: number | null = null;
     const answer = await answerQuestion(questionInput, {
       cache,
       signal: observer.signal,
-      onDelta: observer.onDelta,
+      onDelta: observer.onDelta ? text => {
+        firstTokenMs ??= Math.round(performance.now() - tLlm);
+        observer.onDelta?.(text);
+      } : undefined,
       onStage: stage => observer.onActivity?.({ type: "stage", stage }),
       allAnalysisFiles,
       manifestsByPath,
@@ -143,7 +150,7 @@ export async function answerRepositoryQuestion(analysisId: string, question: str
     const tTotal = performance.now();
 
     console.log(
-      `[Q&A Timing] analysisId=${analysisId} retrievalMs=${Math.round(tRetrieval - t0)} llmMs=${Math.round(tLlmEnd - tLlm)} totalMs=${Math.round(tTotal - t0)} retrievedFiles=${retrieved.files.length} insufficientEvidence=${retrieved.insufficientEvidence} passes=${loop.passes.length} stop=${loop.stoppedBecause}`,
+      `[Q&A Timing] analysisId=${analysisId} pinMs=${Math.round(tPin - t0)} servingMs=${Math.round(tServing - tPin)} retrievalMs=${Math.round(tRetrieval - tServing)} prepareMs=${Math.round(tLlm - tRetrieval)} answerMs=${Math.round(tLlmEnd - tLlm)} firstTokenMs=${firstTokenMs ?? "n/a"} cached=${answer.cached} totalMs=${Math.round(tTotal - t0)} retrievedFiles=${retrieved.files.length} insufficientEvidence=${retrieved.insufficientEvidence} passes=${loop.passes.length} stop=${loop.stoppedBecause}`,
     );
 
     return {

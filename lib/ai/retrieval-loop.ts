@@ -41,6 +41,7 @@ import {
   computeEvidenceLimits,
   formatApiSurfaceFor,
   retrieveGroundedContext,
+  createRetrievalSnapshot,
   supportFilePenalty,
   type Db,
   type RetrievalBudget,
@@ -654,6 +655,7 @@ export async function retrieveWithCoverageLoop(
 ): Promise<IterativeRetrievalResult> {
   const publication = context?.publication;
   const backfill = { ...context?.backfill, publication };
+  const snapshot = createRetrievalSnapshot(db, analysisId, publication);
   const startedAt = performance.now();
   const { maxPasses, scoreFloor, adaptive, conceptIndex: providedIndex, ...retrievalBudget } = budget;
   const useAdaptive = adaptive !== false;
@@ -676,7 +678,7 @@ export async function retrieveWithCoverageLoop(
   }
 
   // Pass 0: the unchanged deterministic pipeline, now concept-aware.
-  const base = await retrieveGroundedContext(db, analysisId, rawQuery, retrievalBudget, conceptIndex, backfill, context?.semantics, context?.observer);
+  const base = await retrieveGroundedContext(db, analysisId, rawQuery, retrievalBudget, conceptIndex, backfill, context?.semantics, context?.observer, snapshot);
   let windows: RetrievedWindow[] = [...base.windows];
   let totalCharacters = base.totalCharacters;
 
@@ -907,6 +909,7 @@ export async function retrieveWithCoverageLoop(
         backfill,
         context?.semantics,
         context?.observer,
+        snapshot,
       );
       // Absorb the focused pass's symbol rows so files newly introduced by
       // this pass carry their exact appendix cost at merge time (appendix

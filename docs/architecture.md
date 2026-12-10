@@ -1,5 +1,17 @@
 # Architecture
 
+Stage 1 Q&A preparation (2026-12-10): concept discovery reads symbols, routes
+and edges concurrently through the same authorized, publication-pinned pager.
+Each coverage loop creates its own metadata snapshot for files, seed symbols
+and routes; it is bound to that DB client, analysis and exact publication pin.
+Rejected or failed optional loads are evicted; valid empty results are retained.
+Source windows still use the hash-verifying content service. Q&A provider
+generation has a 45-second deadline across the stream and no automatic retries;
+other AI tasks retain their policies. Caller cancellation is combined with the
+deadline. This is not an end-to-end database/preparation timeout. Timing logs
+contain analysis identity, durations, counts and state only. See the
+[review](STAGE1_QA_REVIEW.md) for verification and limits.
+
 Live Q&A transport (2026-12-08): `lib/analysis/answer-question.ts` owns the
 shared question pipeline used by the server action and
 `app/api/analyses/[id]/question/route.ts`. The route authenticates user/org,

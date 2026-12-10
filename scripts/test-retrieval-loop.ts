@@ -892,7 +892,7 @@ console.log("=== 3. SDK scenario: routes/controllers partial improve through tar
     "controller drill surfaced the import header slice (new evidence, same file)",
     "controller header missing",
   );
-  check(sdk.calls.symbols >= 3, `two focused retrievals plus the base pass ran (symbols queries: ${sdk.calls.symbols})`, `symbol queries: ${sdk.calls.symbols}`);
+  check(sdk.calls.routes === 1, "all focused passes reuse the initial route metadata", `route queries: ${sdk.calls.routes}`);
   assertBudgetInvariants("sdk", loop.result);
 }
 
@@ -1092,7 +1092,7 @@ console.log("=== 8. Provenance and hashes preserved through the loop ===");
     "every window keeps its content hash for citation verification",
     "hash missing",
   );
-  check(prov.calls.symbols >= 2, `base plus one focused retrieval (symbols queries: ${prov.calls.symbols})`, `symbols: ${prov.calls.symbols}`);
+  check(prov.calls.routes === 1, "focused retrieval reuses route metadata", `route queries: ${prov.calls.routes}`);
   assertBudgetInvariants("prov", loop.result);
 }
 

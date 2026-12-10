@@ -896,6 +896,28 @@ export function extractQueryTokens(rawQuery: string): string[] {
  * 4. Merges overlapping windows.
  * 5. Retrieves bounded source code windows using the content read service.
  */
+/** Request-local metadata only; never reuse across authorization boundaries. */
+export function createRetrievalSnapshot(db: Db, analysisId: string, publication: BackfillDeps["publication"]) {
+  const entries = new Map<string, Promise<unknown>>();
+  return {
+    read<T>(key: string, load: () => Promise<T>): Promise<T> {
+      const existing = entries.get(key);
+      if (existing) return existing as Promise<T>;
+      const pending = load();
+      entries.set(key, pending);
+      // Optional reads use undefined for a failed load, distinct from a
+      // successful empty table. Neither failure may poison later passes.
+      void pending.then(value => {
+        if (value === undefined && entries.get(key) === pending) entries.delete(key);
+      }, () => { if (entries.get(key) === pending) entries.delete(key); });
+      return pending;
+    },
+    matches(candidate: Db, id: string, pin: BackfillDeps["publication"]) {
+      return candidate === db && id === analysisId && pin === publication;
+    },
+  };
+}
+
 export async function retrieveGroundedContext(
   db: Db,
   analysisId: string,
@@ -912,8 +934,11 @@ export async function retrieveGroundedContext(
   backfillDeps: BackfillDeps = {},
   semantics?: SemanticFactsV1,
   observer: QAObserver = {},
+  snapshot?: ReturnType<typeof createRetrievalSnapshot>,
 ): Promise<RetrievalResult> {
   const { publication } = backfillDeps;
+  if (snapshot && !snapshot.matches(db, analysisId, publication)) throw new Error("Retrieval snapshot scope mismatch");
+  const readMetadata = <T>(key: string, load: () => Promise<T>) => snapshot ? snapshot.read(key, load) : load();
   if (publication && publication.analysisId !== analysisId) throw new Error("Retrieval publication does not belong to the analysis");
   const readWindow = async (file: Pick<TargetWindow, "fileId" | "contentHash" | "path">, start: number, end: number) => {
     observer.signal?.throwIfAborted();
@@ -955,7 +980,7 @@ export async function retrieveGroundedContext(
     .select("id, path, hash, lines, content_status, file_roles(role, source)", { count: "exact" })
     .eq("analysis_id", analysisId), publication)
     .is("skip_reason", null);
-  const filesData = await readComplete(fileQuery(), (from, to) => fileQuery().order("id").range(from, to));
+  const filesData = await readMetadata("files", () => readComplete(fileQuery(), (from, to) => fileQuery().order("id").range(from, to)));
 
   const fileMap = new Map<
     string,
@@ -1066,8 +1091,8 @@ export async function retrieveGroundedContext(
   // The core span (end_line) is served from the same row when the runtime
   // schema exposes it (production does); the typed fallback keeps older
   // generated typings and mock rows readable, mirroring the Phase-2 read.
-  let symbolRows: Record<string, unknown>[] = [];
-  {
+  const symbolRows = await readMetadata("symbols", async () => {
+    let symbolRows: Record<string, unknown>[] = [];
     try {
       const query = () => withinQuestionPublication(db
         .from("symbols")
@@ -1083,9 +1108,11 @@ export async function retrieveGroundedContext(
         .select("file_id, name, kind, line, exported", { count: "exact" })
         .eq("analysis_id", analysisId), publication);
       const initial = await query();
-      if (!initial.error) symbolRows = await readComplete(Promise.resolve(initial), (from, to) => query().order("id").range(from, to));
+      if (initial.error) return undefined;
+      symbolRows = await readComplete(Promise.resolve(initial), (from, to) => query().order("id").range(from, to));
     }
-  }
+    return symbolRows;
+  }) ?? [];
 
   const declarationRows: Record<string, unknown>[] = [];
   if (publication?.publicationId && semantics) {
@@ -1252,10 +1279,11 @@ export async function retrieveGroundedContext(
     .from("routes")
     .select("file_id, method, path, line", { count: "exact" })
     .eq("analysis_id", analysisId), publication);
-  const routeFirst = await routeQuery();
-  const routesError = routeFirst.error;
-  const routesData = routesError ? [] : await readComplete(Promise.resolve(routeFirst),
-    (from, to) => routeQuery().order("id").range(from, to));
+  const routesData = await readMetadata("routes", async () => {
+    const routeFirst = await routeQuery();
+    if (routeFirst.error) return undefined;
+    return readComplete(Promise.resolve(routeFirst), (from, to) => routeQuery().order("id").range(from, to));
+  });
 
   // HTTP methods the query spells out in upper case ("GET /users"); see the
   // demotion in the loop below.
@@ -1263,7 +1291,7 @@ export async function retrieveGroundedContext(
     (rawQuery.match(EXPLICIT_HTTP_METHODS) ?? []).map((m) => m.toLowerCase()),
   );
 
-  if (!routesError && routesData) {
+  if (routesData) {
     for (const route of routesData) {
       const file = fileMap.get(route.file_id);
       if (!file) continue;

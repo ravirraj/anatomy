@@ -8,6 +8,7 @@ import {
   formatRetrievedContext,
   mergeCandidateWindows,
   retrieveGroundedContext,
+  createRetrievalSnapshot,
   DEFAULT_BUDGET,
   type Db,
   tokenVariants,
@@ -2083,6 +2084,43 @@ const cited = (segments: string[], citation: string) =>
   } else {
     fail(`specifier candidates wrong:\n  got      ${JSON.stringify(got)}\n  expected ${JSON.stringify(expected)}`);
   }
+}
+// Request-local metadata must recover from optional query failures.
+{
+  const db = new MockDb();
+  const originalFrom = db.from.bind(db);
+  let failing = true, routeCalls = 0, symbolCalls = 0;
+  const client = { from: (table: string) => {
+    if (table === "routes" || table === "symbols") {
+      if (table === "routes") routeCalls++; else symbolCalls++;
+      if (failing) return { select: () => ({ eq: () => Promise.resolve({ data: null, error: { message: "temporary failure" } }) }) };
+    }
+    return originalFrom(table);
+  } } as unknown as Db;
+  const snapshot = createRetrievalSnapshot(client, "test_analysis", undefined);
+  const ask = () => retrieveGroundedContext(client, "test_analysis", "validateSession POST /api/login", {}, undefined, {}, undefined, {}, snapshot);
+  await ask();
+  failing = false;
+  await ask();
+  if (routeCalls === 2 && symbolCalls >= 5) pass("failed optional snapshot loads are retried on the next retrieval pass");
+  else fail(`optional snapshot loads poisoned retries: routes=${routeCalls} symbols=${symbolCalls}`);
+  const recoveredSymbolCalls = symbolCalls;
+  await ask();
+  // The API-surface appendix still performs its own uncached symbol read.
+  if (routeCalls === 2 && symbolCalls === recoveredSymbolCalls + 1) pass("successful metadata is reused after recovery");
+  else fail("successful metadata was not retained");
+  let loads = 0;
+  try { await snapshot.read("retry", async () => { throw new Error("temporary"); }); } catch { /* next read must retry */ }
+  await snapshot.read("retry", async () => ++loads);
+  if (loads === 1) pass("rejected snapshot promises are evicted"); else fail("rejected snapshot promise retained");
+  if (!snapshot.matches(new MockDb() as unknown as Db, "test_analysis", undefined)
+    && !snapshot.matches(client, "other_analysis", undefined)) pass("snapshot rejects another client or analysis");
+  else fail("snapshot authorization scope is too broad");
+  const pin = { analysisId: "test_analysis", organizationId: "org", publicationId: "pub", attempt: 1, freezeToken: "freeze", revision: "rev", startedAt: null, finishedAt: null };
+  const pinned = createRetrievalSnapshot(client, "test_analysis", pin);
+  if (!pinned.matches(client, "test_analysis", { ...pin, publicationId: "other" })
+    && !pinned.matches(client, "test_analysis", { ...pin, organizationId: "other" })) pass("snapshot rejects another publication or organization");
+  else fail("snapshot publication scope is too broad");
 }
 console.log("");
 for (const line of results) console.log(line);

@@ -1,5 +1,50 @@
 # Project state
 
+## Active work — Stage 1 Q&A patch review (2026-12-10)
+
+Verified Git: `main` at `17d49f4` (landing-page PR merged); seven Stage 1
+files were modified when this review started. The older active branch/task
+entries below are historical. Current authorization is review, the fixture
+portability correction, necessary Stage 1 correctness fixes and validation.
+No commit or push is authorized. Preserve `.claude/settings.local.json`.
+
+Review found and fixed one introduced bug: optional symbol/route query errors
+were retained as successful empty snapshot results, starving later passes.
+Failed loads now remain retryable; successful empty tables remain reusable.
+The new recovery regression failed before the correction and passes after it.
+Snapshots stay request-local, bound to the caller DB client, analysis and pin.
+Parallel query failures still propagate; provider deadlines cover generation
+(including the entire stream), not database preparation or verification.
+Other AI tasks keep their retry policy. No new answer cache, retrieval system,
+schema, dependency or language support was introduced.
+
+Fixture failures were Windows CRLF conversion, reproduced on unmodified HEAD:
+12 pass / 2 fail. LF reproduces every expected byte count and SHA-256 in both
+fixtures. `.gitattributes` now pins all fixture `repo` inputs to LF; existing
+CRLF files in those two directories were normalized without changing any
+expected.json or integrity check. Raw source bytes match HEAD after LF
+normalization; Git may still list checkout-only fixture changes until its
+index stat cache is refreshed. Nothing was staged to hide that state.
+
+Verification: all four requested commands pass; lint 0 errors / 55 warnings;
+budgets 330/330; fixtures 14/14; full `pnpm test` executes all 51 commands.
+Independent provider 35/35, retrieval 130/130, retrieval-loop 291/291,
+publication Q&A 11/11, streaming script (including deadline/cancel cases) pass.
+The unmodified HEAD suite also passes with canonical LF inputs. No remaining
+introduced test failures. Production build passes after moving review artifacts
+out of `.next` (3 existing parser tracing warnings); the initial build attempt encountered a locked review log in
+Next's cleanup directory. No live model/browser or performance benchmark claimed.
+
+Audit, file list, exact commands and limitations:
+[Stage 1 review](STAGE1_QA_REVIEW.md). Policy: deep planning / dependency
+context / impact verification / no delegation. Current changes: original seven
+patch files, `.gitattributes`, two additional regression scripts, and these
+review/maintenance documents; fixture checkout normalization has no content diff.
+Next task: user reviews this diff and decides whether to authorize a commit.
+No blocker remains for this scoped patch; live latency remains unmeasured.
+Final documentation verification resolves 356 links across 49 Markdown files;
+diff whitespace checks pass.
+
 ## Active work — public landing page (2026-12-08)
 
 Branch: `feature/landing-page`, based on `dd11d49` (live Q&A checkpoint,

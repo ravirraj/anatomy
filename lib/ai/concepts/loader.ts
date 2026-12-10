@@ -40,7 +40,23 @@ export async function buildConceptIndexForAnalysis(
     .from("symbols")
     .select("file_id, name, kind, exported", { count: "exact" })
     .eq("analysis_id", analysisId), publication);
-  const symbolsData = await readComplete(symbolQuery(), (from, to) => symbolQuery().order("id").range(from, to));
+
+  const routeQuery = () => withinQuestionPublication(db
+    .from("routes")
+    .select("file_id, method, path", { count: "exact" })
+    .eq("analysis_id", analysisId), publication);
+
+  const edgeQuery = () => withinQuestionPublication(db
+    .from("edges")
+    .select("source_file_id, target_file_id", { count: "exact" })
+    .eq("analysis_id", analysisId), publication);
+
+  // Independent, caller-authorized reads. Each table retains its own pagination.
+  const [symbolsData, routesData, edgesData] = await Promise.all([
+    readComplete(symbolQuery(), (from, to) => symbolQuery().order("id").range(from, to)),
+    readComplete(routeQuery(), (from, to) => routeQuery().order("id").range(from, to)),
+    readComplete(edgeQuery(), (from, to) => edgeQuery().order("id").range(from, to)),
+  ]);
 
   const symbols: DiscoveryInput["symbols"] = (symbolsData ?? []).map((s) => ({
     fileId: s.file_id,
@@ -49,34 +65,16 @@ export async function buildConceptIndexForAnalysis(
     exported: s.exported ?? false,
   }));
 
-  const routeQuery = () => withinQuestionPublication(db
-    .from("routes")
-    .select("file_id, method, path", { count: "exact" })
-    .eq("analysis_id", analysisId), publication);
-  const routesData = await readComplete(routeQuery(), (from, to) => routeQuery().order("id").range(from, to));
-
-  const routes: DiscoveryInput["routes"] = (routesData ?? []).map((r) => ({
+  const routes: DiscoveryInput["routes"] = routesData.map((r) => ({
     fileId: r.file_id,
     pattern: r.path,
     method: r.method,
   }));
 
-  // Edges: load all edges touching this analysis's files.
-  let edges: DiscoveryInput["edges"] = [];
-  if (fileIds.length > 0) {
-    const edgeQuery = () => withinQuestionPublication(db
-      .from("edges")
-      .select("source_file_id, target_file_id", { count: "exact" })
-      .eq("analysis_id", analysisId), publication);
-    const edgesData = await readComplete(edgeQuery(), (from, to) => edgeQuery().order("id").range(from, to));
-    // Keep the same endpoint membership rule without constructing a URL with
-    // thousands of UUIDs. Each page remains caller-authorized and pinned.
-    const ids = new Set(fileIds);
-    edges = edgesData.filter(e => ids.has(e.source_file_id) || ids.has(e.target_file_id)).map((e) => ({
-      sourceFileId: e.source_file_id,
-      targetFileId: e.target_file_id,
-    }));
-  }
+  const ids = new Set(fileIds);
+  const edges: DiscoveryInput["edges"] = edgesData
+    .filter(e => ids.has(e.source_file_id) || ids.has(e.target_file_id))
+    .map(e => ({ sourceFileId: e.source_file_id, targetFileId: e.target_file_id }));
 
   return buildConceptIndex({ analysisId, files, symbols, routes, edges });
 }

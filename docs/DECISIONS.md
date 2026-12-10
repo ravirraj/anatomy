@@ -1,5 +1,13 @@
 # Decisions ledger
 
+Stage 1 review clarification (2026-12-10): retrieval metadata reuse is local
+to one coverage-loop invocation and its caller-authorized client/analysis/pin.
+Failures must never be retained as successful empty metadata. The 45-second
+deadline and disabled provider retries apply only to Q&A generation, with caller
+cancellation preserved; D1/D2 retrieval and citation guarantees are unchanged.
+Fixture portability is enforced at Git checkout, preserving raw-byte integrity
+checks and expected results. See [review evidence](STAGE1_QA_REVIEW.md).
+
 The important technical decisions behind Anatomy, with reasons, trade-offs,
 and the alternatives that were rejected. Deep background lives in
 [project-doc.md](project-doc.md) and [architecture/decisions/](architecture/decisions/);
