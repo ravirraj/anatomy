@@ -1,5 +1,23 @@
 # Decisions ledger
 
+Stage 2B clarification (2026-12-10): deterministic recognition is never a
+repository-relevance gate. Insufficient retrieval is not evidence of unrelatedness,
+and read/provider failures are not no-evidence answers. Early model reuse for a
+recognized lookup requires a stable publication-bound fallback reason; transient
+failures remain retryable. Final caller checks and canonical-name/source anchors
+protect completion without another parser. Global completeness guards stay until
+a scoped proof exists. No broad incomplete-answer note follows a failed shortcut.
+See [hardening evidence](QA_STAGE2B_HARDENING.md).
+
+Q&A Stage 2 decision (2026-12-10): extend the existing planner with exact,
+whole-question forms and resolve only authoritative indexed facts with verified
+source. No competing retrieval/planner pipeline or routing model is introduced.
+Unsupported lockfile-resolved versions, ambiguity, partial indexes and source
+contradictions fall back. Indexed/model sources and answer algorithm versions
+participate in cache identity. No generic budget reduction is justified by the
+finite evaluation, so ordinary and investigative retrieval stay unchanged.
+See [routing evidence](QA_STAGE2_ROUTING.md). D1/D2 remain in force.
+
 Stage 1B cache decision (2026-12-10): supersedes the request-only metadata
 restriction below only for managed concept indexes behind fresh authenticated
 serving inputs and files/roles. Caller, tenant, sealed freeze identity and

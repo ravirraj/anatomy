@@ -13,17 +13,24 @@ import { createAiCache } from "@/lib/supabase/cache";
 import { createServerSupabase } from "@/lib/supabase/server";
 import type { QAObserver } from "@/lib/qa/progress";
 import type { QAResult } from "@/app/(workspace)/analyses/[id]/actions";
-import { QaAnswerCache, earlyAnswerKey, digestQaInput } from "./qa-cache.ts";
+import { QaAnswerCache, earlyAnswerKey, digestQaInput, qaConfiguration } from "./qa-cache.ts";
 import { traceable } from "langsmith/traceable";
 import { traceConfig } from "../ai/client.ts";
+import { structuredQuestion } from "../ai/planner.ts";
+import { answerIndexedQuestion, type IndexedQuestionAnswer } from "../ai/deterministic.ts";
+import { getFileContent } from "../content/read.ts";
+import { resolveSymbols } from "../ir/convert.ts";
+
+const stableLookupFallbacks = new Set(["no-unique-match", "incomplete-index", "unsupported-resolved-version", "unsafe-fact", "lookup-too-large"]);
 
 type EarlyAnswer = { result: Extract<QAResult, { ok: true }>; files: QuestionInput["files"];
-  allFiles: string[]; manifests: ManifestFile[] };
+  allFiles: string[]; manifests: ManifestFile[]; planningClass?: string; deterministicFallback?: string };
 export const earlyQuestionAnswers = new QaAnswerCache<EarlyAnswer>();
 
 export async function answerRepositoryQuestion(analysisId: string, question: string, expectedPublicationId?: string | null, observer: QAObserver & { onDelta?: (text: string) => void } = {}): Promise<QAResult> {
   const t0 = performance.now();
-  const metrics: Record<string, number> = { dbQueries: 0, cacheMs: 0, packingMs: 0, generationMs: 0, verificationMs: 0, conceptMs: 0 };
+  const metrics: Record<string, number> = { dbQueries: 0, cacheMs: 0, packingMs: 0, generationMs: 0, verificationMs: 0, conceptMs: 0, providerCalls: 0, retrievalPasses: 0 };
+  const route = { selectedRoute: "grounded", reason: "non-structured-question", deterministic: "not-attempted", planningClass: "normal", evidenceOutcome: "not-retrieved" };
   let failedAt = "authorization";
   const timing = (name: string, ms: number) => { metrics[name] = (metrics[name] ?? 0) + ms; };
   try {
@@ -35,6 +42,12 @@ export async function answerRepositoryQuestion(analysisId: string, question: str
 
     const session = await auth();
     if (!session.userId || !session.orgId) throw new Error("Sign in required");
+    const assertCaller = async () => {
+      observer.signal?.throwIfAborted();
+      const current = await auth();
+      if (current.userId !== session.userId || current.orgId !== session.orgId) throw new Error("Authorization changed");
+      observer.signal?.throwIfAborted();
+    };
     const db = await createServerSupabase({ renewForLongRequest: true, onQuery: () => metrics.dbQueries++ });
     const publication = await pinQuestionPublication(db, analysisId, expectedPublicationId);
     if (publication.organizationId !== session.orgId) throw new Error("Analysis organization changed");
@@ -46,13 +59,26 @@ export async function answerRepositoryQuestion(analysisId: string, question: str
     const semantics = managed?.semantics?.status === "present" ? managed.semantics.facts : undefined;
 
     const tServing = performance.now();
+    const routingStarted = performance.now();
+    const structured = structuredQuestion(question);
+    if (structured) { route.selectedRoute = structured.kind; route.reason = "exact-question-form"; route.planningClass = "structured"; }
+    metrics.routingMs = performance.now() - routingStarted;
     const validatedInputs = managed ? digestQaInput([managed.result, managed.modelRoles]) : undefined;
     const earlyKey = earlyAnswerKey(session.userId, publication, question, validatedInputs);
+    const indexedKey = structured ? earlyAnswerKey(session.userId, publication, question, validatedInputs, undefined, `indexed:${structured.kind}`) : undefined;
     // This lookup stays inside a trace, after caller-authorized serving reads.
     const early = await traceable(async () => {
       if (!earlyKey || !managed) return undefined;
       const cacheStarted = performance.now();
-      const entry = earlyQuestionAnswers.get(earlyKey);
+      let key = earlyKey;
+      let entry = indexedKey ? earlyQuestionAnswers.get(indexedKey) : undefined;
+      if (entry) key = indexedKey!;
+      else {
+        entry = earlyQuestionAnswers.get(earlyKey);
+        // A transient lookup failure must not hide a recovered deterministic
+        // answer behind a model hit on the next request.
+        if (structured && (!entry?.deterministicFallback || !stableLookupFallbacks.has(entry.deterministicFallback))) entry = undefined;
+      }
       timing("cacheMs", performance.now() - cacheStarted);
       if (!entry) return undefined;
       try {
@@ -77,22 +103,81 @@ export async function answerRepositoryQuestion(analysisId: string, question: str
         if (digestQaInput([current.result, current.modelRoles]) !== validatedInputs) throw new Error("Annotations changed");
         await checkQuestionFiles(db, publication, entry.result.retrieval.files);
         await checkQuestionPublication(db, publication);
-        const currentSession = await auth();
-        if (currentSession.userId !== session.userId || currentSession.orgId !== session.orgId) throw new Error("Authorization changed");
-        observer.signal?.throwIfAborted();
+        await assertCaller();
+        route.planningClass = entry.planningClass ?? route.planningClass;
         return { ...entry.result, cached: true, citations, tracing: tracingStatus() };
       } catch {
-        earlyQuestionAnswers.delete(earlyKey);
+        if (key) earlyQuestionAnswers.delete(key);
         observer.signal?.throwIfAborted();
         // A stale/unverifiable entry takes the normal fail-closed pipeline.
         return undefined;
       }
     }, traceConfig("answer-question-early-cache"))();
     if (early) {
-      console.log("[Q&A Metrics]", JSON.stringify({ ...metrics, pinMs: tPin - t0, servingMs: tServing - tPin,
+      if (structured) route.deterministic = early.answerSource === "indexed" ? "cached-success" : "cached-fallback";
+      console.log("[Q&A Metrics]", JSON.stringify({ ...metrics, ...route, pinMs: tPin - t0, servingMs: tServing - tPin,
         totalMs: performance.now() - t0, earlyHit: true, retrievalPasses: 0 }));
       return early;
     }
+
+    if (structured && managed) {
+      route.deterministic = "attempting";
+      failedAt = "deterministic";
+      const started = performance.now();
+      let answer: IndexedQuestionAnswer;
+      let lookupReadFailed = false;
+      try {
+        answer = await answerIndexedQuestion(structured, { ...managed.result, relationships: managed.result.edges,
+          symbols: structured.kind === "symbol" ? resolveSymbols(managed.result.symbols) : managed.result.symbols }, async path => {
+          observer.signal?.throwIfAborted();
+          const { data, error } = await withinQuestionPublication(db.from("files")
+            .select("id,path,hash,lines,content_status").eq("analysis_id", analysisId), publication)
+            .eq("path", path).is("skip_reason", null).maybeSingle();
+          if (error) { lookupReadFailed = true; return null; }
+          if (!data?.hash || data.content_status !== "stored" || !Number.isSafeInteger(data.lines) || data.lines! < 1) return null;
+          observer.onActivity?.({ type: "reading", path });
+          observer.signal?.throwIfAborted();
+          const text = await getFileContent(db, data.id, { publication, expectedHash: data.hash });
+          observer.signal?.throwIfAborted();
+          if (text === null) return null;
+          observer.onActivity?.({ type: "read", path });
+          return { fileId: data.id, path: data.path, contentHash: data.hash, totalLines: data.lines!, text };
+        }, observer.signal);
+      } catch {
+        observer.signal?.throwIfAborted();
+        lookupReadFailed = true;
+        answer = { ok: false, reason: "unverified-source" };
+      }
+      metrics.deterministicMs = performance.now() - started;
+      if (answer.ok) {
+        try {
+          observer.onActivity?.({ type: "stage", stage: "verifying" });
+          const paths = await allowedAnalysisPaths(db, analysisId, publication);
+          const verificationStarted = performance.now();
+          const citations = verifySavedQuestionAnswer(answer.body, answer.files, { allAnalysisFiles: paths, analysisId });
+          timing("verificationMs", performance.now() - verificationStarted);
+          await checkQuestionFiles(db, publication, answer.files);
+          await checkQuestionPublication(db, publication);
+          await assertCaller();
+          const result: Extract<QAResult, { ok: true }> = {
+            ok: true, body: answer.body, model: "indexed repository facts", cached: false, answerSource: "indexed",
+            tracing: tracingStatus(), citations,
+            sourceIdentity: { revision: publication.revision, startedAt: publication.startedAt, finishedAt: publication.finishedAt },
+            retrieval: { totalCharacters: answer.totalCharacters, files: answer.files, insufficientEvidence: false,
+              coverage: { found: 0, partial: 0, unknown: 0 }, stoppedBecause: "structured-lookup", passes: 0 },
+          };
+          if (indexedKey) earlyQuestionAnswers.set(indexedKey, { result, files: answer.files, allFiles: [...paths].sort(), manifests: [], planningClass: route.planningClass });
+          route.deterministic = "success";
+          console.log("[Q&A Metrics]", JSON.stringify({ ...metrics, ...route, pinMs: tPin - t0, servingMs: tServing - tPin,
+            totalMs: performance.now() - t0, earlyHit: false }));
+          return result;
+        } catch {
+          observer.signal?.throwIfAborted();
+          route.reason = "citation-or-publication-check-failed";
+        }
+      } else route.reason = lookupReadFailed ? "lookup-read-failure" : answer.reason;
+      route.deterministic = "fallback";
+    } else if (structured) { route.deterministic = "fallback"; route.reason = "unmanaged-publication"; }
 
     // 1. Deterministic retrieval, then bounded targeted passes for any
     //    category the coverage evaluation could not establish. No model call.
@@ -107,8 +192,10 @@ export async function answerRepositoryQuestion(analysisId: string, question: str
     }, { publication, semantics, observer: { ...observer, onMetric: (name, value) => { metrics[name] = value; observer.onMetric?.(name, value); } },
       validatedScope: validatedInputs ? digestQaInput([session.userId, publication.organizationId, validatedInputs]) : undefined });
     const retrieved = loop.result;
+    route.evidenceOutcome = retrieved.insufficientEvidence ? "insufficient" : "available";
+    if (!structured && ["trace-flow", "diagnose-behavior", "explain-architecture"].includes(retrieved.plan.intent)) route.planningClass = "investigation";
     const recheck = async () => {
-      observer.signal?.throwIfAborted();
+      await assertCaller();
       await checkQuestionFiles(db, publication, retrieved.files);
       await checkQuestionPublication(db, publication);
     };
@@ -121,7 +208,7 @@ export async function answerRepositoryQuestion(analysisId: string, question: str
     if (retrieved.insufficientEvidence) {
       await recheck();
       const tTotal = performance.now();
-      console.log("[Q&A Metrics]", JSON.stringify({ ...metrics, pinMs: tPin - t0, servingMs: tServing - tPin,
+      console.log("[Q&A Metrics]", JSON.stringify({ ...metrics, ...route, pinMs: tPin - t0, servingMs: tServing - tPin,
         retrievalMs: tRetrieval - tServing, totalMs: tTotal - t0, insufficientEvidence: true }));
       console.log(
         `[Q&A Timing] analysisId=${analysisId} pinMs=${Math.round(tPin - t0)} servingMs=${Math.round(tServing - tPin)} retrievalMs=${Math.round(tRetrieval - tServing)} llmMs=0 totalMs=${Math.round(tTotal - t0)} retrievedFiles=0 insufficientEvidence=true passes=${loop.passes.length} stop=${loop.stoppedBecause} (abstained)`,
@@ -208,12 +295,12 @@ export async function answerRepositoryQuestion(analysisId: string, question: str
         requestFirstTokenMs ??= Math.round(performance.now() - t0);
         observer.onDelta?.(text);
       } : undefined,
-      onStage: stage => { failedAt = stage === "generating" ? "provider" : "verification"; observer.onActivity?.({ type: "stage", stage }); },
+      onStage: stage => { if (stage === "generating") metrics.providerCalls++; failedAt = stage === "generating" ? "provider" : "verification"; observer.onActivity?.({ type: "stage", stage }); },
       allAnalysisFiles,
       manifestsByPath,
       analysisId,
       cacheScope: [
-        earlyKey ?? "legacy-stage1b",
+        earlyKey ?? digestQaInput([qaConfiguration(), "model"]),
         publication.organizationId, analysisId, publication.publicationId, publication.revision,
         publication.startedAt, publication.finishedAt,
         ...(publication.publicationId === null ? [] : [publication.attempt, publication.freezeToken]),
@@ -222,6 +309,17 @@ export async function answerRepositoryQuestion(analysisId: string, question: str
       numberedContext: formatRetrievedContext(retrieved, { numberLines: true }),
     });
     await recheck();
+    const fallbackNote = structured && route.deterministic === "fallback"
+      ? route.reason === "unsupported-resolved-version"
+        ? "Resolved dependency versions are not indexed. Declared ranges do not establish locked or installed versions."
+        : route.reason === "no-unique-match"
+          ? "The indexed records do not establish an unambiguous match for this lookup."
+          : undefined
+      : undefined;
+    const body = fallbackNote ? `${fallbackNote}\n\n${answer.body}` : answer.body;
+    const citations = fallbackNote
+      ? verifySavedQuestionAnswer(body, questionInput.files, { allAnalysisFiles, manifestsByPath, analysisId })
+      : answer.citations;
     const tLlmEnd = performance.now();
     const tTotal = performance.now();
 
@@ -231,11 +329,12 @@ export async function answerRepositoryQuestion(analysisId: string, question: str
 
     const result: Extract<QAResult, { ok: true }> = {
       ok: true,
-      body: answer.body,
+      body,
       model: answer.model,
       cached: answer.cached,
       tracing: tracingStatus(),
-      citations: answer.citations,
+      citations,
+      answerSource: "model",
       sourceIdentity: { revision: publication.revision, startedAt: publication.startedAt, finishedAt: publication.finishedAt },
       retrieval: {
         totalCharacters: retrieved.totalCharacters,
@@ -253,13 +352,15 @@ export async function answerRepositoryQuestion(analysisId: string, question: str
       },
     };
     observer.signal?.throwIfAborted();
-    if (earlyKey && managed) earlyQuestionAnswers.set(earlyKey, { result, files: questionInput.files,
-      allFiles: [...allAnalysisFiles].sort(), manifests: [...manifestsByPath.values()] });
-    console.log("[Q&A Metrics]", JSON.stringify({ ...metrics, pinMs: tPin - t0, servingMs: tServing - tPin,
+    if (earlyKey && managed && (!structured || stableLookupFallbacks.has(route.reason))) earlyQuestionAnswers.set(earlyKey, { result, files: questionInput.files,
+      allFiles: [...allAnalysisFiles].sort(), manifests: [...manifestsByPath.values()], planningClass: route.planningClass,
+      ...(structured ? { deterministicFallback: route.reason } : {}) });
+    console.log("[Q&A Metrics]", JSON.stringify({ ...metrics, ...route, pinMs: tPin - t0, servingMs: tServing - tPin,
       retrievalMs: tRetrieval - tServing, firstTokenMs, requestFirstTokenMs, totalMs: performance.now() - t0, earlyHit: false }));
     return result;
   } catch (error) {
-    console.log("[Q&A Metrics]", JSON.stringify({ ...metrics, totalMs: performance.now() - t0, failed: true, failedAt }));
+    if (route.deterministic === "attempting") route.deterministic = observer.signal?.aborted ? "cancelled" : "failed";
+    console.log("[Q&A Metrics]", JSON.stringify({ ...metrics, ...route, totalMs: performance.now() - t0, failed: true, failedAt }));
     console.error(`Asking question on ${analysisId} failed:`, error);
     return { ok: false, error: messageOf(error) };
   }

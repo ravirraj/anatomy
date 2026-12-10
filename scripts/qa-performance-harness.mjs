@@ -93,6 +93,8 @@ export async function qaHarness(root = process.cwd()) {
       const filters = []; let range, ordered;
       const read = async single => {
         await state.query(table);
+        const injected = state.beforeRead?.({ table, single });
+        if (injected) return injected;
         if (!state.allowed || state.failTable === table) return { data: null, error: { message: "Mock read denied" } };
         const identity = { id: "analysis-a", organization_id: state.orgId, status: "complete", active_publication_id: state.publication,
           commit_sha: "revision-a", started_at: "start", finished_at: "finish" };

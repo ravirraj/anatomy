@@ -1,5 +1,30 @@
 # Architecture
 
+Stage 2B Q&A (2026-12-10): the unchanged planner grammar remains an optional
+optimization. General retrieval always follows an unknown or unsupported lookup.
+Stable lookup misses may reuse early model entries; transient source/read failures
+cannot suppress later deterministic recovery. Indexed, cached and model paths
+assert the original caller before final return/admission/rechecks. The fact
+renderer verifies source anchors using native canonical symbol/scope metadata
+from the existing compatibility converter; it does not add syntax parsing.
+New `evidenceOutcome` telemetry separates retrieval evidence from recognition
+and infrastructure/provider failures. See [review](QA_STAGE2B_HARDENING.md) and
+[future Hybrid Graph RAG seams](HYBRID_GRAPH_RAG_EXTENSION_POINTS.md); the latter
+documents integration inside the existing retrieval engine without implementing it.
+
+Q&A Stage 2 (2026-12-10): after authorized managed serving validation, the
+shared service uses the existing planner's lightweight structured grammar.
+The new factual renderer consumes a structural view of the existing IR and
+validated compatibility facts, with no syntax/language-specific selection.
+It reads eligible source through the normal RLS/hash-verifying content service
+and uses the shared citation verifier and final publication/file fences. Unique
+complete facts can return without coverage retrieval or provider generation;
+other questions use the existing pipeline and budgets. The bounded early cache
+distinguishes indexed/model source and algorithm revision, with unchanged live
+eligibility checks. NDJSON still returns a verified complete result; optional
+answer-source/structured-stop metadata avoids fake coverage or streaming.
+See [Stage 2 data flow, tests and limits](QA_STAGE2_ROUTING.md).
+
 Stage 1B Q&A (2026-12-10): the shared question service first authenticates,
 pins and loads the validated managed publication with fresh model annotations.
 It hashes those inputs with caller, configuration and exact question for a

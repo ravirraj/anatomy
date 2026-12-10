@@ -1,5 +1,22 @@
 # TODO
 
+## Current approved addition — Stage 2B hardening
+
+Focused implementation and validation complete: held-out generalization,
+transient-cache recovery, equivalent caller checks and source consistency.
+See [review](docs/QA_STAGE2B_HARDENING.md) and
+[future RAG seams](docs/HYBRID_GRAPH_RAG_EXTENSION_POINTS.md). Next: user review
+and commit decision. Semantic retrieval remains planned and unimplemented.
+
+## Current approved addition — Q&A Stage 2
+
+Implemented and locally verified: conservative structured routing and cited
+indexed factual answers, with normal grounded fallback and unchanged budgets.
+See [Stage 2 evidence](docs/QA_STAGE2_ROUTING.md) and
+[current project state](docs/PROJECT_STATE.md). Next: user review/commit decision.
+No new-language parser, lockfile ingestion or additional implementation is
+authorized by this scoped task; no commit or push was performed.
+
 ## Current approved addition — Stage 1B Q&A caching
 
 Implemented for controlled local validation: bounded exact-question and managed

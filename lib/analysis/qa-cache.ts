@@ -6,20 +6,22 @@ import { resolveModelProfile } from "../ai/budget.ts";
 import type { QuestionPublication } from "./question-publication.ts";
 
 // Bump for changes to ranking, expansion, packing or citation policy.
-export const RETRIEVAL_VERSION = "stage1b-1";
+export const RETRIEVAL_VERSION = "stage2-1";
+// Bump for router grammar, fact selection or deterministic answer wording.
+export const ANSWER_ALGORITHM_VERSION = "structured-facts-2b-1";
 export const digestQaInput = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 
 export function qaConfiguration() {
   return { model: MODELS.question,
     provider: resolveBaseUrl(), profile: resolveModelProfile(MODELS.question, resolveBaseUrl()),
-    prompt: [PROMPT_VERSION, QUESTION_SYSTEM], retrieval: RETRIEVAL_VERSION,
+    prompt: [PROMPT_VERSION, QUESTION_SYSTEM], retrieval: RETRIEVAL_VERSION, answerAlgorithm: ANSWER_ALGORITHM_VERSION,
     // Credentials are hashed with the rest of the identity and never logged.
     providerAccount: process.env.AI_API_KEY || process.env.OPENROUTER_API_KEY || process.env.OPENAI_API_KEY,
     referer: process.env.OPENROUTER_HTTP_REFERER };
 }
-export function earlyAnswerKey(userId: string, publication: QuestionPublication, question: string, inputs: unknown, configuration = qaConfiguration()) {
+export function earlyAnswerKey(userId: string, publication: QuestionPublication, question: string, inputs: unknown, configuration = qaConfiguration(), answerSource = "model") {
   if (publication.publicationId === null) return undefined;
-  return digestQaInput({ userId, publication, question, inputs, configuration });
+  return digestQaInput({ userId, publication, question, inputs, configuration, answerSource });
 }
 
 /** Process-local LRU. Serialized DTOs prevent one caller mutating later hits. */

@@ -166,7 +166,7 @@ function deriveFileCoverage(result: ParseResult): IrFileCoverage[] {
 // ---- Scope resolution ----
 
 /** Groups symbols per file and resolves nesting, in one pass per file. */
-function resolveSymbols(symbols: readonly ParsedSymbol[]): IrSymbol[] {
+export function resolveSymbols(symbols: readonly ParsedSymbol[]): IrSymbol[] {
   const files = new Map<string, ParsedSymbol[]>();
   for (const symbol of symbols) {
     let group = files.get(symbol.file);

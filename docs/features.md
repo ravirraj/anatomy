@@ -1,5 +1,26 @@
 # Feature catalogue
 
+### Stage 2B — routing hardening, no new grammar (2026-12-10)
+
+Unfamiliar and conversational questions retain general retrieval access.
+Transient lookup failures retry on later requests; source-inconsistent facts
+and caller changes fail closed, while failed shortcuts do not label a successful
+grounded answer incomplete. Held-out results and remaining precision/performance
+limits are recorded in the [review](QA_STAGE2B_HARDENING.md). Hybrid Graph RAG
+is documented as a future extension only; no embeddings or new parsers exist.
+
+### Q&A Stage 2 — verified factual lookup (2026-12-10)
+
+Narrow exact question forms can answer symbol definitions, positive file
+locations, direct/reverse file imports, declared dependency ranges, HTTP routes
+and resolved indexed entry points from verified publication facts without a
+model call. Ambiguous, partial, unsupported or source-ineligible lookups fall
+back to normal grounded Q&A; explanatory/investigative budgets stay unchanged.
+All answers retain citation/publication/security checks and streaming completion
+contracts. Resolved dependency versions have no lockfile-backed index and remain
+unsupported. See the [Stage 2 report](QA_STAGE2_ROUTING.md) for syntax, finite
+evaluation results, performance trade-offs and remaining limits.
+
 ### Stage 1B Q&A caching — controlled local verification (2026-12-10)
 
 Identical managed-publication questions can skip concept/retrieval work after

@@ -1,5 +1,114 @@
 # Project state
 
+## Active work — Stage 2B routing hardening (2026-12-10)
+
+Git verified: `perf/qa-optimization` at `7d7eff0`; Stage 2 was already present
+as uncommitted changes, not a clean checkout. The full Stage 2 working tree was
+preserved outside Git before this iteration. User authorized focused hardening,
+held-out tests and RAG extension documentation; no commit/push. Preserve
+`.claude/settings.local.json`. Older active sections below are historical.
+
+Confirmed and corrected: transient lookup failures could suppress deterministic
+recovery through an early model hit; a fixed note implied grounded incompleteness;
+fresh indexed completion lacked the final caller check; and valid citation
+coordinates alone could render source-inconsistent symbol/import/route claims.
+Reuse of native IR names/scopes plus source anchors tightens evidence. Existing
+producer semantics, hash/line/citation/publication/RLS checks remain mandatory;
+no new parser, grammar expansion, dependency or semantic retrieval is added.
+Global import-completeness checks remain conservative because no safe scoped
+omission proof exists in the serving projection. Four regression groups fail
+against the preserved Stage 2 snapshot and pass after correction.
+
+Held-out set: 38 post-design questions; 6 verified indexed answers, 32 reaching
+general retrieval, 0 incorrect fast paths. All 29 unrecognized questions reach
+general retrieval, including all 6 evaluator-labeled unrelated questions. Coverage
+6/38 (15.8%) is separate from incorrect routing (0/38). Grammar LF SHA-256
+remains `35117081d006bc3e232c95befa09dfbaa135eb93151d60f0835067f009475ac5`.
+No unfamiliarity/retrieval miss is treated as an unrelatedness classifier.
+Read failures, source eligibility, missing facts, insufficient retrieved evidence
+and provider errors retain separate paths/telemetry.
+
+Final checks after the last code/test change: `pnpm typecheck` PASS;
+`pnpm lint` PASS (0 errors / 55 existing warnings); `pnpm test` PASS all
+54 commands, including Stage 2B 8/8, Stage 2 15/15, Stage 1B 15/15 and
+fixtures 14/14; `pnpm test:budget` PASS 330/330; `pnpm build` PASS with
+3 existing parser filesystem tracing warnings. No remaining test regression.
+
+Both existing five-sample benchmark comparisons pass evidence/pass invariants
+against the preserved Stage 2 tree. Database/provider counts are unchanged;
+the routing workload still makes 3 provider calls (Stage 1B made 6). An idle,
+counterbalanced general-Q&A control records cold 181.43 → 199.31 ms, repeat
+17.02 → 17.46, warm distinct 60.03 → 62.49 and complex 67.44 → 75.31.
+The cold increase is concentrated in the local generation span (40.46 → 61.03
+ms); its cause is not fully diagnosed and no live performance/SLA claim is made.
+The factual symbol/file/provider savings remain; see the full review for all
+timings rather than assuming every request became faster.
+
+Policy: deep planning / dependency context / impact verification / no delegation.
+Contract/review: [Stage 2B spec](specs/qa-stage2b.md),
+[hardening evidence](QA_STAGE2B_HARDENING.md). Future semantic integration is
+documentation only: [Hybrid Graph RAG seams](HYBRID_GRAPH_RAG_EXTENSION_POINTS.md).
+No live provider, hosted DB, real-user browser or additional-language parsing
+acceptance was performed. Final step: user review/commit decision; no functional
+blocker remains, with the documented cold-benchmark caveat. Stage 2B-only and
+combined Stage 2 diff snapshots are exported outside Git, preserving the prior
+Stage 2 snapshot and excluding unrelated local settings.
+
+## Active work — Q&A Stage 2 structured routing (2026-12-10)
+
+Verified branch/HEAD: `perf/qa-optimization` at `7d7eff0` (Stage 1B committed).
+Tracked tree was clean at start; preserve `.claude/settings.local.json`.
+The attached request authorizes Stage 2 implementation, tests and controlled
+comparison. No commit/push is authorized. Earlier active sections are historical.
+
+Implemented narrow anchored forms in the existing planner and a generic IR-fact
+renderer: exact symbols, positive file locations, indexed direct/reverse imports,
+declared dependency ranges, HTTP routes and resolved indexed entry points.
+Only unique/complete applicable indexed facts and authorized verified stored
+source can produce a fast answer. Ambiguity, incomplete/unsupported facts,
+unverifiable citations and oversized lists fall back to existing grounded Q&A.
+Resolved/installed dependency versions remain unsupported because no lockfile
+evidence is indexed; fallback explicitly says declarations do not prove them.
+
+Source/algorithm-separated bounded early caching preserves existing caller,
+tenant, publication, annotation and evidence fences. Hashes, parser line counts,
+preview bounds and shared citation validation precede return/cache admission.
+No fake streamed deltas, inferred/transitive edges, negative absence claims,
+coverage scores or new language/parser support. Generic retrieval budgets and
+targeted passes remain unchanged. No schema/dependency/agent change.
+
+Policy: deep planning / dependency context / impact verification / no delegation.
+Contract and evidence: [Stage 2 spec](specs/qa-stage2.md),
+[routing/performance report](QA_STAGE2_ROUTING.md). Five-sample mixed-workload
+medians (ms, Stage 1B → 2): symbol 148.35 → 33.70, file 67.84 → 22.24,
+qualified symbol 53.23 → 18.12; corresponding mock DB operations 55 → 13,
+43 → 13, 35 → 12. Workload provider calls fall 6 → 3. Identical repeats are
+about unchanged. The first explanation after facts is colder/slower; equivalent
+explanation controls retain identical query counts/evidence/passes, with about
+8 ms cold overhead and close warm timings. These are synthetic local results,
+not a production speedup or SLA claim.
+
+Golden/consumer decisions: 36/36 expected; 12/12 deterministic answers correct
+with zero provider calls; zero incorrect fast paths. Coverage 12/36 (33.3%)
+on these selected fixtures, not a population estimate. New 15-check suite
+covers facts, ambiguity, unsupported relationships/versions, source/citation
+integrity, cache poisoning/source identity, callers/tenants, publication/eligibility,
+NDJSON, cancellation and future language-neutral consumer records. The new
+service regression fails against an isolated unchanged Stage 1B archive.
+
+Final verification after the last code/test change: `pnpm typecheck` PASS;
+`pnpm lint` PASS (0 errors / 55 existing warnings); `pnpm test` PASS all
+53 commands, including Stage 2 15/15, Stage 1B 15/15 and fixtures 14/14;
+`pnpm test:budget` PASS 330/330; `pnpm build` PASS with 3 existing parser
+filesystem tracing warnings. No remaining test regression. No live provider,
+hosted DB, real-user browser or new-language parsing acceptance claimed.
+Documentation verification resolves 387 relative links across 53 Markdown
+files; diff whitespace checks pass.
+
+Changed files and limitations are listed in the report. Every code change
+is verified; no unrelated file was altered. Next task: user review and decision
+whether to authorize a commit. No remaining scoped implementation blocker.
+
 ## Active work — Stage 1B Q&A caching (2026-12-10)
 
 Verified branch: `perf/qa-optimization` at `180c5d4` (Stage 1A committed), tracked tree clean

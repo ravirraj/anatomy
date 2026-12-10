@@ -1,5 +1,22 @@
 # Roadmap
 
+Stage 2B Q&A hardening (2026-12-10): locally verified corrections to transient
+fallback caching, caller consistency, misleading notes and fact/source consistency.
+The grammar is frozen; held-out evaluation has 0/38 incorrect fast paths and
+6/38 deterministic coverage, with every unrecognized question retaining general
+retrieval. Existing completeness guards, budgets and provider/query savings
+remain. Cold timing caveats and results are in the
+[review](QA_STAGE2B_HARDENING.md). [Hybrid Graph RAG extension points](HYBRID_GRAPH_RAG_EXTENSION_POINTS.md)
+are documented only; no RAG or new delivery-programme phase is implemented.
+
+Q&A Stage 2 (2026-12-10): locally verified conservative structured routing
+reuses the existing planner, validated fact projection, source reader, citation
+checks, early cache and NDJSON contract. Eligible factual lookups avoid a model;
+ambiguous/unsupported/incomplete requests keep existing retrieval budgets.
+Controlled precision/call/latency evidence and the cold-explanation trade-off
+are recorded in the [Stage 2 report](QA_STAGE2_ROUTING.md). No new parser,
+language, infrastructure or delivery-programme phase is declared complete.
+
 Stage 1B Q&A caching (2026-12-10): scoped early exact-question reuse and managed
 concept reuse follow fresh authenticated serving/annotation validation.
 Request-local source/symbol reuse reduces duplicate reads without changing
