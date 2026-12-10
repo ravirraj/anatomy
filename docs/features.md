@@ -1,5 +1,15 @@
 # Feature catalogue
 
+### Stage 3A — gated standalone embedding foundations (2026-12-10)
+
+Validated structural chunks preserve exact source coverage/provenance. Optional
+provider tooling supports disabled mode and explicit-authorized API calls, with
+typed bounded failures and strict vector/index validation. Model setup is
+integrity-gated. CodeRankEmbed local inference remains blocked by unverified
+export/pooling behavior; no native backend or production semantic retrieval is
+implemented. Ordinary contributors require no model/key/runtime. See
+[actual verification and limitations](STAGE3A_IMPLEMENTATION.md).
+
 ### Stage 2B — routing hardening, no new grammar (2026-12-10)
 
 Unfamiliar and conversational questions retain general retrieval access.

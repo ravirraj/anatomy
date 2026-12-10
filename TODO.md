@@ -1,5 +1,15 @@
 # TODO
 
+## Current approved addition — Stage 3A foundations
+
+Standalone chunk/provider/API/integrity foundations pass local validation.
+Local inference acceptance is blocked, not complete: resolve pinned export,
+CLS/pooling/normalization, mask/tokenizer, license/runtime and real CPU/retrieval
+acceptance first. [Detailed state](docs/STAGE3A_IMPLEMENTATION.md),
+[setup instructions](docs/EMBEDDINGS_FOUNDATIONS.md). User review/commit decision
+is next. Stage 3B persistence/indexes and production semantic retrieval remain
+unimplemented; no automatic commit/push is authorized.
+
 ## Current approved addition — Stage 2B hardening
 
 Focused implementation and validation complete: held-out generalization,

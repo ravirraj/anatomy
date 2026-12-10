@@ -53,3 +53,6 @@ next-env.d.ts
 
 # pnpm store
 .pnpm-store/
+
+# Optional embedding artifacts (never part of an ordinary installation)
+/.cache/anatomy-embeddings/

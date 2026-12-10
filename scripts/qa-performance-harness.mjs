@@ -127,7 +127,7 @@ export async function qaHarness(root = process.cwd()) {
   const originalError = console.error;
   console.log = (...args) => { if (args[0] === "[Q&A Metrics]") state.timings.push(JSON.parse(args[1])); };
   console.error = () => {};
-  return { state, service, async ask(question, observer = {}) {
+  return { state, service, importModule: relative => import(pathToFileURL(path.join(root, relative))), async ask(question, observer = {}) {
     state.queries = 0; state.counts = {}; state.servingLoads = 0; state.timings = [];
     const calls = state.providerCalls, start = performance.now();
     const result = await service.answerRepositoryQuestion("analysis-a", question, state.publication, observer);

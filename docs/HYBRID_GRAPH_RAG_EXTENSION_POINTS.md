@@ -1,5 +1,10 @@
 # Hybrid Graph RAG extension points — planning only
 
+Stage 3A adds [standalone foundations](STAGE3A_IMPLEMENTATION.md) for source
+chunking and optional providers. They are not wired to these future retrieval
+seams; local model activation remains blocked. Persistence, fusion and production
+semantic retrieval below are still planning only.
+
 No embedding generation, vector store, fusion algorithm, parser or new Q&A
 pipeline is implemented by this document. The current deterministic router is
 an optional optimization; every miss still enters the shared grounded path.

@@ -6,6 +6,7 @@
 **/.env*
 node_modules
 .pnpm-store
+.cache/anatomy-embeddings
 .next
 out
 build

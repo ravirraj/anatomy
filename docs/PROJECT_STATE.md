@@ -1,5 +1,52 @@
 # Project state
 
+## Active work — Stage 3A gated embedding foundations (2026-12-10)
+
+Verified Git baseline: `perf/qa-optimization` at `196acda` (Stage 2/2B committed).
+Only `.claude/settings.local.json` was untracked initially; preserved. The full
+tracked baseline was copied outside Git before edits. Earlier active sections
+below are historical. No commit/push or dependency installation was performed.
+
+Implemented standalone structural chunking over validated canonical IR/semantic
+sites and exact verified source bytes, a default-disabled bounded embedding
+contract, explicit-authorized OpenAI-compatible/Voyage adapter, candidate model
+manifest and atomic integrity-gated setup. No live ingestion/Q&A/parser/schema/
+grammar change. API keys, weights and source transfer are not automatically used.
+Held-out provenance remains historical without a permanent whole-planner hash
+assertion; evaluation imports now consistently use the selected checkout.
+
+Local activation is BLOCKED: community CodeRankEmbed INT8 describes mean/L2,
+where upstream uses CLS and has no Normalize module in its published pipeline.
+Export/mask/tokenizer parity, native worker/runtime and real quality/resources
+are not verified. The candidate includes a 273,693,696-byte external weight shard;
+setup fails before download. No working local inference or semantic improvement
+is claimed. See [implementation report](STAGE3A_IMPLEMENTATION.md) and
+[contributor/deployment guide](EMBEDDINGS_FOUNDATIONS.md).
+
+Final validation after implementation: typecheck PASS; lint PASS (0 errors,
+55 existing warnings); main tests PASS all 55 commands, including 25/25 new
+foundation tests; budgets PASS 330/330; build PASS with 3 existing tracing warnings.
+Baseline routing/hardening/performance checks PASS 15/8/15; loader guard confirms
+119 selected-checkout implementation modules without current-checkout leakage.
+Routing and general performance benchmarks: evidence/pass/query/provider counts
+unchanged, factual questions retain zero generation calls. Stage 2B's separate
+cold-latency caveat remains unresolved. Small source files appear in two existing
+broad filesystem traces but are absent from executable embedding imports/bundles.
+
+Chunk benchmarks: 14 fixtures, 65 files, 12,107 bytes fully covered; 309 chunks
+(154 declaration fragments, 155 windows), max 397 bytes. Final 384-target run:
+45.56 ms snapshot validation, 52.87 ms chunk generation, 109 ms sampled CPU,
+146.14 MiB maximum process RSS including parser/TypeScript. Small fixtures do
+not establish optimal token sizing or production memory/inference performance.
+
+Policy: deep planning / dependency context / impact verification / no delegation.
+Spec: [Stage 3A](specs/embeddings-stage3a.md). Scope and test evidence are recorded;
+stage diff is exported outside Git, excluding unrelated settings. Next: user
+review of gated foundations; resolve/approve reproducible local model conversion
+and native acceptance before claiming local support. Stage 3B persistence/indexing,
+rank fusion and production semantic retrieval remain unimplemented and require
+separate approval. No functional/test blocker in the implemented gated subset.
+
 ## Active work — Stage 2B routing hardening (2026-12-10)
 
 Git verified: `perf/qa-optimization` at `7d7eff0`; Stage 2 was already present

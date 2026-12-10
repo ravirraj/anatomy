@@ -1,5 +1,11 @@
 # Roadmap
 
+Stage 3A Q&A foundations (2026-12-10): standalone source chunks, optional bounded
+embedding contract/API adapter and integrity-gated model setup are locally
+verified. Live ingestion/retrieval is unchanged. Local CodeRankEmbed inference
+remains blocked by export/pooling verification; no semantic answer improvement
+or full local-inference completion is claimed. [Results](STAGE3A_IMPLEMENTATION.md).
+
 Stage 2B Q&A hardening (2026-12-10): locally verified corrections to transient
 fallback caching, caller consistency, misleading notes and fact/source consistency.
 The grammar is frozen; held-out evaluation has 0/38 incorrect fast paths and

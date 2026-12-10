@@ -1,5 +1,17 @@
 # Decisions ledger
 
+Stage 3A decision (2026-12-10): D1's production lexical/graph retrieval remains
+unchanged. Optional chunk/embedding foundations exist outside ingestion/Q&A only;
+semantic retrieval itself still requires a future stage. Exact raw-byte source
+and tenant/publication occurrence identity remain separate from reusable input
+and complete model/vector-space identity. No persistent reuse is implemented.
+Remote processing requires explicit configuration/authorization and a separate
+embedding key. Local model activation requires reviewed pinned artifacts plus
+numerical/tokenizer/export validation, not just matching download hashes.
+Community mean/L2 versus upstream CLS blocks CodeRankEmbed INT8 activation;
+no runtime install, replacement model or speculative local inference is added.
+[Evidence and remaining acceptance](STAGE3A_IMPLEMENTATION.md).
+
 Stage 2B clarification (2026-12-10): deterministic recognition is never a
 repository-relevance gate. Insufficient retrieval is not evidence of unrelatedness,
 and read/provider failures are not no-evidence answers. Early model reuse for a

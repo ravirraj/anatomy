@@ -1,5 +1,15 @@
 # Architecture
 
+Stage 3A (2026-12-10): `lib/embeddings` is a standalone, unconnected foundation.
+The chunker consumes validated analysis/IR/semantic sites and exact bytes through
+the existing source-index contract. An optional typed provider bounds requests,
+queues, deadlines and vectors; explicit API mode is separately authorized.
+Default disabled mode has no external effects. Candidate artifact setup verifies
+staged files before atomic activation, but local inference is blocked pending
+CodeRankEmbed export/pooling parity. There is no live ingestion/retrieval/vector
+store/fusion change. [Architecture/results](STAGE3A_IMPLEMENTATION.md),
+[configuration/deployment limits](EMBEDDINGS_FOUNDATIONS.md).
+
 Stage 2B Q&A (2026-12-10): the unchanged planner grammar remains an optional
 optimization. General retrieval always follows an unknown or unsupported lookup.
 Stable lookup misses may reuse early model entries; transient source/read failures

@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { qaHarness } from "./qa-performance-harness.mjs";
 
-const h = await qaHarness();
-const { earlyAnswerKey, digestQaInput, QaAnswerCache, qaConfiguration } = await import("../lib/analysis/qa-cache.ts");
-const { pinQuestionPublication } = await import("../lib/analysis/question-publication.ts");
-const { buildConceptIndexForAnalysis } = await import("../lib/ai/concepts/loader.ts");
+const h = await qaHarness(process.argv[2] ?? process.cwd());
+const { earlyAnswerKey, digestQaInput, QaAnswerCache, qaConfiguration } = await h.importModule("lib/analysis/qa-cache.ts");
+const { pinQuestionPublication } = await h.importModule("lib/analysis/question-publication.ts");
+const { buildConceptIndexForAnalysis } = await h.importModule("lib/ai/concepts/loader.ts");
 let passed = 0;
 const check = async (name, test) => { await test(); passed++; h.log("PASS " + name); };
 const question = "How does AuthService revoke authentication?";
