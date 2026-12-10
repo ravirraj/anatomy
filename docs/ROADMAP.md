@@ -1,5 +1,13 @@
 # Roadmap
 
+Stage 1B Q&A caching (2026-12-10): scoped early exact-question reuse and managed
+concept reuse follow fresh authenticated serving/annotation validation.
+Request-local source/symbol reuse reduces duplicate reads without changing
+evidence budgets or depth. Controlled medians/query counts improve in all four
+measured scenarios; no live speedup is claimed. See the
+[performance report](QA_STAGE1B_PERFORMANCE.md). No parser, language, database
+schema or additional delivery phase was introduced.
+
 Stage 1 Q&A performance patch (2026-12-10): reviewed on `main` at `17d49f4`.
 Parallel concept reads, request-local retrieval metadata reuse, generation
 deadlines and timing instrumentation pass local verification after correcting

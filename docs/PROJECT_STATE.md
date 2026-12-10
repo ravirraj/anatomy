@@ -1,5 +1,49 @@
 # Project state
 
+## Active work — Stage 1B Q&A caching (2026-12-10)
+
+Verified branch: `perf/qa-optimization` at `180c5d4` (Stage 1A committed), tracked tree clean
+at start. Preserve untracked `.claude/settings.local.json`. User authorized the
+attached Stage 1B implementation, controlled measurements and validation; no
+commit or push. Older active-task sections below are historical.
+
+Implemented bounded caller/tenant/publication/configuration/exact-question
+early answers after authenticated serving/annotation validation; hits recheck
+serving inputs, eligibility, evidence and citations before returning. Failed
+invariants fall back to normal retrieval. Legacy analyses remain on the normal
+path. The existing evidence cache now preserves exact question casing, with a
+new discriminator invalidating lossy keys. Managed concept construction is
+bounded, fresh-role-gated, caller-scoped and coalesced; failed flights recover.
+Within requests, verified duplicate source windows and enriched symbol reads
+are reused. No depth/budget reduction, schema/dependency/IR/parser change.
+
+Policy: deep planning / dependency context / impact verification / no delegation.
+Spec and full evidence: [Stage 1B](specs/qa-stage1b.md),
+[performance report](QA_STAGE1B_PERFORMANCE.md). Controlled five-sample median
+latencies (Stage 1A → 1B, ms): cold 222.22 → 180.78; identical repeat
+97.10 → 16.96; warm distinct 83.09 → 66.58; complex 84.45 → 72.54.
+Mock DB operation counts: 81 → 55, 74 → 12, 48 → 37, 53 → 42 respectively.
+Ordered evidence paths and targeted-pass counts agree. These are local mocks,
+not live provider/database or large-publication performance claims.
+
+Final verification after the last code change: `pnpm typecheck` passes;
+`pnpm lint` passes (0 errors / 55 existing warnings); `pnpm test` passes all
+52 chained commands, including 15 dedicated Stage 1B checks and 14/14 parser
+fixtures; `pnpm test:budget` passes 330/330; `pnpm build` passes with the same
+3 parser filesystem tracing warnings. Exact-question test
+fails against isolated Stage 1A (`model=1`, lowercased question served as a hit)
+and passes after the change. The isolated baseline test was restored afterward.
+Final link verification resolves 365 relative links across 51 Markdown files;
+diff whitespace checks pass. Git branch/HEAD were rechecked after verification;
+the initial baseline prose's `main` label was corrected to the real branch.
+
+Remaining limits: early answers still pay serving reconstruction and a second
+serving/annotation check; content digests cost CPU. Caches are per process;
+concurrent generation stays independent to preserve stream cancellation.
+Read the report for security boundaries and modified files. No live browser,
+provider, hosted DB integration or production speedup is claimed.
+Next task: user review and commit decision. No remaining scoped blocker.
+
 ## Active work — Stage 1 Q&A patch review (2026-12-10)
 
 Verified Git: `main` at `17d49f4` (landing-page PR merged); seven Stage 1

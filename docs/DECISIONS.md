@@ -1,5 +1,15 @@
 # Decisions ledger
 
+Stage 1B cache decision (2026-12-10): supersedes the request-only metadata
+restriction below only for managed concept indexes behind fresh authenticated
+serving inputs and files/roles. Caller, tenant, sealed freeze identity and
+current annotation/input digests gate bounded reuse; publication ID alone is
+insufficient. Legacy metadata stays request-local. Early answers have the same
+gates plus exact question/configuration identity and final citation/evidence
+revalidation. Exact question identity replaces the old evidence-cache casing
+fold. D1 deterministic retrieval and D2 fail-closed citations are preserved.
+See [Stage 1B evidence](QA_STAGE1B_PERFORMANCE.md).
+
 Stage 1 review clarification (2026-12-10): retrieval metadata reuse is local
 to one coverage-loop invocation and its caller-authorized client/analysis/pin.
 Failures must never be retained as successful empty metadata. The 45-second

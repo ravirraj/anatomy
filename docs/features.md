@@ -1,5 +1,17 @@
 # Feature catalogue
 
+### Stage 1B Q&A caching — controlled local verification (2026-12-10)
+
+Identical managed-publication questions can skip concept/retrieval work after
+authenticated serving validation. Bounded entries include exact question,
+caller/tenant/publication, prompt/model/provider and fresh annotation identity;
+hits revalidate evidence and citations. Managed concepts share bounded
+construction work only after fresh file/role checks. Legacy analyses retain
+the existing path. Duplicate verified source slices and enriched symbols are
+reused inside a request. Controlled mock measurements and security regressions
+are in the [performance report](QA_STAGE1B_PERFORMANCE.md); live performance
+and browser acceptance remain unclaimed.
+
 ### Stage 1 Q&A preparation — locally verified (2026-12-10)
 
 Independent concept metadata queries run concurrently; coverage passes reuse

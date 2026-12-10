@@ -944,8 +944,7 @@ Database client initialization is in \`lib/db/client.ts#L5-L25\`.
     }
   }
 
-  // Test 25: casing differences keep hitting the same answer as before; the
-  // model still receives the original question text on the generating ask.
+  // Test 25: exact identity preserves case-sensitive symbols and literals.
   {
     const { cache, counts } = localCache();
     let seenQuestionLine = "";
@@ -972,12 +971,12 @@ Database client initialization is in \`lib/db/client.ts#L5-L25\`.
     );
     if (
       first.cached === false &&
-      counts.model === 1 &&
+      counts.model === 2 &&
       seenQuestionLine === "Question: How does authentication establish a session?" &&
-      lowered.cached === true &&
-      counts.model === 1
+      lowered.cached === false &&
+      counts.model === 2
     ) {
-      pass("question casing differences preserve case-insensitive cache hits");
+      pass("question casing differences cannot share cached answers");
     } else {
       fail(`casing semantics wrong: model=${counts.model} seen=${JSON.stringify(seenQuestionLine)} first=${first.cached} lowered=${lowered.cached}`);
     }

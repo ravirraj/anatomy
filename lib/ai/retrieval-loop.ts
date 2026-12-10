@@ -651,7 +651,7 @@ export async function retrieveWithCoverageLoop(
   analysisId: string,
   rawQuery: string,
   budget: RetrievalLoopBudget = {},
-  context?: { observer?: QAObserver; publication: QuestionPublication; semantics?: SemanticFactsV1; backfill?: Omit<BackfillDeps, "publication"> },
+  context?: { observer?: QAObserver; publication: QuestionPublication; semantics?: SemanticFactsV1; backfill?: Omit<BackfillDeps, "publication">; validatedScope?: string },
 ): Promise<IterativeRetrievalResult> {
   const publication = context?.publication;
   const backfill = { ...context?.backfill, publication };
@@ -665,18 +665,20 @@ export async function retrieveWithCoverageLoop(
   };
   // Build the repository-derived concept index once (Phase 1 integration).
   let conceptIndex: ConceptIndex | null = null;
+  const conceptStarted = performance.now();
   if (useAdaptive) {
     if (providedIndex !== undefined) {
       conceptIndex = providedIndex ?? null;
     } else {
       try {
-        conceptIndex = await buildConceptIndexForAnalysis(db, analysisId, publication);
+        conceptIndex = await buildConceptIndexForAnalysis(db, analysisId, publication, context?.validatedScope);
       } catch {
         conceptIndex = null;
       }
     }
   }
 
+  context?.observer?.onMetric?.("conceptMs", performance.now() - conceptStarted);
   // Pass 0: the unchanged deterministic pipeline, now concept-aware.
   const base = await retrieveGroundedContext(db, analysisId, rawQuery, retrievalBudget, conceptIndex, backfill, context?.semantics, context?.observer, snapshot);
   let windows: RetrievedWindow[] = [...base.windows];

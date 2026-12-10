@@ -8,7 +8,7 @@ type Db = SupabaseClient<Database>;
 // Reads go through the member's client and its policy. Members have no write
 // grant, so answers are stored by the server's writer, stamped with the
 // organization the policy just let the member read.
-export function createAiCache(db: Db, organizationId: string): Cache {
+export function createAiCache(db: Db, organizationId: string, options?: { onQuery?: () => void }): Cache {
   return {
     async read(key) {
       const { data, error } = await db.from("ai_cache").select("body").eq("key", key).maybeSingle();
@@ -16,6 +16,7 @@ export function createAiCache(db: Db, organizationId: string): Cache {
       return data?.body ?? null;
     },
     async write({ key, task, model, body }) {
+      options?.onQuery?.();
       const { error } = await createAdminSupabase()
         .from("ai_cache")
         .upsert(
@@ -27,6 +28,7 @@ export function createAiCache(db: Db, organizationId: string): Cache {
     // The server's writer removes the entry too: members have no delete grant.
     // Cheapest healing for an invalid cached answer is dropping its own row.
     async delete(key) {
+      options?.onQuery?.();
       const { error } = await createAdminSupabase()
         .from("ai_cache")
         .delete()

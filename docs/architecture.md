@@ -1,5 +1,18 @@
 # Architecture
 
+Stage 1B Q&A (2026-12-10): the shared question service first authenticates,
+pins and loads the validated managed publication with fresh model annotations.
+It hashes those inputs with caller, configuration and exact question for a
+bounded local early-answer cache. Hits re-read authenticated serving state and
+annotations, evidence eligibility/hash ownership and citations, then recheck
+the current publication/session. Misses use the existing retrieval/evidence
+cache. Legacy analyses bypass new cross-request reuse. Concept construction
+uses fresh files/roles plus validated scope before bounded coalesced reuse.
+The request snapshot additionally retains successful hash-bound source slices
+and enriched symbols; final publication/evidence fences remain. Numeric stage
+and query metrics stay internal. Limits and data flow are recorded in the
+[Stage 1B report](QA_STAGE1B_PERFORMANCE.md).
+
 Stage 1 Q&A preparation (2026-12-10): concept discovery reads symbols, routes
 and edges concurrently through the same authorized, publication-pinned pager.
 Each coverage loop creates its own metadata snapshot for files, seed symbols

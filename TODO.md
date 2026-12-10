@@ -1,10 +1,19 @@
 # TODO
 
+## Current approved addition — Stage 1B Q&A caching
+
+Implemented for controlled local validation: bounded exact-question and managed
+concept reuse with fresh authorization/annotation gates, request-local source
+reuse and stage/query instrumentation. See the
+[Stage 1B report](docs/QA_STAGE1B_PERFORMANCE.md) and
+[current project state](docs/PROJECT_STATE.md) for verification and next task.
+No parser/language expansion or commit is authorized by this task.
+
 ## Current approved addition — live Q&A
 
 **Needs verification (browser acceptance):** implementation on
-`feature/qa-live-progress`; terminal/mock checks pass, full-suite fixture CRLF
-failures remain documented in [project state](docs/PROJECT_STATE.md).
+`feature/qa-live-progress` (historical branch); terminal/mock checks pass and
+fixture normalization is verified in [project state](docs/PROJECT_STATE.md).
 User acceptance: refresh the local preview, submit an uncached question, observe
 real stages/file highlights/edge motion and draft chunks, Stop then retry,
 confirm final citation links, and check reduced-motion behavior. User authorized committing this checkpoint; push/merge remain unrequested. Contract: [live Q&A](docs/specs/qa-live-progress.md).

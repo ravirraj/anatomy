@@ -110,6 +110,18 @@ export type QuestionAnswer = { body: string; model: string; cached: boolean; cit
 export const INSUFFICIENT_EVIDENCE_ANSWER =
   "No relevant code snippets or repository evidence were found in the stored analysis for this query.";
 
+export function verifySavedQuestionAnswer(body: string, files: QuestionInput["files"], options: {
+  allAnalysisFiles?: Set<string>; manifestsByPath?: Map<string, ManifestFile>; analysisId?: string;
+}) {
+  const allowed = new Map<string, FileEvidence>();
+  for (const file of files) {
+    if (!isContentHash(file.contentHash)) throw new IntegrityError("Invalid cached evidence hash");
+    allowed.set(file.path, { lines: file.totalLines, contentHash: file.contentHash, windows: file.windows });
+  }
+  verifyCitationsEvidence(body, allowed, options.allAnalysisFiles, options.manifestsByPath, options.analysisId);
+  return extractCitations(body, options);
+}
+
 // The source is only fetched on a miss: a hit answers from the stored hash alone.
 export type SourceOf = () => Promise<string>;
 
@@ -196,6 +208,7 @@ export async function answerQuestion(
     signal?: AbortSignal;
     onDelta?: (text: string) => void;
     onStage?: (stage: "generating" | "verifying") => void;
+    onTiming?: (stage: "cacheMs" | "packingMs" | "generationMs" | "verificationMs", ms: number) => void;
   },
 ): Promise<QuestionAnswer> {
   const model = MODELS.question;
@@ -245,9 +258,7 @@ export async function answerQuestion(
     // hashes untouched still change the key. The task's old files list is not
     // in the payload: everything citable is rendered into the message, whose
     // window headers name each file and its hash. The question is keyed in
-    // lower case — the model still receives the original text — so a casing
-    // difference keeps hitting the same answer, as before. Both renders come
-    // from the same questionMessage; only the question field differs.
+    // its exact form: case-sensitive identifiers and literals must never merge.
     const profile = resolveModelProfile(model, resolveBaseUrl());
     let system = QUESTION_SYSTEM;
     if (deps.numberedContext !== undefined) {
@@ -258,20 +269,27 @@ export async function answerQuestion(
         system = numberedSystem;
       }
     }
+    const packingStarted = performance.now();
     const key = cacheKey("answer-question", model, {
+      questionIdentity: "exact-v1",
       system,
       body: questionMessage({
         ...question,
-        question: question.question.trim().toLowerCase(),
+        question: question.question,
       }),
       ...(deps.cacheScope ? { publication: deps.cacheScope } : {}),
     });
 
+    deps.onTiming?.("packingMs", performance.now() - packingStarted);
     await deps.recheck?.();
+    const cacheStarted = performance.now();
     const hit = await deps.cache.read(key);
+    deps.onTiming?.("cacheMs", performance.now() - cacheStarted);
     if (hit !== null) {
       try {
+        const verificationStarted = performance.now();
         verifyCitationsEvidence(hit, allowedEvidence, deps.allAnalysisFiles, deps.manifestsByPath, deps.analysisId);
+        deps.onTiming?.("verificationMs", performance.now() - verificationStarted);
         await deps.recheck?.();
         deps.signal?.throwIfAborted();
         return {
@@ -313,11 +331,15 @@ export async function answerQuestion(
     await deps.recheck?.();
     deps.signal?.throwIfAborted();
     deps.onStage?.("generating");
+    const generationStarted = performance.now();
     const body = await completer(model, system, user);
+    deps.onTiming?.("generationMs", performance.now() - generationStarted);
     deps.signal?.throwIfAborted();
     deps.onStage?.("verifying");
     await deps.recheck?.();
+    const verificationStarted = performance.now();
     verifyCitationsEvidence(body, allowedEvidence, deps.allAnalysisFiles, deps.manifestsByPath, deps.analysisId);
+    deps.onTiming?.("verificationMs", performance.now() - verificationStarted);
     deps.signal?.throwIfAborted();
     await deps.cache.write({ key, task: "answer-question", model, body });
     return {

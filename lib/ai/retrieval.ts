@@ -896,7 +896,7 @@ export function extractQueryTokens(rawQuery: string): string[] {
  * 4. Merges overlapping windows.
  * 5. Retrieves bounded source code windows using the content read service.
  */
-/** Request-local metadata only; never reuse across authorization boundaries. */
+/** Request-local metadata and verified windows; never share across requests. */
 export function createRetrievalSnapshot(db: Db, analysisId: string, publication: BackfillDeps["publication"]) {
   const entries = new Map<string, Promise<unknown>>();
   return {
@@ -942,11 +942,15 @@ export async function retrieveGroundedContext(
   if (publication && publication.analysisId !== analysisId) throw new Error("Retrieval publication does not belong to the analysis");
   const readWindow = async (file: Pick<TargetWindow, "fileId" | "contentHash" | "path">, start: number, end: number) => {
     observer.signal?.throwIfAborted();
-    observer.onActivity?.({ type: "reading", path: file.path });
-    const text = await getFileLines(db, file.fileId, start, end, publication ? { ...backfillDeps, expectedHash: file.contentHash } : backfillDeps);
+    const text = await readMetadata(JSON.stringify(["window", file.fileId, file.contentHash, start, end]), async () => {
+      observer.onActivity?.({ type: "reading", path: file.path });
+      const text = await getFileLines(db, file.fileId, start, end, publication ? { ...backfillDeps, expectedHash: file.contentHash } : backfillDeps);
+      observer.signal?.throwIfAborted();
+      if (text !== null) observer.onActivity?.({ type: "read", path: file.path });
+      return text ?? undefined;
+    });
     observer.signal?.throwIfAborted();
-    if (text !== null) observer.onActivity?.({ type: "read", path: file.path });
-    return text;
+    return text ?? null;
   };
   const config = { ...DEFAULT_BUDGET, ...budget };
   const tokens = extractQueryTokens(rawQuery);
@@ -2523,22 +2527,27 @@ export async function retrieveGroundedContext(
   let retrievedSymbols: RetrievalResult["symbols"] = [];
   const retrievedFileIds = [...includedFilesMap.keys()];
   if (retrievedFileIds.length > 0) {
-    let symData: Record<string, unknown>[] = [];
-    try {
-      const query = () => withinQuestionPublication(db
-        .from("symbols")
-        .select("file_id, name, kind, line, end_line, exported, export_kind, signature, return_type, documentation", { count: "exact" })
-        .eq("analysis_id", analysisId), publication);
-      const initial = await query();
-      if (!initial.error) symData = await readComplete(Promise.resolve(initial), (from, to) => query().order("id").range(from, to));
-    } catch {
-      const query = () => withinQuestionPublication(db
-        .from("symbols")
-        .select("file_id, name, kind, line, exported", { count: "exact" })
-        .eq("analysis_id", analysisId), publication);
-      const initial = await query();
-      if (!initial.error) symData = await readComplete(Promise.resolve(initial), (from, to) => query().order("id").range(from, to));
-    }
+    const symData = await readMetadata("enrichedSymbols", async () => {
+      let symData: Record<string, unknown>[] = [];
+      try {
+        const query = () => withinQuestionPublication(db
+          .from("symbols")
+          .select("file_id, name, kind, line, end_line, exported, export_kind, signature, return_type, documentation", { count: "exact" })
+          .eq("analysis_id", analysisId), publication);
+        const initial = await query();
+        if (initial.error) return undefined;
+        symData = await readComplete(Promise.resolve(initial), (from, to) => query().order("id").range(from, to));
+      } catch {
+        const query = () => withinQuestionPublication(db
+          .from("symbols")
+          .select("file_id, name, kind, line, exported", { count: "exact" })
+          .eq("analysis_id", analysisId), publication);
+        const initial = await query();
+        if (initial.error) return undefined;
+        symData = await readComplete(Promise.resolve(initial), (from, to) => query().order("id").range(from, to));
+      }
+      return symData;
+    });
     if (symData) {
       const retrievedSet = new Set(retrievedFileIds);
       const pathById = new Map([...includedFilesMap.values()].map((f) => [f.fileId, f.path]));

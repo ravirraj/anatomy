@@ -2106,8 +2106,8 @@ const cited = (segments: string[], citation: string) =>
   else fail(`optional snapshot loads poisoned retries: routes=${routeCalls} symbols=${symbolCalls}`);
   const recoveredSymbolCalls = symbolCalls;
   await ask();
-  // The API-surface appendix still performs its own uncached symbol read.
-  if (routeCalls === 2 && symbolCalls === recoveredSymbolCalls + 1) pass("successful metadata is reused after recovery");
+  // Seed and API-surface metadata are both request-local after recovery.
+  if (routeCalls === 2 && symbolCalls === recoveredSymbolCalls) pass("successful metadata is reused after recovery");
   else fail("successful metadata was not retained");
   let loads = 0;
   try { await snapshot.read("retry", async () => { throw new Error("temporary"); }); } catch { /* next read must retry */ }
