@@ -16,13 +16,15 @@ const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const route=process.env.EMBEDDING_IMPACT_ROUTE??"/favicon.ico";
 if(!route.startsWith("/")||route.startsWith("//"))throw Error("Use a local application route");
 const url=`http://127.0.0.1:${port}${route}`;
-const request=async()=>{const start=performance.now(),response=await fetch(url,{redirect:"manual",signal:AbortSignal.timeout(2000)});assert.equal(response.status,200);await response.arrayBuffer();return performance.now()-start;};
+let lastStatus=null;
+const request=async()=>{const start=performance.now(),response=await fetch(url,{redirect:"manual",signal:AbortSignal.timeout(2000)});lastStatus=response.status;assert.equal(response.status,200);await response.arrayBuffer();return performance.now()-start;};
 const summarize=values=>{const sorted=[...values].sort((a,b)=>a-b);return {samples:values.length,p50Ms:sorted[Math.floor(sorted.length*.5)],p95Ms:sorted[Math.floor(sorted.length*.95)]};};
 const measure=async()=>{const values=[];for(let i=0;i<30;i++)values.push(await request());return summarize(values);};
 const backend=createLocalBackend({modelDirectory:process.env.EMBEDDING_EXPORT_DIR,runtimeDirectory:process.env.EMBEDDING_RUNTIME_DIR??"tools/embeddings/runtime",threads:2,batchSize:4,manifest:codeRankFp32});
 const provider=createEmbeddingProvider(backend,{timeoutMs:120000});let running=false,load;
 try{
-  let ready=false;const readinessStart=performance.now();while(performance.now()-readinessStart<15000){try{await request();ready=true;break;}catch{await sleep(100);}}
+  let ready=false,attempts=0,lastFailure=null;const readinessStart=performance.now();while(performance.now()-readinessStart<15000){try{attempts++;await request();ready=true;break;}catch(error){lastFailure=error.name;await sleep(100);}}
+  if(!ready)console.log(JSON.stringify({liveApplication:true,route,ready:false,attempts,lastStatus,lastFailure,inferenceStarted:false}));
   assert.equal(ready,true,"production server readiness");for(let i=0;i<5;i++)await request();
   const before=await measure();assert.equal((await provider.embed({kind:"query",inputs:["Find source integrity validation"]})).ok,true);
   running=true;let completed=0;

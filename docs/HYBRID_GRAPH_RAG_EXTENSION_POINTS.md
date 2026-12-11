@@ -1,5 +1,11 @@
 # Hybrid Graph RAG extension points — planning only
 
+Stage 3A.3 adds offline-only [ownership and identity contracts](EMBEDDINGS_OWNERSHIP.md),
+exact-source embedding-unit experiments and bounded document scheduling. Use
+those identities/occurrences at the future indexing boundary; they do not serve
+evidence, authenticate callers or implement a production candidate provider.
+The generic evaluator and model experiments remain outside the request path.
+
 Stage 3A.2 provides [working optional local FP32 foundations](STAGE3A2_IMPLEMENTATION.md)
 and offline quality/resource evidence. They remain disconnected from ingestion/
 Q&A. The extension points below are still future production work; no semantic

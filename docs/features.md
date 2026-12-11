@@ -1,5 +1,15 @@
 # Feature catalogue
 
+### Stage 3A.3 — offline efficiency and generalization (2026-12-11)
+
+Standalone exact-source identities, bounded length scheduling and supplied-vector
+reuse have model-free regressions and actual FP32 measurements. Seventy frozen
+agent-authored questions exercise four repositories with source-span scoring;
+they are not a blind external or final-answer benchmark. Full-source CPU indexing
+takes 21.51 minutes. INT8 is rejected; DirectML is experimental. Child startup
+and sparse response validation are hardened. Live ingestion/Q&A and persistent
+vectors remain unchanged. [Scope, failures and results](STAGE3A3_IMPLEMENTATION.md).
+
 ### Stage 3A.2 — optional official local FP32 (2026-12-11)
 
 Explicit local mode performs real CPU embeddings through a verified official

@@ -1,5 +1,16 @@
 # TODO
 
+## Current approved addition — Stage 3A.3 offline efficiency
+
+Verified checkpoint: [complete report](docs/STAGE3A3_IMPLEMENTATION.md).
+Bounded scheduling preserves FP32 ranks; full-source indexing measures 21.51
+minutes, so the 10–15 minute CPU target remains unmet. Provider response/startup
+guards, generic span evaluation and pure identity reuse are verified. INT8 is
+rejected; GPU remains experimental. All required regression gates pass.
+Next: user review/commit decision. Production persistence/semantic retrieval,
+GPU promotion, broader human/span labels and SSR/authenticated acceptance are
+separate work. No commit, push or publication is automatically authorized.
+
 ## Current approved addition — Stage 3A.2 local FP32
 
 Working local developer checkpoint verified: official source/export/parity,

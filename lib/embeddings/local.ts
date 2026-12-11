@@ -8,7 +8,7 @@ export type LocalState = "idle" | "initializing" | "ready" | "failed" | "closing
 type WorkerPort = {on(event:"message"|"error"|"exit",handler:(value:unknown)=>void):unknown;postMessage(message:unknown):void;terminate():Promise<number>};
 type LocalOptions = { modelDirectory:string; runtimeDirectory:string; threads:number; batchSize:number; manifest:ModelManifest };
 type Dependencies = { worker?:(data:LocalOptions)=>WorkerPort };
-type LocalMetrics = Partial<Record<"initializationMs"|"rssBytes"|"peakRssKb"|"cpuUserMicros"|"cpuSystemMicros"|"lastInferenceMs",number>>;
+type LocalMetrics = Partial<Record<"initializationMs"|"rssBytes"|"peakRssKb"|"cpuUserMicros"|"cpuSystemMicros"|"lastInferenceMs"|"artifactVerificationMs"|"tokenizationMs"|"tensorPreparationMs"|"executionMs"|"collectionMs"|"modelTokens"|"paddedTokens"|"roundTripMs",number>>;
 
 /** A process boundary contains native faults. Terminating an ORT worker thread
  * during native execution can crash the host on Windows; never do that here. */
@@ -20,11 +20,14 @@ export function createLocalBackend(options:LocalOptions, dependencies:Dependenci
   let initialization:Promise<void>|null=null,ready:(()=>void)|null=null,initReject:((error:EmbeddingError)=>void)|null=null;
   let termination:Promise<unknown>=Promise.resolve();
   let metrics:LocalMetrics={};
+  let sentAt=0;
   const spawn=():WorkerPort=>{
     const env:NodeJS.ProcessEnv={NODE_ENV:"production"};
     for(const key of ["PATH","SystemRoot","SYSTEMROOT","WINDIR","TEMP","TMP"])if(process.env[key])env[key]=process.env[key];
     const child=fork(fileURLToPath(new URL("./local-worker.mjs",import.meta.url)),[],{serialization:"advanced",env,
-      execArgv:process.execArgv.filter(arg=>!arg.startsWith("--input-type")),stdio:["ignore","ignore","ignore","ipc"]});
+      // --env-file can reload secrets after env filtering; --import/--require
+      // can execute parent-only code. This plain-MJS worker needs no preloads.
+      execArgv:[],stdio:["ignore","ignore","ignore","ipc"]});
     child.send({type:"initialize",data});
     return {on:(event,handler)=>child.on(event,handler),
       postMessage:(message:unknown)=>{child.send(message as object);},
@@ -54,9 +57,9 @@ export function createLocalBackend(options:LocalOptions, dependencies:Dependenci
       current.on("message",(message:unknown)=>{
         if(worker!==current||message===null||typeof message!=="object")return;
         const m=message as {type?:string;id?:number;vectors?:unknown;code?:string;metrics?:LocalMetrics};
-        if(m.metrics){const safe:LocalMetrics={};for(const key of ["initializationMs","rssBytes","peakRssKb","cpuUserMicros","cpuSystemMicros","lastInferenceMs"] as const){const value=m.metrics[key];if(typeof value==="number"&&Number.isFinite(value)&&value>=0)safe[key]=value;}metrics={...metrics,...safe};}
+        if(m.metrics){const safe:LocalMetrics={};for(const key of ["initializationMs","rssBytes","peakRssKb","cpuUserMicros","cpuSystemMicros","lastInferenceMs","artifactVerificationMs","tokenizationMs","tensorPreparationMs","executionMs","collectionMs","modelTokens","paddedTokens"] as const){const value=m.metrics[key];if(typeof value==="number"&&Number.isFinite(value)&&value>=0)safe[key]=value;}metrics={...metrics,...safe};}
         if(m.type==="ready"){state="ready";ready?.();ready=null;initReject=null;initialization=null;}
-        else if(m.type==="result"&&pending&&pending.id===m.id){const p=pending;pending=null;p.resolve(m.vectors);}
+        else if(m.type==="result"&&pending&&pending.id===m.id){metrics.roundTripMs=performance.now()-sentAt;const p=pending;pending=null;p.resolve(m.vectors);}
         else if(m.type==="failure"){
           const code=m.code==="invalid-input"?"invalid-input":m.code==="missing-model"?"missing-model":m.code==="unverified-model"?"unverified-model":m.code==="configuration"?"configuration":state==="initializing"?"initialization":"provider";
           const cause=m.code==="runtime-unavailable"?"runtime-unavailable":m.code==="unsupported-platform"?"unsupported-platform":code;
@@ -81,7 +84,7 @@ export function createLocalBackend(options:LocalOptions, dependencies:Dependenci
         if(signal.aborted)throw new EmbeddingError("cancelled");
         if(pending)throw new EmbeddingError("queue-full");
         const id=++sequence;
-        return await new Promise<unknown>((resolve,reject)=>{pending={id,resolve,reject};try{worker!.postMessage({type:"embed",id,kind,inputs:[...inputs]});}catch{stop("provider");}});
+        return await new Promise<unknown>((resolve,reject)=>{pending={id,resolve,reject};try{sentAt=performance.now();worker!.postMessage({type:"embed",id,kind,inputs:[...inputs]});}catch{stop("provider");}});
       }finally{requestActive=false;signal.removeEventListener("abort",abort);}
     },
     async close(){if(state==="closed")return;stop("closed");await termination;state="closed";},

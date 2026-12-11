@@ -1,5 +1,15 @@
 # Decisions ledger
 
+Stage 3A.3 (2026-12-11): keep exact authoritative chunks and raw document input.
+Adopt bounded length scheduling for offline indexing; conservative grouping is
+experimental because its unit savings are small. Keep two threads/batch two
+balanced, with a measured four-thread/batch-two offline option. Reject dynamic
+INT8 for reference/batch instability; no silent model replacement. GPU remains
+an explicit benchmark until full retrieval/lifecycle acceptance. Input reuse
+is pure and supplied-vector-only; no persistent cache or production retrieval
+is introduced. Existing semantic size-budget coverage changes must be included
+in future indexing completeness/invalidation. [Evidence](STAGE3A3_IMPLEMENTATION.md).
+
 Stage 3A.2 decision (2026-12-11): user approved official CodeRankEmbed FP32 over
 the blocked community INT8 conversion. Use reviewed, hash-pinned source and
 safetensors with strict loading; export final hidden-state CLS with no extra

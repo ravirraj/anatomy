@@ -27,8 +27,13 @@ test("every relevant model identity field separates vector spaces",()=>{
   for(const key of Object.keys(identity))assert.notEqual(vectorSpaceId(identity),vectorSpaceId({...identity,[key]:key==="dimensions"?4:"other"}),key);
 });
 test("invalid dimensions, non-finite, empty, zero and inconsistent vectors reject",()=>{
-  for(const vectors of [[],[[1,2]],[[NaN,1,2]],[[Infinity,1,2]],[[0,0,0]],[null],[[1,2,3],[1,2,3]]])assert.throws(()=>validateVectors(vectors,1,3),EmbeddingError);
+  for(const vectors of [[],Array(1),[[1,2]],[[NaN,1,2]],[[Infinity,1,2]],[[0,0,0]],[null],[[1,2,3],[1,2,3]]])assert.throws(()=>validateVectors(vectors,1,3),EmbeddingError);
   assert.throws(()=>validateVectors([[1,2,3]],1,3,"l2"));assert.deepEqual(validateVectors([[1,0,0]],1,3,"l2"),[[1,0,0]]);
+});
+
+test("missing sparse response rows fail closed and do not poison the next request",async()=>{
+  let calls=0;const p=createEmbeddingProvider(backend(async()=>++calls===1?Array(1):[[1,2,3]]));
+  try{assert.equal((await p.embed(request)).code,"invalid-vector");assert.deepEqual((await p.embed(request)).vectors,[[1,2,3]]);assert.equal(calls,2);}finally{await p.close();}
 });
 test("input bounds reject before backend; stable ordering and retry after backend failure",async()=>{
   let calls=0;const p=createEmbeddingProvider(backend(async(_k,inputs)=>{if(++calls===1)throw new EmbeddingError("initialization");return inputs.map((_,i)=>[i+1,0,0]);}));

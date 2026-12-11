@@ -1,5 +1,18 @@
 # Architecture
 
+Stage 3A.3 (2026-12-11, offline): authoritative source chunking is unchanged.
+Standalone preparation retains exact source occurrences separately from reusable
+input identities; bounded length scheduling carries original result indices.
+Supplied-vector reuse is a pure offline operation, with no storage/cache. Numeric
+child diagnostics profile verification/tokenization/execution/IPC residuals.
+The native process no longer inherits parent Node env-file/preload arguments.
+Generic multi-repository evaluation reuses existing lexical/graph retrieval and
+verified source coordinates; no live ingestion/retrieval connection is added.
+See [resource ownership and Stage 3B boundaries](EMBEDDINGS_OWNERSHIP.md).
+The [Stage 3A.3 report](STAGE3A3_IMPLEMENTATION.md) records actual full-source CPU
+cost, unchanged FP32 rankings, rejected INT8, experimental GPU and the existing
+coverage-dependent partition changes relevant to future incremental jobs.
+
 Stage 3A.2 (2026-12-11): the standalone embedding contract now has an optional
 official FP32 local backend. It verifies a pinned artifact bundle, then lazily
 hosts CPU ONNX/tokenization in one owned child process with bounded queue/batch/

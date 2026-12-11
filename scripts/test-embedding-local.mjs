@@ -41,3 +41,9 @@ test("queue bounds and shutdown settle pending calls and refuse new work",async(
 test("resource settings reject unsupported values before spawning",()=>{
   for(const change of [{threads:0},{threads:5},{batchSize:0},{batchSize:5}])assert.throws(()=>createLocalBackend({...options,...change}));
 });
+
+test("profiling diagnostics admit only finite nonnegative numeric fields",async()=>{
+  const f=fixture("hang"),call=f.provider.embed({kind:"query",inputs:["q"]});await new Promise(resolve=>setTimeout(resolve,1));
+  f.ports[0].emit("message",{type:"result",id:1,vectors:[Array(768).fill(.5)],metrics:{tokenizationMs:2,executionMs:3,modelTokens:12,paddedTokens:14,collectionMs:Infinity,rssBytes:-1,source:"private source",credentials:"secret",initializationMs:"secret"}});
+  assert.equal((await call).ok,true);const m=f.backend.diagnostics();assert.equal(m.executionMs,3);assert.equal(m.tokenizationMs,2);assert.equal(m.modelTokens,12);assert.equal(m.paddedTokens,14);assert.ok(m.roundTripMs>=0);for(const key of ["source","credentials","collectionMs","rssBytes","initializationMs"])assert.equal(m[key],undefined);await f.provider.close();
+});

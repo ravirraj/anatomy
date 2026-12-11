@@ -1,0 +1,1012 @@
+{
+  "version": 1,
+  "note": "Agent-authored source labels frozen before model scoring. This visible local holdout is not an external blind benchmark. Markers are used only to pin exact source-byte labels, never by retrieval.",
+  "corpora": [
+    {
+      "id": "p-limit",
+      "repository": "sindresorhus/p-limit",
+      "revision": "7d14b3f04aa990f621a853e24e2a4b796baf1ec9",
+      "questions": [
+        {
+          "id": "p-limit-01",
+          "split": "development",
+          "q": "Where is a new concurrency limiter constructed?",
+          "evidence": [
+            {
+              "path": "index.js",
+              "sourceHash": "4c87c6def171663d055c973f0afad6b85012483d5d3ddd8c17d3763c77e90279",
+              "startByte": 34,
+              "endByte": 377,
+              "spanHash": "a8c4f22303090703fe4bdeee81558a2baf5c6a117eda66be0b651d5867059616",
+              "declarationId": "declaration_207250712127d6c0b83a2440fdb36a0e444543c86581bba78731008fecdda18f"
+            }
+          ]
+        },
+        {
+          "id": "p-limit-02",
+          "split": "development",
+          "q": "What starts queued work only when capacity is available?",
+          "evidence": [
+            {
+              "path": "index.js",
+              "sourceHash": "4c87c6def171663d055c973f0afad6b85012483d5d3ddd8c17d3763c77e90279",
+              "startByte": 167,
+              "endByte": 438,
+              "spanHash": "539989bf2b111be147ab8ed56dafa19dd7ff8c58fd73259a8454db7e9da857d6",
+              "declarationId": "declaration_207250712127d6c0b83a2440fdb36a0e444543c86581bba78731008fecdda18f"
+            }
+          ]
+        },
+        {
+          "id": "p-limit-03",
+          "split": "development",
+          "q": "How does finishing work release a slot?",
+          "evidence": [
+            {
+              "path": "index.js",
+              "sourceHash": "4c87c6def171663d055c973f0afad6b85012483d5d3ddd8c17d3763c77e90279",
+              "startByte": 382,
+              "endByte": 588,
+              "spanHash": "a71abbcd9c6793f55d1535a3843d81e792fa49b34cd1333b149de31d6c486fa2",
+              "declarationId": "declaration_207250712127d6c0b83a2440fdb36a0e444543c86581bba78731008fecdda18f"
+            }
+          ]
+        },
+        {
+          "id": "p-limit-04",
+          "split": "development",
+          "q": "How can a caller inspect the number of running tasks?",
+          "evidence": [
+            {
+              "path": "index.js",
+              "sourceHash": "4c87c6def171663d055c973f0afad6b85012483d5d3ddd8c17d3763c77e90279",
+              "startByte": 1564,
+              "endByte": 1738,
+              "spanHash": "e54a768ecfbbaf58368e7f52a0523bd090601d0d802a746e9c863cd0475c1250",
+              "declarationId": "declaration_207250712127d6c0b83a2440fdb36a0e444543c86581bba78731008fecdda18f"
+            }
+          ]
+        },
+        {
+          "id": "p-limit-05",
+          "split": "development",
+          "q": "Which property reports waiting work?",
+          "evidence": [
+            {
+              "path": "index.js",
+              "sourceHash": "4c87c6def171663d055c973f0afad6b85012483d5d3ddd8c17d3763c77e90279",
+              "startByte": 1613,
+              "endByte": 1791,
+              "spanHash": "891cb954b19cdcbd150fd60393ea61729e38caa8cc4cbb4734bde50f7ebd336d",
+              "declarationId": "declaration_207250712127d6c0b83a2440fdb36a0e444543c86581bba78731008fecdda18f"
+            }
+          ]
+        },
+        {
+          "id": "p-limit-06",
+          "split": "development",
+          "q": "Where are invalid concurrency values rejected?",
+          "evidence": [
+            {
+              "path": "index.js",
+              "sourceHash": "4c87c6def171663d055c973f0afad6b85012483d5d3ddd8c17d3763c77e90279",
+              "startByte": 2277,
+              "endByte": 2510,
+              "spanHash": "5250db6008ab3bbbb55d5b379976f70f4287875198b16e2c0dfb11f02e51a119",
+              "declarationId": "declaration_16d5bcd0af01c2cf10b4aedc4eb739afe98830d67191819eaebfe2c4a006d788"
+            }
+          ]
+        },
+        {
+          "id": "p-limit-07",
+          "split": "heldout",
+          "q": "Can waiting jobs be removed without executing them?",
+          "evidence": [
+            {
+              "path": "index.js",
+              "sourceHash": "4c87c6def171663d055c973f0afad6b85012483d5d3ddd8c17d3763c77e90279",
+              "startByte": 1662,
+              "endByte": 1867,
+              "spanHash": "d52e3d32410ec7ef3b947a5335f7d2f32aaa4c3732078c82a0246b472063a893",
+              "declarationId": "declaration_207250712127d6c0b83a2440fdb36a0e444543c86581bba78731008fecdda18f"
+            }
+          ]
+        },
+        {
+          "id": "p-limit-08",
+          "split": "heldout",
+          "q": "When the limit grows, how do waiting tasks resume?",
+          "evidence": [
+            {
+              "path": "index.js",
+              "sourceHash": "4c87c6def171663d055c973f0afad6b85012483d5d3ddd8c17d3763c77e90279",
+              "startByte": 1766,
+              "endByte": 2061,
+              "spanHash": "f3be4a7794cfa647f2ff9664e7d3d919eb5933cbd2d8788053ae66e400e036c1",
+              "declarationId": "declaration_207250712127d6c0b83a2440fdb36a0e444543c86581bba78731008fecdda18f"
+            }
+          ]
+        },
+        {
+          "id": "p-limit-09",
+          "split": "heldout",
+          "q": "How can one function be wrapped with its own concurrency allowance?",
+          "evidence": [
+            {
+              "path": "index.js",
+              "sourceHash": "4c87c6def171663d055c973f0afad6b85012483d5d3ddd8c17d3763c77e90279",
+              "startByte": 2089,
+              "endByte": 2510,
+              "spanHash": "be4aba67768d6d75c003e22bb6e373322a0a60291c0de354bf9a08853c0d1d5d",
+              "declarationId": "declaration_1bb250b73747497ac98a385af4d6da1fce5b17121e838a09576518f9932d9c8a"
+            }
+          ]
+        },
+        {
+          "id": "p-limit-10",
+          "split": "heldout",
+          "q": "Does a rejected task still permit the next waiting task to start?",
+          "evidence": [
+            {
+              "path": "index.js",
+              "sourceHash": "4c87c6def171663d055c973f0afad6b85012483d5d3ddd8c17d3763c77e90279",
+              "startByte": 443,
+              "endByte": 634,
+              "spanHash": "bc10f7fc96df38b0b69be3fdf5cef58fa8eb8333c38ce0babe76e839d126abf7",
+              "declarationId": "declaration_207250712127d6c0b83a2440fdb36a0e444543c86581bba78731008fecdda18f"
+            }
+          ]
+        },
+        {
+          "id": "p-limit-11",
+          "split": "heldout",
+          "q": "Why is scheduling deferred until a microtask has passed?",
+          "evidence": [
+            {
+              "path": "index.js",
+              "sourceHash": "4c87c6def171663d055c973f0afad6b85012483d5d3ddd8c17d3763c77e90279",
+              "startByte": 1302,
+              "endByte": 1526,
+              "spanHash": "67b2f528c801fa76b58d410992c463e8e2c431752697fdde3d30b2deab1f49d7",
+              "declarationId": "declaration_207250712127d6c0b83a2440fdb36a0e444543c86581bba78731008fecdda18f"
+            }
+          ]
+        },
+        {
+          "id": "p-limit-12",
+          "split": "heldout",
+          "q": "How does scheduling keep the caller's asynchronous context?",
+          "evidence": [
+            {
+              "path": "index.js",
+              "sourceHash": "4c87c6def171663d055c973f0afad6b85012483d5d3ddd8c17d3763c77e90279",
+              "startByte": 634,
+              "endByte": 1109,
+              "spanHash": "01262500bc2e19bbec58b326d474b90ee774dd56f9a3e50105e65a14b9308c9f",
+              "declarationId": "declaration_207250712127d6c0b83a2440fdb36a0e444543c86581bba78731008fecdda18f"
+            }
+          ]
+        },
+        {
+          "id": "p-limit-13",
+          "split": "heldout",
+          "q": "Where are queued tasks saved durably across a server restart?",
+          "evidence": []
+        },
+        {
+          "id": "p-limit-14",
+          "split": "heldout",
+          "q": "Which network endpoint reports user login attempts?",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "express",
+      "repository": "expressjs/express",
+      "revision": "cd7d4397c398a3f3ecadeaf9ef6ac1377bd414c4",
+      "questions": [
+        {
+          "id": "express-01",
+          "split": "development",
+          "q": "How is a new Express application assembled?",
+          "evidence": [
+            {
+              "path": "lib/express.js",
+              "sourceHash": "4f35e8273a5e78c35e778d14e4a8c80a81ca3e1fc8047dc87d2077b860404572",
+              "startByte": 660,
+              "endByte": 1018,
+              "spanHash": "3b0a9041f3274ae90f0c315307de2a2070f90f66e3863a49999c444093df2b6e",
+              "declarationId": "declaration_697854659a2d2b975a461c87684593bcfac0015fa3801580dabdf6930af6f48c"
+            }
+          ]
+        },
+        {
+          "id": "express-02",
+          "split": "development",
+          "q": "Where are incoming header names normalized and validated?",
+          "evidence": [
+            {
+              "path": "lib/request.js",
+              "sourceHash": "33668d9745867237ff02115b58a88eed1046b69ee51c4bf280b0efd2cfa7b6db",
+              "startByte": 1103,
+              "endByte": 1373,
+              "spanHash": "3bbebb099bcc2e76a3b64000d1ae0006f29f8835e92c63fa6eaa6eb0aeaa0bb4",
+              "declarationId": null
+            }
+          ]
+        },
+        {
+          "id": "express-03",
+          "split": "development",
+          "q": "How is an invalid HTTP status rejected?",
+          "evidence": [
+            {
+              "path": "lib/response.js",
+              "sourceHash": "3294fd4b77bd39acd91b9c2c2a2640a7d35eacaa714189c2e07d3209a615ca71",
+              "startByte": 1581,
+              "endByte": 2083,
+              "spanHash": "f9489c3beab7bd594943cd8e806d272eb2f5269dffda19e46af3140a8582f02b",
+              "declarationId": null
+            }
+          ]
+        },
+        {
+          "id": "express-04",
+          "split": "development",
+          "q": "Where is an object serialized into a JSON response?",
+          "evidence": [
+            {
+              "path": "lib/response.js",
+              "sourceHash": "3294fd4b77bd39acd91b9c2c2a2640a7d35eacaa714189c2e07d3209a615ca71",
+              "startByte": 5651,
+              "endByte": 6001,
+              "spanHash": "a907f1f1d7fd4a8f48792e6b18638936ed01100d630794e7ca0d81e3d97faac5",
+              "declarationId": null
+            }
+          ]
+        },
+        {
+          "id": "express-05",
+          "split": "development",
+          "q": "Where is middleware mounted onto the router?",
+          "evidence": [
+            {
+              "path": "lib/application.js",
+              "sourceHash": "f907fbf24306e0a5ed9d526c7804903d556b51e91c295e6ec65842a8343c9644",
+              "startByte": 4353,
+              "endByte": 4608,
+              "spanHash": "bd8df9a896c95c7c6eacb4355bf6933d04cb6b692ffee39e8425710d7ae3dfac",
+              "declarationId": null
+            }
+          ]
+        },
+        {
+          "id": "express-06",
+          "split": "development",
+          "q": "How is a custom view rendering engine registered?",
+          "evidence": [
+            {
+              "path": "lib/application.js",
+              "sourceHash": "f907fbf24306e0a5ed9d526c7804903d556b51e91c295e6ec65842a8343c9644",
+              "startByte": 7073,
+              "endByte": 7338,
+              "spanHash": "c5a7058e7aa8121f28fda8380e1901176ac635fb59d70c3b57ed225dbee27f74",
+              "declarationId": null
+            }
+          ]
+        },
+        {
+          "id": "express-07",
+          "split": "development",
+          "q": "Where are acceptable response media types negotiated?",
+          "evidence": [
+            {
+              "path": "lib/request.js",
+              "sourceHash": "33668d9745867237ff02115b58a88eed1046b69ee51c4bf280b0efd2cfa7b6db",
+              "startByte": 2865,
+              "endByte": 3100,
+              "spanHash": "3e71e538dc10631c57a179a341d16ab8e3824b323931f9218c288f99a8a28f47",
+              "declarationId": null
+            }
+          ]
+        },
+        {
+          "id": "express-08",
+          "split": "development",
+          "q": "Which method constructs an HTTP redirect?",
+          "evidence": [
+            {
+              "path": "lib/response.js",
+              "sourceHash": "3294fd4b77bd39acd91b9c2c2a2640a7d35eacaa714189c2e07d3209a615ca71",
+              "startByte": 19953,
+              "endByte": 20186,
+              "spanHash": "4479bdf8375f25ccb840504735d561e065b7e1dd6466d7d851ad63117fa72d26",
+              "declarationId": null
+            }
+          ]
+        },
+        {
+          "id": "express-09",
+          "split": "heldout",
+          "q": "Do the two common spellings of the referring-page header work the same way?",
+          "evidence": [
+            {
+              "path": "lib/request.js",
+              "sourceHash": "33668d9745867237ff02115b58a88eed1046b69ee51c4bf280b0efd2cfa7b6db",
+              "startByte": 1373,
+              "endByte": 1564,
+              "spanHash": "7e96b67fb498dea9370ff0c9beb21153d0b3fa99593cc7eaf63b478dd7d909db",
+              "declarationId": null
+            }
+          ]
+        },
+        {
+          "id": "express-10",
+          "split": "heldout",
+          "q": "How does clearing a browser cookie make it expire?",
+          "evidence": [
+            {
+              "path": "lib/response.js",
+              "sourceHash": "3294fd4b77bd39acd91b9c2c2a2640a7d35eacaa714189c2e07d3209a615ca71",
+              "startByte": 17564,
+              "endByte": 17906,
+              "spanHash": "f4a23eee35ab316a06566386af468b4e17a8f160ca2970e71bfab806aecdbd1c",
+              "declarationId": null
+            }
+          ]
+        },
+        {
+          "id": "express-11",
+          "split": "heldout",
+          "q": "How is a callback registered for a named route parameter?",
+          "evidence": [
+            {
+              "path": "lib/application.js",
+              "sourceHash": "f907fbf24306e0a5ed9d526c7804903d556b51e91c295e6ec65842a8343c9644",
+              "startByte": 7624,
+              "endByte": 7843,
+              "spanHash": "3f0d78b6d30ada65b18a6a5aadc241073225d95a47631d0670a4db37881690a4",
+              "declarationId": null
+            }
+          ]
+        },
+        {
+          "id": "express-12",
+          "split": "heldout",
+          "q": "When producing a page, where are application and request-local values combined?",
+          "evidence": [
+            {
+              "path": "lib/application.js",
+              "sourceHash": "f907fbf24306e0a5ed9d526c7804903d556b51e91c295e6ec65842a8343c9644",
+              "startByte": 11396,
+              "endByte": 11689,
+              "spanHash": "7ee24d2d555750903dc5e9bacd4bcd354d6d0c7fd7435a207b31347520440c12",
+              "declarationId": null
+            }
+          ]
+        },
+        {
+          "id": "express-13",
+          "split": "heldout",
+          "q": "How is the visitor address derived when reverse proxies are involved?",
+          "evidence": [
+            {
+              "path": "lib/request.js",
+              "sourceHash": "33668d9745867237ff02115b58a88eed1046b69ee51c4bf280b0efd2cfa7b6db",
+              "startByte": 7490,
+              "endByte": 7895,
+              "spanHash": "636c029de103bf3b7a3f1ea51794ecbb6758c06b3d6f8a60d122902558ee22cd",
+              "declarationId": null
+            }
+          ]
+        },
+        {
+          "id": "express-14",
+          "split": "heldout",
+          "q": "How are repeated outgoing header values preserved?",
+          "evidence": [
+            {
+              "path": "lib/response.js",
+              "sourceHash": "3294fd4b77bd39acd91b9c2c2a2640a7d35eacaa714189c2e07d3209a615ca71",
+              "startByte": 15880,
+              "endByte": 16182,
+              "spanHash": "f7c9ee33b2495ad14aa31f077bab55125196b0b4e4d8e67961c40ddcac323e35",
+              "declarationId": null
+            }
+          ]
+        },
+        {
+          "id": "express-15",
+          "split": "heldout",
+          "q": "How does a template name become a path on disk?",
+          "evidence": [
+            {
+              "path": "lib/view.js",
+              "sourceHash": "74f4171b66263e22481820bc5975708f7dd8a61484f570aac7c5b4ab77ecbd79",
+              "startByte": 1948,
+              "endByte": 2241,
+              "spanHash": "0f8eed2ee11d5fce76105e46cb6ac8aa314bdf215791370de89ad0ff7c48eeba",
+              "declarationId": null
+            }
+          ]
+        },
+        {
+          "id": "express-16",
+          "split": "heldout",
+          "q": "Which application layer dispatches a request and installs a final error handler?",
+          "evidence": [
+            {
+              "path": "lib/application.js",
+              "sourceHash": "f907fbf24306e0a5ed9d526c7804903d556b51e91c295e6ec65842a8343c9644",
+              "startByte": 3518,
+              "endByte": 3820,
+              "spanHash": "bb2ee7a9bea8763fd9cd6741dba1c567fbb1ad7404a056ec83b53c0fe6bdb6dd",
+              "declarationId": null
+            }
+          ]
+        },
+        {
+          "id": "express-17",
+          "split": "heldout",
+          "q": "Where does Express verify OAuth passwords against its own user database?",
+          "evidence": []
+        },
+        {
+          "id": "express-18",
+          "split": "heldout",
+          "q": "Which built-in module executes SQL schema migrations?",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "got",
+      "repository": "sindresorhus/got",
+      "revision": "383a3ff4ff88d4059519efe8b3d6b27e9a6a8066",
+      "questions": [
+        {
+          "id": "got-01",
+          "split": "development",
+          "q": "How is calculateRetryDelay computed?",
+          "evidence": [
+            {
+              "path": "source/core/calculate-retry-delay.ts",
+              "sourceHash": "aa6cc864961a24fe1e29f23dc31d1f4a52067e23844a1e974bdb728f492e5d7c",
+              "startByte": 149,
+              "endByte": 381,
+              "spanHash": "ec02690922c54fcc5b2680d25a45a205565b4f26b8d742d064782f9a8b5b4421",
+              "declarationId": null
+            }
+          ]
+        },
+        {
+          "id": "got-02",
+          "split": "development",
+          "q": "Where is a response decoded as JSON, text or bytes?",
+          "evidence": [
+            {
+              "path": "source/core/response.ts",
+              "sourceHash": "1c590dceefa522f340d074784de16dd7ed56cc17e3a200d6e196be42fbef720e",
+              "startByte": 3847,
+              "endByte": 4220,
+              "spanHash": "6e4eec29edede9616ec069abb4f33b83e1b2c087f2693a5e623a66a0f4fab366",
+              "declarationId": null
+            }
+          ]
+        },
+        {
+          "id": "got-03",
+          "split": "development",
+          "q": "How are successful response statuses determined?",
+          "evidence": [
+            {
+              "path": "source/core/response.ts",
+              "sourceHash": "1c590dceefa522f340d074784de16dd7ed56cc17e3a200d6e196be42fbef720e",
+              "startByte": 2998,
+              "endByte": 3510,
+              "spanHash": "b24a82c2f89697a26bf406ab2be7e0736c784459fba6da5ce1150f11188406e8",
+              "declarationId": null
+            }
+          ]
+        },
+        {
+          "id": "got-04",
+          "split": "development",
+          "q": "How is promise cancellation connected to the request stream?",
+          "evidence": [
+            {
+              "path": "source/as-promise/index.ts",
+              "sourceHash": "d1f07b63e1dcafc5cc9e9dd97478bd46df55ff6f046ba7f564b9e2611d4df9d8",
+              "startByte": 900,
+              "endByte": 1216,
+              "spanHash": "be12d2530aec5bf5f3a51229ced09dbf4963498bff2a25802d9ff519935594ab",
+              "declarationId": "declaration_bd5776843f1a1b9edddb051f032ad0df596d481b9211ba91638113b11762028b"
+            }
+          ]
+        },
+        {
+          "id": "got-05",
+          "split": "development",
+          "q": "Where is an unsuccessful HTTP response represented as an error?",
+          "evidence": [
+            {
+              "path": "source/core/errors.ts",
+              "sourceHash": "c645dc8306c99fe8982afcf87795791f8066e8bd8be59773a44188bf7efcf289",
+              "startByte": 2997,
+              "endByte": 3384,
+              "spanHash": "4ca60506320b2102061b93bddc314df9512d6770831d16102a572b2a00e7cf83",
+              "declarationId": "declaration_730dd289fccc039a911b2ba9b8507c96003b946315f0c2c0fa2660cf06b893f3"
+            }
+          ]
+        },
+        {
+          "id": "got-06",
+          "split": "development",
+          "q": "Where are active request resources cleaned up on destruction?",
+          "evidence": [
+            {
+              "path": "source/core/index.ts",
+              "sourceHash": "f6e516e8e007ee72c5994945781fc7115d95ff5b912a0dff6b713b8df77c8635",
+              "startByte": 13929,
+              "endByte": 14318,
+              "spanHash": "1ac094f70b21b11979cb12b3fd329933fd012b4e61c7be14110f7e5066011c40",
+              "declarationId": "declaration_3f5ba381eecaad5aa5cab678098039d95da2fcdf86a587c97eca1d5043db76ab"
+            }
+          ]
+        },
+        {
+          "id": "got-07",
+          "split": "development",
+          "q": "Which function parses pagination link headers?",
+          "evidence": [
+            {
+              "path": "source/core/parse-link-header.ts",
+              "sourceHash": "9874424ebfd92731f5ff7860fd8acc86831cf24ca2923d5bced2d27dec8a9b68",
+              "startByte": 0,
+              "endByte": 495,
+              "spanHash": "92d495cde6c8b3e970031762627fd810a5633ab0572ed3617e142afc4edfee39",
+              "declarationId": "declaration_e60771b0a2923d3e3b293ba5db0bc4326270571c7297864b410fc88d4a260593"
+            }
+          ]
+        },
+        {
+          "id": "got-08",
+          "split": "development",
+          "q": "How do configured client options become native HTTP request options?",
+          "evidence": [
+            {
+              "path": "source/core/options.ts",
+              "sourceHash": "2e52cff5a889356a0ab02758347f2daa0f358975d45c3b9b35b5854dbccb4510",
+              "startByte": 67138,
+              "endByte": 67440,
+              "spanHash": "4169828feb1a2ac808174b8937f6ccad65383b852e52e640e948303a8c094d12",
+              "declarationId": "declaration_2c211bc33e9179b11eb219dbecec3d8caea2a55868350eea167cbc5172c53ebe"
+            }
+          ]
+        },
+        {
+          "id": "got-09",
+          "split": "heldout",
+          "q": "What stops repeated attempts once their configured allowance is exhausted?",
+          "evidence": [
+            {
+              "path": "source/core/calculate-retry-delay.ts",
+              "sourceHash": "aa6cc864961a24fe1e29f23dc31d1f4a52067e23844a1e974bdb728f492e5d7c",
+              "startByte": 339,
+              "endByte": 735,
+              "spanHash": "27ade3aa7f8208e8ef0a987385b8321dd5b92934ffec01807cf39dfbe03a61d8",
+              "declarationId": "declaration_ec31a5fd5b27b9fbcda86f13d57b397f933ebbd6c066e25dbcef1d3214b04ccd"
+            }
+          ]
+        },
+        {
+          "id": "got-10",
+          "split": "heldout",
+          "q": "Will the client sleep longer than the allowed delay when the server asks it to?",
+          "evidence": [
+            {
+              "path": "source/core/calculate-retry-delay.ts",
+              "sourceHash": "aa6cc864961a24fe1e29f23dc31d1f4a52067e23844a1e974bdb728f492e5d7c",
+              "startByte": 819,
+              "endByte": 967,
+              "spanHash": "088d51072749e36104aa68edfd7ecab9afda310668f866c22c421721b063de62",
+              "declarationId": "declaration_ec31a5fd5b27b9fbcda86f13d57b397f933ebbd6c066e25dbcef1d3214b04ccd"
+            }
+          ]
+        },
+        {
+          "id": "got-11",
+          "split": "heldout",
+          "q": "Does an oversized payload error get another attempt by default?",
+          "evidence": [
+            {
+              "path": "source/core/calculate-retry-delay.ts",
+              "sourceHash": "aa6cc864961a24fe1e29f23dc31d1f4a52067e23844a1e974bdb728f492e5d7c",
+              "startByte": 903,
+              "endByte": 1147,
+              "spanHash": "a51fc4db480e23ad6e6a06f352cb35d4bcf64eec84f173adf9917417bd887dc3",
+              "declarationId": "declaration_ec31a5fd5b27b9fbcda86f13d57b397f933ebbd6c066e25dbcef1d3214b04ccd"
+            }
+          ]
+        },
+        {
+          "id": "got-12",
+          "split": "heldout",
+          "q": "What happens when an otherwise JSON response has an empty body?",
+          "evidence": [
+            {
+              "path": "source/core/response.ts",
+              "sourceHash": "1c590dceefa522f340d074784de16dd7ed56cc17e3a200d6e196be42fbef720e",
+              "startByte": 4138,
+              "endByte": 4435,
+              "spanHash": "9c11e55fd89d62b18003e9d56d752232e01f5ae7740fc920fc7010c5621a11ce",
+              "declarationId": "declaration_8dba45540169208aad03217587f9fa8bc44243c2bbf887cfedda0358f81ec681"
+            }
+          ]
+        },
+        {
+          "id": "got-13",
+          "split": "heldout",
+          "q": "How does a decoding exception retain information about the failed response?",
+          "evidence": [
+            {
+              "path": "source/core/response.ts",
+              "sourceHash": "1c590dceefa522f340d074784de16dd7ed56cc17e3a200d6e196be42fbef720e",
+              "startByte": 3513,
+              "endByte": 3847,
+              "spanHash": "e8549eb589c19f6a587f59a5bd24ec695424ecc029b342af8f487abb2b5179a7",
+              "declarationId": "declaration_366b229e6315556594abc7613e0e39356a6f2942e4b270ea4e5d8e1a37ce157f"
+            }
+          ]
+        },
+        {
+          "id": "got-14",
+          "split": "heldout",
+          "q": "Does the acceptable status range change when redirects are disabled?",
+          "evidence": [
+            {
+              "path": "source/core/response.ts",
+              "sourceHash": "1c590dceefa522f340d074784de16dd7ed56cc17e3a200d6e196be42fbef720e",
+              "startByte": 3254,
+              "endByte": 3599,
+              "spanHash": "d8a37b468e5e1cc76f8f506d360f8ea5cdd0eb74756c292f82bae4ccb0c1570e",
+              "declarationId": "declaration_a1ddd0860b5f37821ada2c731b26f56e3167f78646e99031ce20192277e5fbd2"
+            }
+          ]
+        },
+        {
+          "id": "got-15",
+          "split": "heldout",
+          "q": "Where can application callbacks inspect and replace a completed response?",
+          "evidence": [
+            {
+              "path": "source/as-promise/index.ts",
+              "sourceHash": "d1f07b63e1dcafc5cc9e9dd97478bd46df55ff6f046ba7f564b9e2611d4df9d8",
+              "startByte": 2364,
+              "endByte": 2845,
+              "spanHash": "db4e34806003712ae21f1771e6db313621f3092708fee9ddb2743f5f12c339f4",
+              "declarationId": "declaration_bd5776843f1a1b9edddb051f032ad0df596d481b9211ba91638113b11762028b"
+            }
+          ]
+        },
+        {
+          "id": "got-16",
+          "split": "heldout",
+          "q": "How does cancelling a promise communicate cancellation to its caller?",
+          "evidence": [
+            {
+              "path": "source/as-promise/index.ts",
+              "sourceHash": "d1f07b63e1dcafc5cc9e9dd97478bd46df55ff6f046ba7f564b9e2611d4df9d8",
+              "startByte": 1006,
+              "endByte": 1450,
+              "spanHash": "675e8f4461e39eb523f6e7fd1e54510d6175ddb96fc19570d08a11acc7dce3bc",
+              "declarationId": "declaration_bd5776843f1a1b9edddb051f032ad0df596d481b9211ba91638113b11762028b"
+            }
+          ]
+        },
+        {
+          "id": "got-17",
+          "split": "heldout",
+          "q": "Before surfacing a failure, where is its response body gathered?",
+          "evidence": [
+            {
+              "path": "source/core/index.ts",
+              "sourceHash": "f6e516e8e007ee72c5994945781fc7115d95ff5b912a0dff6b713b8df77c8635",
+              "startByte": 8746,
+              "endByte": 9070,
+              "spanHash": "c9071e07c3283d2fb5cea905583bd838fd48e191a8e06138cbe9c00fd1a3ac22",
+              "declarationId": "declaration_3f5ba381eecaad5aa5cab678098039d95da2fcdf86a587c97eca1d5043db76ab"
+            }
+          ]
+        },
+        {
+          "id": "got-18",
+          "split": "heldout",
+          "q": "Which typed failure records the event that exceeded its time allowance?",
+          "evidence": [
+            {
+              "path": "source/core/errors.ts",
+              "sourceHash": "c645dc8306c99fe8982afcf87795791f8066e8bd8be59773a44188bf7efcf289",
+              "startByte": 4322,
+              "endByte": 4679,
+              "spanHash": "938bccb401d104019b0ac2b7960f0828069c875c421e3825f9b74283a31efcf4",
+              "declarationId": "declaration_c65fb9d114693f07246dcb97046536a0b499f35c3d1fdd6573b71453a17718e5"
+            }
+          ]
+        },
+        {
+          "id": "got-19",
+          "split": "heldout",
+          "q": "Where does Got authenticate repository collaborators with GitHub organization membership?",
+          "evidence": []
+        },
+        {
+          "id": "got-20",
+          "split": "heldout",
+          "q": "How does the client render a React dashboard?",
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "id": "anatomy",
+      "repository": "Anatomy",
+      "revision": "b6fc0be",
+      "questions": [
+        {
+          "id": "anatomy-01",
+          "split": "development",
+          "q": "Where does getFileContent verify stored repository bytes?",
+          "evidence": [
+            {
+              "path": "lib/content/read.ts",
+              "sourceHash": "7363758047cb6b6c7906215d9489834452fc2d2ae1967c52f5d07caaa2313049",
+              "startByte": 14278,
+              "endByte": 14962,
+              "spanHash": "9226960e282c865876c13c21e1e6889b7ab2cfd27fa9e7b9dc8809068056c1ab",
+              "declarationId": null
+            }
+          ]
+        },
+        {
+          "id": "anatomy-02",
+          "split": "development",
+          "q": "Where is a malformed numerical model response refused?",
+          "evidence": [
+            {
+              "path": "lib/embeddings/provider.ts",
+              "sourceHash": "5fefa0a08c27110455b47969f1e25450d0f673a28b7bcb3303606a5fe066599d",
+              "startByte": 1392,
+              "endByte": 2320,
+              "spanHash": "9f74a473f35c074b325694b75636a79f03db72890a73a669e1dca8e4a5433ef6",
+              "declarationId": "declaration_2319cbb8892e4f0be965051b4ca3d0de620a9117e4f8f551f1c6303270bcd886"
+            }
+          ]
+        },
+        {
+          "id": "anatomy-03",
+          "split": "development",
+          "q": "How does native inference avoid inheriting service credentials?",
+          "evidence": [
+            {
+              "path": "lib/embeddings/local.ts",
+              "sourceHash": "3c1b05af8c1c0e2a4073ba5d139c355f84af239d407916377b0b1e9744c1b431",
+              "startByte": 1997,
+              "endByte": 2863,
+              "spanHash": "431da1f478579ceabbe0d291ca05b9e21f878351470ad94d1a096bf55a7ed085",
+              "declarationId": "declaration_48847e657cce2fb00844a81d410f6cb91c35d75f1c18fd3f5efd5f39739060c7"
+            }
+          ]
+        },
+        {
+          "id": "anatomy-04",
+          "split": "development",
+          "q": "What establishes the source partitioning contract?",
+          "evidence": [
+            {
+              "path": "lib/embeddings/chunks.ts",
+              "sourceHash": "313d6c3f3c2f6e672a26d12394b7cee74599a92f7e3a9eb2d66815ffd3e4f482",
+              "startByte": 2484,
+              "endByte": 3348,
+              "spanHash": "d20fc32d02f8f58a88e1ce36d618f5dcabf5e04ce1b8b9dbb817afa4896461b4",
+              "declarationId": null
+            }
+          ]
+        },
+        {
+          "id": "anatomy-05",
+          "split": "development",
+          "q": "Where is exact question reuse isolated by caller and publication?",
+          "evidence": [
+            {
+              "path": "lib/analysis/qa-cache.ts",
+              "sourceHash": "23012ce545dc0d6752b76e293760511ed22daf8d4959cc45e2edee7a93fc9612",
+              "startByte": 1267,
+              "endByte": 2032,
+              "spanHash": "08129b6cf7e1025a7bd8f57165081f61e8e68c351b897027cee16359e0eedafa",
+              "declarationId": null
+            }
+          ]
+        },
+        {
+          "id": "anatomy-06",
+          "split": "development",
+          "q": "Which component checks physical source coordinates?",
+          "evidence": [
+            {
+              "path": "lib/semantic/coordinates.ts",
+              "sourceHash": "eac67457c906f8372d2d9fafe36f3b1458d344abd30affe374e00f026f02d4f6",
+              "startByte": 1430,
+              "endByte": 2547,
+              "spanHash": "aaff6f710919b53888289c6d07f40cc3cc7f21560adfe27cb357f378ecce0682",
+              "declarationId": "declaration_ab6f215ce3736de6091fb06e89c942bb0c358fad48e6eed384d0c276b5f546be"
+            }
+          ]
+        },
+        {
+          "id": "anatomy-07",
+          "split": "development",
+          "q": "How does retrieval look for evidence missing from its first pass?",
+          "evidence": [
+            {
+              "path": "lib/ai/retrieval-loop.ts",
+              "sourceHash": "591f914668851c5c2d9fb30a53c7b50a7c400e3842c1cc5163ce9ae1dcf5829e",
+              "startByte": 28622,
+              "endByte": 29299,
+              "spanHash": "4dd7d3a9f3657257dd099dbc720a168322efbd238f7e323be03f9328c3efed01",
+              "declarationId": "declaration_86ac40c0cd4ca0059262d47cb1702954572ead7676b643b97ef7c2b40f58dfd0"
+            }
+          ]
+        },
+        {
+          "id": "anatomy-08",
+          "split": "development",
+          "q": "What consumes the live answer transport?",
+          "evidence": [
+            {
+              "path": "lib/qa/transport.ts",
+              "sourceHash": "7f639325c3585b6e974ddcc8a73b317531125e98daad4661f20148c4052ee77f",
+              "startByte": 398,
+              "endByte": 1133,
+              "spanHash": "509b95be2adec0bfdb418b6579c3ca1932ed402f424adea837135bdff0242235",
+              "declarationId": "declaration_76ee8d1f87caf8b610c5ce0bd2f75afd80b9f5c3676bd2e2267f4dfcfd4e4556"
+            }
+          ]
+        },
+        {
+          "id": "anatomy-09",
+          "split": "heldout",
+          "q": "Before inference starts, how is a tampered model rejected?",
+          "evidence": [
+            {
+              "path": "lib/embeddings/local-worker.mjs",
+              "sourceHash": "9e18a70ec26a47a6b36f14f8a4407784bf15ed53682a69dafa7742db460d462e",
+              "startByte": 745,
+              "endByte": 1505,
+              "spanHash": "37bbe470491761bdc7c0c989cff00800183624633acc9921ec5e0645805bbfab",
+              "declarationId": null
+            }
+          ]
+        },
+        {
+          "id": "anatomy-10",
+          "split": "heldout",
+          "q": "How does queued numerical work resume when an execution slot is released?",
+          "evidence": [
+            {
+              "path": "lib/embeddings/provider.ts",
+              "sourceHash": "5fefa0a08c27110455b47969f1e25450d0f673a28b7bcb3303606a5fe066599d",
+              "startByte": 3282,
+              "endByte": 4259,
+              "spanHash": "a3686b8f33585a9f5f1053135e294c641a5eeb71908242db37338419832ad929",
+              "declarationId": "declaration_4ca1abbf005b1f8cc14db83c46417e20b79916ec5b97166f37615d62fc17db72"
+            }
+          ]
+        },
+        {
+          "id": "anatomy-11",
+          "split": "heldout",
+          "q": "A native operation is interrupted. What tears down its process?",
+          "evidence": [
+            {
+              "path": "lib/embeddings/local.ts",
+              "sourceHash": "3c1b05af8c1c0e2a4073ba5d139c355f84af239d407916377b0b1e9744c1b431",
+              "startByte": 2790,
+              "endByte": 3387,
+              "spanHash": "68d6fcbf8672854b093fd0c1a501a8b894561e50e85e955b5dc8085b80f8947c",
+              "declarationId": "declaration_48847e657cce2fb00844a81d410f6cb91c35d75f1c18fd3f5efd5f39739060c7"
+            }
+          ]
+        },
+        {
+          "id": "anatomy-12",
+          "split": "heldout",
+          "q": "How does an offline model bundle become active without a partial installation?",
+          "evidence": [
+            {
+              "path": "lib/embeddings/setup.ts",
+              "sourceHash": "b137527652079404dddb6b407d00819a52fb7c7e3c5dbfa580617aa2ac321771",
+              "startByte": 3982,
+              "endByte": 4300,
+              "spanHash": "69866c0c83e5e37770e4e0de27a7696818c48e0e3890e1f0dc188132177d0599",
+              "declarationId": "declaration_1bb6a1a8e7ec0556ab9f32be6c55136c08411e710f5dea8f5a5b1191bc39c9dd"
+            }
+          ]
+        },
+        {
+          "id": "anatomy-13",
+          "split": "heldout",
+          "q": "Where does an unfamiliar factual question retain access to the general answer flow?",
+          "evidence": [
+            {
+              "path": "lib/analysis/answer-question.ts",
+              "sourceHash": "45fa18f3c49ea164d1ce1f5e6d124a5df9a56bc3f6243ead8c798be60ebf289b",
+              "startByte": 1927,
+              "endByte": 2874,
+              "spanHash": "0c8585028fc49d456fae43c37c67f517f8039774c425667cddea03f7418ee790",
+              "declarationId": null
+            }
+          ]
+        },
+        {
+          "id": "anatomy-14",
+          "split": "heldout",
+          "q": "Which boundary rechecks a publication during answer generation?",
+          "evidence": [
+            {
+              "path": "lib/analysis/question-publication.ts",
+              "sourceHash": "b21ef5fd8625e53f2b823e93037455ca3ecc7005e38040d49a5179189a567aca",
+              "startByte": 1626,
+              "endByte": 2305,
+              "spanHash": "14221612a632955c662ba19bca566916c250c24d47392e5269490a9672bd7310",
+              "declarationId": "declaration_83a725858ba5bf428f63d7d0b3353eb39671be0b8a8ffe34efa3273c002211d2"
+            }
+          ]
+        },
+        {
+          "id": "anatomy-15",
+          "split": "heldout",
+          "q": "How are imported modules resolved to repository files?",
+          "evidence": [
+            {
+              "path": "lib/parser/resolve.ts",
+              "sourceHash": "de9784d876f7f643671a8de871fbd31aba7687886584e1897ef9791f0ede4f61",
+              "startByte": 1371,
+              "endByte": 1890,
+              "spanHash": "eac9a3a5622e295ad7cf11b7f254897ee7f952676731afc30a3c357cfca805cd",
+              "declarationId": "declaration_d3d6b84ab42ff08e7976ac99d7117da8cbd04f458d5e533360b99fbe87aedc39"
+            }
+          ]
+        },
+        {
+          "id": "anatomy-16",
+          "split": "heldout",
+          "q": "Where are claimed source references checked?",
+          "evidence": [
+            {
+              "path": "lib/ai/citations.ts",
+              "sourceHash": "e49d67eca4ca34a7b592abf45231f374ebf44acf2d99adf19aceb5a23c0e6aa0",
+              "startByte": 19173,
+              "endByte": 19563,
+              "spanHash": "8309851e18ac9ec8bc11b23b3f688358ba9d4455c7f849e0ccd7c99fc12b10ed",
+              "declarationId": "declaration_82e74188212cd36df20a2ed01b01795750afa7d2fcf0b7549b21480fd3bb4c65"
+            }
+          ]
+        },
+        {
+          "id": "anatomy-17",
+          "split": "heldout",
+          "q": "How does this repository train a weather forecasting neural network?",
+          "evidence": []
+        },
+        {
+          "id": "anatomy-18",
+          "split": "heldout",
+          "q": "Where is the persistent semantic vector database already implemented?",
+          "evidence": []
+        }
+      ]
+    }
+  ]
+}

@@ -131,18 +131,22 @@ export containing `reference-parity.json`, then run:
 ```sh
 pnpm test:embeddings:local
 pnpm bench:embeddings:local
-pnpm bench:chunks:repository -- /path/to/repository /path/to/offline-output
-pnpm eval:embeddings -- /path/to/offline-output --prepare
+pnpm bench:chunks:repository /path/to/repository /path/to/offline-output
+pnpm eval:embeddings /path/to/offline-output --prepare
 ```
 
 For PowerShell use `$env:NAME = 'value'`. Reference vectors for the last command
 are produced with `reference_export.py --skip-export --reference-inputs
 /path/to/offline-output/reference-inputs.json`, followed by `pnpm eval:embeddings
--- /path/to/offline-output`. Offline source/vectors/results stay outside Git and
-are not a production vector index. The fixed evaluation universe is production
-`lib/`, `app/`, `components/`, `hooks/` files, using the same file set for existing
-lexical/graph retrieval and exact semantic search. Full-repository chunk statistics
-also include scripts/tests, explicitly separate from that evaluation universe.
+/path/to/offline-output`. Offline source/vectors/results stay outside Git and
+are not a production vector index. Stage 3A.2 used an explicit Anatomy runtime
+profile (`lib/`, `app/`, `components/`, `hooks/`). Stage 3A.3 removes that implicit
+assumption: the evaluator defaults to all parser-eligible source and permits an
+explicit corpus profile. The legacy reference evaluator accepts
+`--profile=/absolute/path/to/profile.json` with `includePrefixes` and `dataset`.
+Use `pnpm eval:embeddings:generalization <config.json> <results.json>` for the
+repository-independent source-span comparisons. Full-repository chunk statistics
+remain separate from explicitly selected evaluation profiles.
 
 Normal `pnpm test` uses deterministic mocks and does not download/load a model.
 The explicit live acceptance verifies actual Node outputs/tokenization, norm
@@ -171,7 +175,7 @@ minimum RAM or older-laptop guarantee.
 
 ## Manual artifact publication — not performed
 
-Run `pnpm embeddings:package -- <export-directory> <new-distribution-directory>`
+Run `pnpm embeddings:package <export-directory> <new-distribution-directory>`
 to prepare the six runtime files, manifest, checksums, model card/notice, parity
 summary, conversion README and reference environment lock. The command verifies
 source/copied hashes and creates a new folder; it never uploads. Add the reviewed
@@ -188,3 +192,20 @@ Test a clean installation against the published pinned files before announcing
 downloadable collaborator onboarding. No upload/release/account was created here.
 Use the model's MIT attribution and preserve optional runtime package notices;
 [license notes](../tools/embeddings/NOTICE.md) accompany the bundle.
+
+Stage 3A.3 adds an [exact manual publication checklist](EMBEDDINGS_DISTRIBUTION.md)
+and [provider ownership/reuse contract](EMBEDDINGS_OWNERSHIP.md). The official
+FP32 artifact remains accepted; the new locally generated INT8 experiment is
+not silently selectable through configuration or setup.
+
+For reproducible corpus preparation, pass a stable identity explicitly:
+
+```sh
+pnpm bench:chunks:repository /repository /offline-output --repository-key=github:owner/repo --revision=IMMUTABLE_COMMIT
+```
+
+Without these options the legacy local defaults use the checkout name and a
+source-snapshot label. The Stage 3A.3 [results](STAGE3A3_IMPLEMENTATION.md) explain
+analysis coverage, grouping and reuse limits. Balanced local mode stays two
+threads/batch two. Four threads/batch two is a measured offline indexing option;
+INT8 is blocked and GPU support is not exposed as an application setting.

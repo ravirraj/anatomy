@@ -1,5 +1,50 @@
 # Project state
 
+## Active work — Stage 3A.3 offline efficiency (2026-12-11, verified)
+
+Git reverified: `feat/hybrid-graph-rag` at committed Stage 3A.2 `b6fc0be`.
+Only unrelated `.claude/settings.local.json` was initially untracked; preserved.
+The committed source snapshot and measurements live outside Git in the stage
+artifact folder. No commit, push, publication, database or dependency change.
+
+Implemented numeric profiling, exact-source unit/identity sidecars, bounded
+length scheduling, supplied-vector offline reuse and a generic 70-question
+source-span evaluator across Anatomy, Express, Got and p-limit. Corrected child
+env-file/preload inheritance, missing sparse vector rows and an offline mock's
+edge-focus predicate. No application/ingestion/Q&A integration. Policy: deep /
+dependency / impact / no delegation.
+
+Baseline suite: 55 commands, embedding tests 32/32. Final: typecheck PASS; lint
+0 errors / 55 existing warnings; all 55 main commands, embedding tests 55/55;
+budgets 330/330; build PASS (three existing tracing warnings); routing/hardening
+15/15 and 8/8. Actual current-code FP32 acceptance passes on Windows x64 and
+Linux/glibc x64 with no network and a read-only model. Thirteen build traces
+contain no optional model/runtime files. Disabled-mode evidence/DB/provider
+counts match baseline; Stage 2B's cold timing caveat remains unresolved.
+
+Length sorting preserves 70/70 FP32 top-ten rankings and saves about 10–24% in
+matched corpus runs. Conservative grouping saves too few units to adopt by
+default. Actual full committed-source indexing: 387 files, 3,949,920 bytes,
+9,162 chunks / 8,600 inputs, 21.51 minutes at four threads/batch two, peak child
+1.03 GiB. The 10–15 minute target is not met. Older 8,074-chunk statistics came
+from a different snapshot; existing semantic budget sampling changes partitions
+in unchanged files when files are added. Parser/chunker policy is unchanged.
+
+Official-derived INT8 is rejected for numerical/batch instability, remains
+blocked and is not selectable. A DirectML device-one experiment passes six
+reference groups and samples 12.93 inputs/s, but full retrieval/lifecycle GPU
+acceptance is pending; CPU remains primary. Controlled server work stays
+responsive; shared-worker embedding queries wait one document batch. SSR `/`
+still times out before inference; live authenticated Q&A remains unmeasured.
+
+Full [report](STAGE3A3_IMPLEMENTATION.md), [ownership contract](EMBEDDINGS_OWNERSHIP.md)
+and [manual publication steps](EMBEDDINGS_DISTRIBUTION.md). Evidence and baseline:
+`C:/Users/thorfinn/.codex/visualizations/2026/12/10/01a2602f-0b93-7ef2-80aa-4be951bce38f/stage3a3`.
+Stage-only diff is exported outside Git. Next: user review/commit decision for
+this offline checkpoint. Stage 3B persistence/production retrieval, optimized
+model promotion, broader human labels and SSR/authenticated acceptance require
+separate work/authorization. Prior sections below describe historical stages.
+
 ## Active work — Stage 3A.2 official FP32 local inference (2026-12-11)
 
 Git verified: `feat/hybrid-graph-rag` at `b3cd801`, the committed Stage 3A.1

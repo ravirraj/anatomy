@@ -7,11 +7,13 @@ import { codeRankFp32 } from "../lib/embeddings/model-manifest.ts";
 import { qaHarness } from "./qa-performance-harness.mjs";
 
 const directory=process.argv[2];if(!directory)throw Error("Provide prepared corpus directory");
-// Fixed production-source universe, selected before retrieval results. Keep
-// scripts/tests in realistic chunk statistics, not in this runtime-code task.
-const runtimePath=p=>["lib/","app/","components/","hooks/"].some(prefix=>p.startsWith(prefix));
+// Legacy reference-parity evaluator. Corpus profiles are explicit; default to
+// all parser-eligible source. Use run-embedding-evaluation for span comparisons.
+const profileArgument=process.argv.find(a=>a.startsWith("--profile="));
+const profile=profileArgument?JSON.parse(readFileSync(profileArgument.slice(10))):{};
+const runtimePath=p=>!profile.includePrefixes?.length||profile.includePrefixes.some(prefix=>p.startsWith(prefix));
 const corpus=JSON.parse(readFileSync(path.join(directory,"chunks.json"))).filter(c=>runtimePath(c.path)),chunks=corpus.filter(c=>c.text.trim());
-const dataset=JSON.parse(readFileSync(new URL("./fixtures/embedding-retrieval.json",import.meta.url))).questions;
+const dataset=JSON.parse(readFileSync(profile.dataset??new URL("./fixtures/embedding-retrieval.json",import.meta.url))).questions;
 const inputs=[...chunks.map(c=>({kind:"document",text:c.text})),...dataset.map(q=>({kind:"query",text:q.q}))];
 const inputFile=path.join(directory,"reference-inputs.json");
 if(process.argv.includes("--prepare")){writeFileSync(inputFile,JSON.stringify(inputs));console.log(JSON.stringify({referenceInputs:inputs.length,documents:chunks.length,whitespaceSourceChunks:corpus.length-chunks.length}));process.exit(0);}

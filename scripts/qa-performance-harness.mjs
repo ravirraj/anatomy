@@ -6,7 +6,13 @@ import { pathToFileURL, fileURLToPath } from "node:url";
 import path from "node:path";
 import { createServer } from "node:http";
 
-export async function qaHarness(root = process.cwd()) {
+export function matchesEdgeFocus(expression,row) {
+  const groups=[...expression.matchAll(/(source_file_id|target_file_id)\.in\.\(([-a-zA-Z0-9_,]+)\)/g)];
+  if(groups.length!==2||groups.map(g=>g[0]).join(',')!==expression)throw Error('Unsupported offline edge filter');
+  return groups.some(g=>g[2].split(',').includes(row[g[1]]));
+}
+
+export async function qaHarness(root = process.cwd(), options = {}) {
   const state = { userId: "user-a", orgId: "org-a", allowed: true, publication: "pub-a", roles: {},
     queries: 0, counts: {}, servingLoads: 0, providerCalls: 0, failProvider: false, finish: "stop",
     failTable: "", timings: [], queryDelayMs: 1, cold: true, onQuery: () => {}, mutateServing: undefined };
@@ -108,7 +114,7 @@ export async function qaHarness(root = process.cwd()) {
         eq(key, value) { filters.push(row => row[key] === value); return query; },
         is(key, value) { return query.eq(key, value); },
         in(key, values) { filters.push(row => values.includes(row[key])); return query; },
-        or() { return query; },
+        or(expression) { if(options.strictEdgeFocus){if(table!=="edges")throw Error("Unexpected offline OR filter");filters.push(row=>matchesEdgeFocus(expression,row));}return query; },
         order(key) { ordered = key; return query; },
         range(from, to) { range = [from, to]; return query; },
         maybeSingle: () => read(true), single: () => read(true), then(resolve, reject) { return read(false).then(resolve, reject); },

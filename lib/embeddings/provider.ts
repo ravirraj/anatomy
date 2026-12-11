@@ -19,7 +19,8 @@ export type EmbeddingBackend = { identity:EmbeddingIdentity; maxInputBytes:numbe
 
 export function validateVectors(value:unknown, count:number, dimensions:number, normalization:EmbeddingIdentity["normalization"]="none"):number[][] {
   if(!Array.isArray(value) || value.length!==count)throw new EmbeddingError("invalid-response");
-  return value.map(v=>{
+  // Materialize holes: Array#map alone silently skips a missing response row.
+  return Array.from(value).map(v=>{
     if(!Array.isArray(v) || v.length!==dimensions || !v.every(x=>typeof x==="number" && Number.isFinite(x)) || !v.some(x=>x!==0))throw new EmbeddingError("invalid-vector");
     const norm=Math.hypot(...v);if(!Number.isFinite(norm)||(normalization==="l2" && Math.abs(norm-1)>0.001))throw new EmbeddingError("invalid-vector");
     return [...v];

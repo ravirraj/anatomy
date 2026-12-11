@@ -1,5 +1,11 @@
 # Roadmap
 
+Stage 3A.3 (2026-12-11): verified offline profiling, bounded length scheduling,
+source/input identity reuse, generic span evaluation and provider corrections.
+Actual full-source FP32 indexing takes 21.51 minutes; the 10–15 minute CPU target
+is not met. INT8 is rejected, GPU remains experimental, and live semantic
+retrieval/persistence is not implemented. [Results](STAGE3A3_IMPLEMENTATION.md).
+
 Stage 3A.2 (2026-12-11): official FP32 local inference, repeatable export/parity,
 CPU process isolation/recovery, exact-token bounds, optional runtime/setup and
 real offline retrieval/resources are verified. This is a working developer
