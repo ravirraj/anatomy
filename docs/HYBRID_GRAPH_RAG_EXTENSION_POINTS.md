@@ -1,5 +1,10 @@
 # Hybrid Graph RAG extension points — planning only
 
+Stage 3A.2 provides [working optional local FP32 foundations](STAGE3A2_IMPLEMENTATION.md)
+and offline quality/resource evidence. They remain disconnected from ingestion/
+Q&A. The extension points below are still future production work; no semantic
+candidate retrieval, persistent vectors, fusion or new graph expansion exists.
+
 Stage 3A adds [standalone foundations](STAGE3A_IMPLEMENTATION.md) for source
 chunking and optional providers. They are not wired to these future retrieval
 seams; local model activation remains blocked. Persistence, fusion and production

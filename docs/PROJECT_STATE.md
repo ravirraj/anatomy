@@ -1,5 +1,68 @@
 # Project state
 
+## Active work — Stage 3A.2 official FP32 local inference (2026-12-11)
+
+Git verified: `feat/hybrid-graph-rag` at `b3cd801`, the committed Stage 3A.1
+foundation. The workspace initially selected old `main` at `17d49f4`; switched
+to the existing correct branch before changes. The full baseline was copied
+outside Git. `.claude/settings.local.json` remains unrelated/unmodified.
+No staging, commit, push, publication or external account creation occurred.
+Earlier active sections below are historical.
+
+Implemented working optional official CodeRankEmbed FP32: pinned reviewed
+upstream source/weights/tokenizer, reproducible opset-17 export, strict reference
+and actual Node parity, lazy crash-contained CPU child process, exact-token cap,
+cancellation/recovery/shutdown, atomic offline bundle import and explicit optional
+runtime installation. Root app dependencies/lock, default Docker/Compose and live
+Q&A/ingestion/planner/retrieval/caches remain byte-unchanged. No persistent vector
+index, fusion, new parser/language or production semantic retrieval exists.
+
+Source revision `3c4b60807d71f79b43f3c4363786d9493691f8b1`; reproduced graph SHA
+`83c6af49fe1e5bbc1ea25a6897a7d6485e8af14b884510415318d721e81dfe9d`.
+CLS output 768, no added normalization, cap 1,024 model tokens including query
+instruction/specials. Node/reference max error 0.0000095367, exact tokenizer
+parity and 22/22 identical offline top-10 rankings. The initially attempted native
+worker-thread cancellation crashed Node on Windows; child-process containment
+corrects that failure, with real cancellation/recovery subsequently passing.
+
+Final local default: two threads, batch two (max four), one active request,
+bounded pending queue. Short-query p50/p95 about 28.23/29.56 ms; cold session
+request about 1.43 s; idle child about 624.6 MiB; peak at batch two / 1,024 tokens
+about 1.43 GiB versus batch-four 2.25 GiB with little throughput gain. Measured
+runtime files 260,043,373 bytes; six model files 548,599,343 bytes. Optional runtime
+audit is clean after patching its installer archive helper. No weights/native
+packages appear in the eleven inspected ordinary build traces.
+
+Realistic chunks cover all eligible source bytes: Anatomy 381 files / 3,921,912
+bytes / 8,074 chunks; pinned Express 142 / 538,295 / 1,559; Got 68 / 467,271 /
+1,058. No chunk-policy change. Offline retrieval uses 165 Anatomy runtime files /
+2,565 non-whitespace chunks, separate frozen dev/held-out labels. Positive
+held-out labeled Recall@10: lexical/graph 0.30, reference/Node 0.55; MRR 0.2644
+vs 0.6045. Labels/budgets/corpus limits are explicit, not production answer-quality
+evidence. Native corpus embedding took 13.89 minutes at two threads/batch four.
+
+Final gates: typecheck PASS; lint PASS (0 errors / 55 existing warnings); main
+tests PASS all 55 commands, embeddings 32/32; budgets PASS 330/330; build PASS
+(3 existing tracing warnings). Independent routing/hardening 15/15 and 8/8 pass.
+Disabled-mode benchmark evidence/pass/query/provider counts match `b3cd801`;
+factual queries retain zero generation calls. Earlier Stage 2B cold caveat remains
+unresolved. Windows x64 and Linux/glibc x64 Docker real acceptance passes with
+network disabled, read-only model, two CPUs and 3 GiB. Static application traffic
+remains responsive under inference; SSR `/` timed out before inference, so SSR/
+authenticated-Q&A impact is unverified and not attributed to embeddings.
+
+Policy: deep / dependency / impact / no delegation. Full evidence:
+[Stage 3A.2 report](STAGE3A2_IMPLEMENTATION.md),
+[setup/export/distribution guide](EMBEDDINGS_LOCAL.md),
+[spec](specs/embeddings-stage3a2.md). Stage diff is exported outside Git.
+Next: user review/commit decision for a working local FP32 developer checkpoint.
+The verified artifact package is prepared locally but not externally published;
+one-command downloadable collaborator setup awaits manual publication/review.
+API live acceptance lacks separate credentials/authorization; macOS/ARM/musl,
+SSR/authenticated-Q&A impact and broader semantic indexing remain unverified.
+No full downloadable/production-RAG completion is claimed. Stage 3B persistence/
+indexing/fusion/live ingestion requires its own approval.
+
 ## Active work — Stage 3A gated embedding foundations (2026-12-10)
 
 Verified Git baseline: `perf/qa-optimization` at `196acda` (Stage 2/2B committed).

@@ -7,6 +7,7 @@
 node_modules
 .pnpm-store
 .cache/anatomy-embeddings
+tools/embeddings/runtime/node_modules
 .next
 out
 build

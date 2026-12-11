@@ -1,5 +1,18 @@
 # Decisions ledger
 
+Stage 3A.2 decision (2026-12-11): user approved official CodeRankEmbed FP32 over
+the blocked community INT8 conversion. Use reviewed, hash-pinned source and
+safetensors with strict loading; export final hidden-state CLS with no extra
+normalization. Query instruction/raw-document and complete model-space identity
+remain explicit. A child **process**, rather than a thread, contains native
+cancellation faults observed on Windows. Measured memory/throughput favors two
+CPU threads/batch two (max four). Keep the 1,024-token operational cap and reject
+oversized input. Native dependencies and model setup are opt-in, separate from
+the root app install. An unpublished graph requires verified local import;
+do not advertise a download URL or silently switch providers/models. Production
+lexical/graph retrieval and D1/D2 contracts remain unchanged.
+[Measured rationale and remaining acceptance](STAGE3A2_IMPLEMENTATION.md).
+
 Stage 3A decision (2026-12-10): D1's production lexical/graph retrieval remains
 unchanged. Optional chunk/embedding foundations exist outside ingestion/Q&A only;
 semantic retrieval itself still requires a future stage. Exact raw-byte source

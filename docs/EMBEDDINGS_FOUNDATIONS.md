@@ -6,31 +6,37 @@ grammar, authorization, publication checks, citations and answer caches remain
 unchanged. [Implementation evidence and limitations](STAGE3A_IMPLEMENTATION.md)
 are separate from these setup instructions.
 
+Stage 3A.2 supersedes the original local-inference blocker for the official FP32
+model. Use the [current setup/export guide](EMBEDDINGS_LOCAL.md) and
+[acceptance report](STAGE3A2_IMPLEMENTATION.md). Community INT8 remains blocked.
+
 ## Ordinary contributor
 
 Install and run Anatomy as before. `EMBEDDING_MODE=disabled` is the default.
 No embedding key, native runtime, weights, inference worker or additional
 container is required. Tests use deterministic mocks. Installation, application
-startup, build and tests do not download weights. No dependencies were added.
+startup, build and tests do not download weights. Root dependencies are unchanged;
+local contributors explicitly install the separately locked optional runtime.
 
-## Local semantic contributor — currently blocked
+## Local semantic contributor — official FP32
 
-`pnpm embeddings:setup` is explicit and optional. It currently exits nonzero
-with the CodeRankEmbed compatibility blocker **before downloading anything**.
-The bundled candidate manifest is not an approved inference model. Setting
-`EMBEDDING_MODE=local` and `EMBEDDING_MODEL=coderankembed-int8` creates a lazy
-provider whose calls return `unverified-model`; no ONNX session starts and no
-remote fallback is possible. Repeated failures do not create cached successes.
+Install the optional CPU runtime with `pnpm embeddings:runtime`. Reproduce or
+obtain the exact reviewed FP32 bundle, then run `pnpm embeddings:setup --from
+<export-directory>`. The conversion is not externally published; setup does not
+pretend it can download an unpublished graph. Later setup calls hash/reuse it.
+No Python is required for Node inference.
 
-The current stage does not provide working local inference. No optional runtime
-installation is recommended yet: tokenizer/export/pooling parity must be
-resolved first. `EMBEDDING_THREADS` defaults to 2 and batch size to 4; they are
-validated future local constraints, not evidence that an inference worker is
-implemented. Native execution must be hosted in a dedicated worker with one
-active session, bounded pending requests and abort/shutdown termination before
-local activation is enabled. A worker thread is preferable to main-thread ONNX
-inference, but native execution may require worker termination to preempt a
-non-cooperative run. This has not been implemented or benchmarked.
+Set `EMBEDDING_MODE=local` and `EMBEDDING_MODEL=coderankembed-fp32`. The backend
+lazily verifies artifacts and loads one CPU session in a child process. Defaults
+are two threads, batch two (maximum four), one active request and a bounded queue. Cancellation
+terminates the child; failed initialization can recover on a later call. Native
+process isolation contains the Windows crash observed when terminating an active
+ONNX worker thread. Local failures never activate remote processing.
+
+The operational cap is 1,024 exact model tokens, including special tokens and
+query instruction; oversized inputs fail without truncation. Output is raw
+768-dimensional CLS without normalization. See the current guide for actual
+resource measurements, platform acceptance and contributor distribution limits.
 
 ## API semantic contributor
 
@@ -93,7 +99,9 @@ explicit blocker. Metadata integrity and numerical export correctness are
 different claims. A matching hash does not make a community export correct.
 
 The setup primitive accepts only reviewed, compatibility-verified manifests;
-the CLI only selects the bundled manifest. It downloads exact listed files to
+the CLI selects the FP32 manifest. Until publication it requires an explicit
+local export bundle, while reviewed downloadable manifests use pinned URLs.
+It stages exact listed files in
 a private staging folder, verifies size/SHA-256 and atomically activates the
 directory only after all checks pass. Interrupted/corrupt attempts do not
 activate incomplete files. Verified existing artifacts are hashed and reused;
@@ -117,22 +125,21 @@ runtime volume. They remain unchanged. No mandatory native dependency, model
 download, GPU or inference service is introduced. Docker's build context excludes
 the default model cache, preventing accidental image inclusion.
 
-For a future approved local backend, install the pinned optional ONNX/tokenizer
+For the optional local backend, install the pinned ONNX/tokenizer
 runtime in an opt-in image and mount a writable named model volume at a fixed
 path, for example `/models/anatomy`, with `EMBEDDING_MODEL_DIR` set to that path.
 Run setup explicitly against that volume once; startup must only verify/load,
 never download. Keep the volume across container recreation. Limit the container
 to two CPUs initially, one inference worker/session, two intra-op threads and
-batch four; measure actual RAM before imposing a memory limit. These are design
-settings, not a tested runnable local-inference image or measured RAM guarantee.
+batch four; measure actual RAM before choosing production limits. The optional
+acceptance image passed Linux x64 inference at two CPUs and 3 GiB, including
+parity/cancellation/recovery. That is not a universal minimum RAM guarantee.
 Local means inference on the Anatomy **server**, not on a website visitor's CPU.
 
 ONNX Runtime documents CPU Node binaries for Windows/Linux/macOS on x64/arm64.
 That is upstream availability, not verified Anatomy compatibility. Windows
-Node tests/build were exercised here; no native ONNX, Linux/macOS execution or
-container inference acceptance was performed. Native runtime/tokenizer versions,
-licenses, install size and glibc/architecture compatibility still need verification
-before a local backend is approved.
+Node inference was verified on Windows x64 and Linux/glibc x64 in Docker.
+macOS, ARM and musl remain unverified/unsupported by the current backend.
 [Runtime platform table](https://onnxruntime.ai/docs/get-started/with-javascript/node.html).
 
 ## Commands
@@ -140,7 +147,8 @@ before a local backend is approved.
 `pnpm test:embeddings` runs normal mock/unit regressions without network or model
 files. `pnpm bench:chunks` reports source coverage and standalone chunk CPU/time/
 process RSS over the existing fixtures; pass 256 or 512 to vary the target.
-`pnpm embeddings:setup` fails closed while the candidate is blocked.
+`pnpm embeddings:setup` reuses a verified installed FP32 bundle, or requires
+`--from <export-directory>` until an approved artifact is published.
 `pnpm bench:embeddings:live` requires explicit opt-in and provider configuration.
 No ordinary command starts inference, even if embedding variables are present:
 the standalone factory is not called by the application.

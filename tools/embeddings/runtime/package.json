@@ -1,0 +1,16 @@
+{
+  "name": "anatomy-optional-embedding-runtime",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Explicit opt-in CPU runtime; never installed by the root package",
+  "packageManager": "pnpm@10.32.1",
+  "dependencies": {
+    "@huggingface/tokenizers": "0.2.0",
+    "onnxruntime-node": "1.23.2"
+  },
+  "pnpm": {
+    "overrides": {
+      "onnxruntime-node>adm-zip": "0.6.1"
+    }
+  }
+}

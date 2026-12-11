@@ -1,0 +1,9 @@
+# Development-only reference/export environment. Not an application dependency.
+# Install torch==2.6.0+cpu separately from the official PyTorch CPU wheel index.
+transformers==4.45.2
+tokenizers==0.20.3
+safetensors==0.5.3
+numpy==1.26.4
+einops==0.8.0
+onnx==1.17.0
+onnxruntime==1.23.2

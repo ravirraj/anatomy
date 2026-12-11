@@ -1,5 +1,16 @@
 # Architecture
 
+Stage 3A.2 (2026-12-11): the standalone embedding contract now has an optional
+official FP32 local backend. It verifies a pinned artifact bundle, then lazily
+hosts CPU ONNX/tokenization in one owned child process with bounded queue/batch/
+threads and deadline/cancellation termination. Failure evicts initialization;
+later calls can recover after the old process exits. The child receives no API/
+answer credentials. Exact query/document preprocessing, raw CLS output and
+model-specific identity are preserved. Optional packages have a separate lock;
+the main install/start/build is model-free. No ingestion/Q&A/vector-store/fusion
+connection is added. [Implementation/evidence](STAGE3A2_IMPLEMENTATION.md),
+[contributor/platform/distribution limits](EMBEDDINGS_LOCAL.md).
+
 Stage 3A (2026-12-10): `lib/embeddings` is a standalone, unconnected foundation.
 The chunker consumes validated analysis/IR/semantic sites and exact bytes through
 the existing source-index contract. An optional typed provider bounds requests,

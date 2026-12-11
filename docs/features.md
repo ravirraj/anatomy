@@ -1,5 +1,16 @@
 # Feature catalogue
 
+### Stage 3A.2 — optional official local FP32 (2026-12-11)
+
+Explicit local mode performs real CPU embeddings through a verified official
+CodeRankEmbed conversion and isolated process. Numerical/tokenizer/ranking,
+cancellation/recovery and Windows/Linux-container acceptance are measured;
+defaults remain disabled. Optional runtime install and verified bundle import
+work, but the graph is not publicly hosted, so downloadable one-command model
+setup is pending. API live and SSR/authenticated-Q&A impact are unverified.
+No production RAG or answer-quality improvement is claimed.
+[Actual scope and results](STAGE3A2_IMPLEMENTATION.md).
+
 ### Stage 3A — gated standalone embedding foundations (2026-12-10)
 
 Validated structural chunks preserve exact source coverage/provenance. Optional

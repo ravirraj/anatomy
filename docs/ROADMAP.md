@@ -1,5 +1,12 @@
 # Roadmap
 
+Stage 3A.2 (2026-12-11): official FP32 local inference, repeatable export/parity,
+CPU process isolation/recovery, exact-token bounds, optional runtime/setup and
+real offline retrieval/resources are verified. This is a working developer
+checkpoint: the artifact is not published, API live and SSR/authenticated-Q&A
+impact remain unverified. No production semantic retrieval/index/fusion or new
+delivery-programme phase is declared complete. [Evidence](STAGE3A2_IMPLEMENTATION.md).
+
 Stage 3A Q&A foundations (2026-12-10): standalone source chunks, optional bounded
 embedding contract/API adapter and integrity-gated model setup are locally
 verified. Live ingestion/retrieval is unchanged. Local CodeRankEmbed inference

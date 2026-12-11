@@ -6,7 +6,7 @@ export type EmbeddingIdentity = {
 };
 export const vectorSpaceId = (m: EmbeddingIdentity): string => digest(["embedding-space-1",m.model,m.revision,m.dimensions,m.tokenizer,m.preprocessing,m.pooling,m.normalization,m.artifact]);
 export type FailureCode = "disabled" | "configuration" | "unverified-model" | "missing-model" | "initialization" | "invalid-input" |
-  "invalid-vector" | "invalid-response" | "cancelled" | "timeout" | "queue-full" | "closed" | "rate-limit" | "provider";
+  "invalid-vector" | "invalid-response" | "cancelled" | "timeout" | "queue-full" | "closed" | "rate-limit" | "provider" | "runtime-unavailable" | "unsupported-platform";
 export class EmbeddingError extends Error {
   readonly code: FailureCode;
   constructor(code: FailureCode) { super(`Embedding operation failed: ${code}`); this.code=code; }
@@ -48,7 +48,7 @@ export function createEmbeddingProvider(backend:EmbeddingBackend|null, limits:{c
       const ms=request.timeoutMs??timeout;
       if(!Number.isSafeInteger(ms)||ms<1||ms>120000)return {ok:false,code:"configuration"};
       if(!["query","document"].includes(request.kind)||!Array.isArray(request.inputs)||!request.inputs.length||request.inputs.length>backend.maxBatch||
-        (request.kind==="query" && request.inputs.length!==1)||request.inputs.some(x=>typeof x!=="string"||!x.isWellFormed()||!x.trim()||Buffer.byteLength(x)>backend.maxInputBytes) ||
+        (request.kind==="query" && request.inputs.length!==1)||Array.from(request.inputs).some(x=>typeof x!=="string"||!x.isWellFormed()||!x.trim()||Buffer.byteLength(x)>backend.maxInputBytes) ||
         request.inputs.reduce((n,x)=>n+Buffer.byteLength(x),0)>262144)return {ok:false,code:"invalid-input"};
       if(active>=concurrency && queue.length>=queueLimit)return {ok:false,code:"queue-full"};
       const inputs=[...request.inputs];

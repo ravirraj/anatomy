@@ -1,6 +1,8 @@
 import { createEmbeddingProvider, EmbeddingError, type EmbeddingIdentity } from "./provider.ts";
 import { createRemoteBackend } from "./remote.ts";
-import { codeRankCandidate } from "./model-manifest.ts";
+import path from "node:path";
+import { codeRankCandidate,codeRankFp32 } from "./model-manifest.ts";
+import { createLocalBackend } from "./local.ts";
 
 type Env=Readonly<Record<string,string|undefined>>;
 const number=(env:Env,key:string,fallback:number)=>{const n=env[key]===undefined?fallback:Number(env[key]);if(!Number.isSafeInteger(n)||n<1)throw new EmbeddingError("configuration");return n;};
@@ -9,14 +11,15 @@ const number=(env:Env,key:string,fallback:number)=>{const n=env[key]===undefined
 export function configuredEmbeddingProvider(env:Env=process.env){
   const mode=env.EMBEDDING_MODE??"disabled";
   if(mode==="disabled")return createEmbeddingProvider(null);
-  const batch=number(env,"EMBEDDING_BATCH_SIZE",4),threads=number(env,"EMBEDDING_THREADS",2);
+  const batch=number(env,"EMBEDDING_BATCH_SIZE",mode==="local"?2:4),threads=number(env,"EMBEDDING_THREADS",2);
   if(batch>16||threads>4)throw new EmbeddingError("configuration");
   if(mode==="local"){
-    if(env.EMBEDDING_MODEL!==codeRankCandidate.id)throw new EmbeddingError("configuration");
-    // Deliberately no worker/runtime import: no reviewed compatible model exists.
-    // A future reviewed local backend must isolate native inference off main thread.
-    return createEmbeddingProvider({identity:codeRankCandidate.identity,maxBatch:batch,maxInputBytes:4096,
+    if(env.EMBEDDING_MODEL===codeRankCandidate.id)return createEmbeddingProvider({identity:codeRankCandidate.identity,maxBatch:batch,maxInputBytes:4096,
       embed:async()=>{throw new EmbeddingError("unverified-model");}});
+    if((env.EMBEDDING_MODEL??codeRankFp32.id)!==codeRankFp32.id||batch>4)throw new EmbeddingError("configuration");
+    const directory=path.join(env.EMBEDDING_MODEL_DIR??".cache/anatomy-embeddings",`${codeRankFp32.id}-${codeRankFp32.revision}`);
+    return createEmbeddingProvider(createLocalBackend({modelDirectory:directory,runtimeDirectory:env.EMBEDDING_RUNTIME_DIR??"tools/embeddings/runtime",
+      threads,batchSize:batch,manifest:codeRankFp32}),{timeoutMs:30000});
   }
   if(mode!=="api")throw new EmbeddingError("configuration");
   const protocol=env.EMBEDDING_PROVIDER;

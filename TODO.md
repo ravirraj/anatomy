@@ -1,5 +1,16 @@
 # TODO
 
+## Current approved addition — Stage 3A.2 local FP32
+
+Working local developer checkpoint verified: official source/export/parity,
+optional CPU process lifecycle, offline ranking/resources and all regression
+gates. [Full acceptance table](docs/STAGE3A2_IMPLEMENTATION.md),
+[setup/distribution](docs/EMBEDDINGS_LOCAL.md). Next: user review/commit decision.
+Manual artifact publication is pending; live API credentials/authorization,
+SSR/authenticated-Q&A impact and untested platforms remain explicit gaps.
+Production persistence/indexing/fusion/semantic Q&A belongs to Stage 3B and is
+not implemented. No commit, push or publication is authorized automatically.
+
 ## Current approved addition — Stage 3A foundations
 
 Standalone chunk/provider/API/integrity foundations pass local validation.

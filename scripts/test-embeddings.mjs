@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { mkdtemp,readFile,readdir,rm } from "node:fs/promises";
+import { mkdtemp,readFile,readdir,rm,writeFile,mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createHash } from "node:crypto";
@@ -32,7 +32,7 @@ test("invalid dimensions, non-finite, empty, zero and inconsistent vectors rejec
 });
 test("input bounds reject before backend; stable ordering and retry after backend failure",async()=>{
   let calls=0;const p=createEmbeddingProvider(backend(async(_k,inputs)=>{if(++calls===1)throw new EmbeddingError("initialization");return inputs.map((_,i)=>[i+1,0,0]);}));
-  for(const inputs of [[],[""],["x".repeat(21)],Array(5).fill("x")])assert.equal((await p.embed({...request,inputs})).code,"invalid-input");
+  for(const inputs of [[],[""],["x".repeat(21)],Array(5).fill("x"),Array(1)])assert.equal((await p.embed({...request,inputs})).code,"invalid-input");
   assert.equal(calls,0);assert.equal((await p.embed(request)).code,"initialization");assert.deepEqual((await p.embed({...request,inputs:["a","b"]})).vectors,[[1,0,0],[2,0,0]]);await p.close();
 });
 test("timeouts and cancellation include queue wait, and queues/concurrency stay bounded",async()=>{
@@ -93,5 +93,18 @@ test("artifact hashes, interrupted setup, verified reuse and retry are atomic",a
     const first=await setupModel(manifest,directory,new AbortController().signal,fetcher);assert.equal(first.reused,false);assert.deepEqual(await readFile(path.join(first.directory,"model.onnx")),raw);
     assert.equal((await setupModel(manifest,directory,new AbortController().signal,fetcher)).reused,true);assert.equal(calls,1);
     await assert.rejects(setupModel({...manifest,files:[{...manifest.files[0],path:"../escape"}]},directory,new AbortController().signal,fetcher));
+  }finally{await rm(directory,{recursive:true,force:true});}
+});
+test("unpublished local bundles import without network and require exact artifact integrity",async()=>{
+  const directory=await mkdtemp(path.join(tmpdir(),"anatomy-bundle-test-")),source=path.join(directory,"source"),cache=path.join(directory,"cache"),raw=Buffer.from("reviewed-fixture");
+  const manifest={...codeRankCandidate,id:"local-fixture",status:"reviewed",compatibility:{runtime:"mock",platforms:[],verified:true},distribution:{kind:"local-build",published:false,procedure:"fixture"},files:[{path:"model.onnx",bytes:raw.length,sha256:createHash("sha256").update(raw).digest("hex")}]};
+  const noNetwork=async()=>{throw Error("Local setup must not invoke network");};
+  try{
+    await assert.rejects(setupModel(manifest,cache,new AbortController().signal,noNetwork),e=>e.code==="missing-model");
+    await mkdir(source);await writeFile(path.join(source,"model.onnx"),"bad");
+    await assert.rejects(setupModel(manifest,cache,new AbortController().signal,noNetwork,source),e=>e.code==="unverified-model");
+    assert.deepEqual(await readdir(cache),[]);await writeFile(path.join(source,"model.onnx"),raw);
+    assert.equal((await setupModel(manifest,cache,new AbortController().signal,noNetwork,source)).reused,false);
+    assert.equal((await setupModel(manifest,cache,new AbortController().signal,noNetwork)).reused,true);
   }finally{await rm(directory,{recursive:true,force:true});}
 });
