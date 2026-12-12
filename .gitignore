@@ -57,3 +57,4 @@ next-env.d.ts
 # Optional embedding artifacts (never part of an ordinary installation)
 /.cache/anatomy-embeddings/
 /tools/embeddings/runtime/node_modules/
+.cache/stage3c/

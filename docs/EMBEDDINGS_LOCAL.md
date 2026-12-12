@@ -1,10 +1,41 @@
 # Optional CodeRankEmbed FP32 — local setup and distribution
 
 Stage 3A.2 setup, updated for [Stage 3B optional persistent indexing](STAGE3B_IMPLEMENTATION.md).
-Standalone tools and the explicit durable worker use this model; production
-semantic Q&A is not connected. Local means the machine hosting Anatomy. Disabled
+Standalone tools, the explicit durable worker and optional Stage 3C Q&A use this
+model. Local means the machine hosting Anatomy. Disabled
 remains the default; ordinary contributors need no model, Python, tokenizer or
 native runtime. API mode remains separate and explicitly authorized.
+
+## Explicit optional query setup (Stage 3C)
+
+After model/runtime integrity setup and a ready Stage 3B index, apply the reviewed
+query-authorization migration through normal deployment tooling. This session
+applied it only to its isolated test database. For Node 24 self-hosted operation,
+configure absolute server paths, for example:
+
+```dotenv
+EMBEDDING_MODE=local
+EMBEDDING_QUERY_ENABLED=true
+EMBEDDING_QUERY_TOPOLOGY=single-host-shared-lock
+EMBEDDING_QUERY_MODULE=C:/Users/thorfinn/projects/cartograph/lib/embeddings/config.ts
+EMBEDDING_RESOURCE_LOCK=C:/Users/thorfinn/projects/cartograph/.cache/anatomy-embeddings/inference.lock
+```
+
+Every app/indexing process must receive the same physical lock path. Existing
+model/runtime directory settings still apply. Worker CLIs need that environment
+explicitly (for example Node's existing `--env-file` convention). The separately
+deployed configuration/source module and dependencies must be available to Node's
+native TypeScript loader. Ordinary Next bundles deliberately exclude optional
+runtime/weights; this does not automatically enable default Docker standalone or
+serverless deployments. No UI or automatic model download is added.
+
+The bounded owner closes after ten idle seconds; explicit hosts/tests can call
+`closeQueryEmbeddingOwner()` during shutdown. Contention, unsupported topology,
+missing setup/index or the five-second discovery deadline preserve lexical serving.
+Verify a crashed owner/child stopped before removing lock residue. API mode uses
+existing explicit remote settings plus fresh project authorization, with zero
+interactive HTTP retries. [Acceptance and limits](STAGE3C_IMPLEMENTATION.md).
+Anatomy span quality is not promoted; hosted/live Q&A remains unverified.
 
 ## Install only the optional Node runtime
 

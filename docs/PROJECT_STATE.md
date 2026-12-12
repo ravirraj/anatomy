@@ -1,5 +1,42 @@
 # Project state
 
+## Active work — Stage 3C hybrid retrieval (2026-12-12, uncommitted)
+
+Git reverified: `feat/hybrid-graph-rag` at committed Stage 3B **f2916ca**.
+The prior Stage 3B section's uncommitted statement is superseded by this verified
+commit. Earlier sections below are historical. The initial tree contained only
+unrelated `.claude/settings.local.json`; it remains preserved. No commit/push,
+dependency installation, paid API call, model publication or remote migration.
+
+Implemented explicit default-disabled semantic discovery in the existing Q&A,
+coverage and TargetWindow path: equal RRF, exact-anchor protection, physical source
+admission and existing graph expansion. Request-local reuse includes failures.
+Enabled general answer caches are bypassed; factual caches and disabled behavior
+remain. Local ownership is bounded and gated to one host/shared absolute exclusive
+lock; indexing contention falls back. Remote inference rechecks project/provider
+permission with no HTTP retry. Policy: deep / dependency / impact / no delegation.
+
+Typecheck, all 58 test commands, budgets 330/330 and build pass; lint has zero
+errors / 55 existing warnings. Existing SQL lifecycle/security 15/15 + recovery 4/4
+and new hybrid authorization 4/4 pass. Real FP32/pgvector p-limit acceptance covers
+source admission, graph traversal, identical reimport (zero new/15 reused), turnover,
+four concurrent queries, cancellation/recovery and native resource ownership.
+Thirteen build traces contain zero optional model/runtime assets. Eleven disabled
+benchmark cases preserve evidence/query/provider/cache behavior.
+
+Seventy-question frozen-rank and 22-question reference-vector comparisons are
+separate from real DB/model acceptance. Smaller repositories gain span coverage;
+**Anatomy held-out hybrid span recall remains zero** under matched caps. No broad
+quality promotion or live/production semantic Q&A claim. Stage 2B's cold caveat,
+hosted PostgREST/Clerk, API and live generation acceptance remain unresolved.
+[Full report](STAGE3C_IMPLEMENTATION.md), [spec](specs/embeddings-stage3c.md).
+
+Next: user review/commit decision for the local engineering checkpoint. Quality
+promotion needs a new development split/Stage 3D scope; no automatic commit/push.
+Every modified implementation/test/setup/documentation file belongs to Stage 3C.
+Baseline/evidence: this chat's external `stage3c` artifact directory, as linked in
+the report. Invalidated intermediate adapter/scoring runs are retained and identified.
+
 ## Active work — Stage 3B persistent indexing (2026-12-12)
 
 Git reverified: `feat/hybrid-graph-rag` at **e357004**, committed Stage 3A.3.

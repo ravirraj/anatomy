@@ -20,6 +20,9 @@ import { structuredQuestion } from "../ai/planner.ts";
 import { answerIndexedQuestion, type IndexedQuestionAnswer } from "../ai/deterministic.ts";
 import { getFileContent } from "../content/read.ts";
 import { resolveSymbols } from "../ir/convert.ts";
+import {createSemanticRequest,semanticQueriesEnabled} from '../embeddings/query.ts';
+import {queryEmbeddingProvider} from '../embeddings/query-owner.ts';
+import {FUSION_POLICY} from '../ai/hybrid-fusion.ts';
 
 const stableLookupFallbacks = new Set(["no-unique-match", "incomplete-index", "unsupported-resolved-version", "unsafe-fact", "lookup-too-large"]);
 
@@ -61,6 +64,7 @@ export async function answerRepositoryQuestion(analysisId: string, question: str
     const tServing = performance.now();
     const routingStarted = performance.now();
     const structured = structuredQuestion(question);
+    const semanticEnabled=semanticQueriesEnabled();
     if (structured) { route.selectedRoute = structured.kind; route.reason = "exact-question-form"; route.planningClass = "structured"; }
     metrics.routingMs = performance.now() - routingStarted;
     const validatedInputs = managed ? digestQaInput([managed.result, managed.modelRoles]) : undefined;
@@ -74,7 +78,7 @@ export async function answerRepositoryQuestion(analysisId: string, question: str
       let entry = indexedKey ? earlyQuestionAnswers.get(indexedKey) : undefined;
       if (entry) key = indexedKey!;
       else {
-        entry = earlyQuestionAnswers.get(earlyKey);
+        entry = semanticEnabled?undefined:earlyQuestionAnswers.get(earlyKey);
         // A transient lookup failure must not hide a recovered deterministic
         // answer behind a model hit on the next request.
         if (structured && (!entry?.deterministicFallback || !stableLookupFallbacks.has(entry.deterministicFallback))) entry = undefined;
@@ -184,12 +188,16 @@ export async function answerRepositoryQuestion(analysisId: string, question: str
     observer.onActivity?.({ type: "stage", stage: "searching" });
     failedAt = "retrieval";
     const evidenceLimits = computeEvidenceLimits({ model: MODELS.question }, trimmed);
+    const semantic=semanticEnabled?createSemanticRequest(db,publication,trimmed,{
+      provider:queryEmbeddingProvider,assertCaller,signal:observer.signal,
+      metric:(name,value)=>{metrics[name]=(metrics[name]??0)+value;observer.onMetric?.(name,value);},
+    }):undefined;
     const loop = await retrieveWithCoverageLoop(db, analysisId, trimmed, {
       model: MODELS.question,
       // Leave room for original line prefixes in the formatted evidence.
       maxCharacters: Math.floor(evidenceLimits.maxCharacters * 0.8),
       maxTokens: Math.floor(evidenceLimits.maxTokens * 0.75),
-    }, { publication, semantics, observer: { ...observer, onMetric: (name, value) => { metrics[name] = value; observer.onMetric?.(name, value); } },
+    }, { publication, semantics, semantic, observer: { ...observer, onMetric: (name, value) => { metrics[name] = value; observer.onMetric?.(name, value); } },
       validatedScope: validatedInputs ? digestQaInput([session.userId, publication.organizationId, validatedInputs]) : undefined });
     const retrieved = loop.result;
     route.evidenceOutcome = retrieved.insufficientEvidence ? "insufficient" : "available";
@@ -287,7 +295,9 @@ export async function answerRepositoryQuestion(analysisId: string, question: str
     let requestFirstTokenMs: number | null = null;
     failedAt = "cache";
     const answer = await answerQuestion(questionInput, {
-      cache,
+      // Enabled retrieval deliberately bypasses model caches: unavailable or
+      // transient lexical fallback must not suppress a later ready hybrid run.
+      cache:semanticEnabled?{read:async()=>null,write:async()=>{},delete:async()=>{}}:cache,
       onTiming: timing,
       signal: observer.signal,
       onDelta: observer.onDelta ? text => {
@@ -301,6 +311,7 @@ export async function answerRepositoryQuestion(analysisId: string, question: str
       analysisId,
       cacheScope: [
         earlyKey ?? digestQaInput([qaConfiguration(), "model"]),
+        ...(semanticEnabled?['semantic-enabled',FUSION_POLICY]:[]),
         publication.organizationId, analysisId, publication.publicationId, publication.revision,
         publication.startedAt, publication.finishedAt,
         ...(publication.publicationId === null ? [] : [publication.attempt, publication.freezeToken]),
@@ -352,7 +363,7 @@ export async function answerRepositoryQuestion(analysisId: string, question: str
       },
     };
     observer.signal?.throwIfAborted();
-    if (earlyKey && managed && (!structured || stableLookupFallbacks.has(route.reason))) earlyQuestionAnswers.set(earlyKey, { result, files: questionInput.files,
+    if (!semanticEnabled && earlyKey && managed && (!structured || stableLookupFallbacks.has(route.reason))) earlyQuestionAnswers.set(earlyKey, { result, files: questionInput.files,
       allFiles: [...allAnalysisFiles].sort(), manifests: [...manifestsByPath.values()], planningClass: route.planningClass,
       ...(structured ? { deterministicFallback: route.reason } : {}) });
     console.log("[Q&A Metrics]", JSON.stringify({ ...metrics, ...route, pinMs: tPin - t0, servingMs: tServing - tPin,

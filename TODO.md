@@ -1,5 +1,16 @@
 # TODO
 
+## Current approved addition — Stage 3C optional hybrid retrieval
+
+Local integration and required regression/isolated SQL/official FP32 acceptance
+are verified in [the Stage 3C report](docs/STAGE3C_IMPLEMENTATION.md). Preserve
+default-disabled activation, deterministic bypass, caller/publication/source checks,
+bounded ownership and lexical fallback. Enabled general answers bypass caches;
+factual caches remain. Next: user review/commit decision. Broad quality promotion
+is not accepted: Anatomy held-out span recall remains zero. New development-split
+quality work, Stage 3D and hosted/live acceptance remain separately scoped.
+No automatic commit/push.
+
 ## Current approved addition — Stage 3B durable semantic indexing
 
 Implementation and real SQL/FP32 acceptance are recorded in

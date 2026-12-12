@@ -1,5 +1,14 @@
 # Hybrid Graph RAG extension points
 
+Stage 3C implements this candidate seam in existing Q&A, coverage and graph
+retrieval. Source admission, equal RRF, default-disabled activation, bounded
+ownership and fresh remote permission are locally verified. `betweenBatches`
+cannot coordinate independent application processes: a shared exclusive lock
+enforces the accepted single-host boundary, with fallback on contention.
+[Current report](STAGE3C_IMPLEMENTATION.md). The Stage 3B planning text below is
+historical. Hosted/live acceptance and broad quality promotion remain deferred,
+including the unmet Anatomy source-span target.
+
 [Stage 3B](STAGE3B_IMPLEMENTATION.md) implements optional durable indexing and
 authenticated exact candidate/status primitives using existing IR-aware chunks,
 verified source, model-specific providers and publication ownership. It does not

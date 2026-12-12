@@ -1,5 +1,20 @@
 # Architecture
 
+Stage 3C (2026-12-12): after deterministic routing misses, the existing question
+service optionally creates one request-scoped semantic discovery. Authenticated
+ready-index status, query provider and authorized exact search overlap lexical
+seed discovery. Current source/hash/UTF-8 span validation admits TargetWindows;
+RRF feeds existing bounded graph/coverage/serving and citation/final authorization
+checks. Occurrence references remain diagnostic provenance, separate from citations.
+
+Metadata imports remain backend-free. An explicitly deployed native factory supplies
+one retained bounded process query owner. Local app/worker providers share exclusive
+filesystem ownership until native exit; unsupported topology/contention falls back.
+Current project remote permission is exposed through the existing status RPC.
+Enabled general answer caches are bypassed; factual caches and disabled behavior
+remain. Actual small-corpus acceptance is separate from broader mocked-transport
+quality, whose Anatomy span target remains unmet. [Report](STAGE3C_IMPLEMENTATION.md).
+
 Stage 3B (2026-12-12): the existing managed publication seal optionally performs
 one durable enqueue. `semantic_indexing.indexes` is both the publication/model/
 preparation identity and job. An explicit restricted-login executor reads the

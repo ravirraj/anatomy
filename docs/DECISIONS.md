@@ -1,5 +1,21 @@
 # Decisions ledger
 
+Stage 3C (2026-12-12): user-authorized optional semantic candidates supersede D1's
+blanket prohibition only behind explicit default-disabled activation. Keep one
+existing Q&A/planner/retrieval/graph/citation path. Freeze equal RRF k=60 and protect
+exact anchors; no held-out tuning or repository-specific rules. Bypass enabled
+general answer caches so transient lexical fallback cannot suppress later hybrid
+retrieval; preserve factual caches. Keep discovery extents separate from citations.
+
+Use an explicit bounded process query owner, native crash containment and idle/
+explicit close. Accepted local app/worker processes share one absolute exclusive
+lock; contention falls back and crash residue needs verified manual cleanup.
+This is not multi-host/serverless acceptance or a priority scheduler. Load optional
+native configuration from an operator-supplied external module to preserve ordinary
+traces. Recheck project/provider permission before remote transmission; interactive
+HTTP adapters do not retry. Keep the feature disabled and do not promote quality
+after the observed Anatomy span failure. [Report](STAGE3C_IMPLEMENTATION.md).
+
 Stage 3B (2026-12-12): use variable-dimension pgvector with exact cosine in the
 existing PostgreSQL instance, private normalized tables and full model/input/
 preparation identity. Reuse is restricted to one organization/project. Attach
@@ -126,16 +142,18 @@ all three gates (implemented, uncommitted).
 
 ## Adopted
 
-### D1. Retrieval is deterministic — no LLM, no embeddings
+### D1. Default retrieval is lexical/graph; optional Stage 3C semantic candidates
 - **Code:** `lib/ai/retrieval.ts`, `lib/ai/planner.ts`, `lib/ai/coverage.ts`,
   `lib/ai/retrieval-loop.ts`.
 - **Reason:** the retrieval path must be reproducible, inspectable and
   cheap; the model only ever writes prose over evidence already selected by
   deterministic code.
-- **Trade-off / rejected alternative:** no semantic/embedding retrieval —
+- **Trade-off / original rejected alternative:** no semantic/embedding retrieval —
   recorded in [coverage-audit.md](coverage-audit.md) §6: phase 3 of that plan
   stays lexical/symbol/path/role. Cost: recall is bounded by vocabulary
   matching (e.g. the `authorize`/`authorization` prefix leak).
+  Stage 3C above supersedes the absolute embedding prohibition. Disabled mode
+  remains the original path; no LLM planner or semantic answerability gate is added.
 
 ### D2. Every citation is hash-bound and fail-closed
 - **Code:** `lib/ai/citations.ts`; enforced in `lib/ai/tasks.ts`

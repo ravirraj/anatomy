@@ -1,10 +1,12 @@
 # Embedding foundations — Stage 3A
 
-These are standalone tools, not production semantic retrieval. Ingestion and
-Q&A never import or invoke them. Existing lexical/graph retrieval, deterministic
-grammar, authorization, publication checks, citations and answer caches remain
-unchanged. [Implementation evidence and limitations](STAGE3A_IMPLEMENTATION.md)
-are separate from these setup instructions.
+This page describes the original standalone foundations. Stage 3B subsequently
+adds optional durable indexing and Stage 3C adds explicit default-disabled semantic
+query candidates to existing retrieval. Deterministic grammar and source/citation/
+authorization contracts remain. Enabled general answers bypass caches; disabled
+behavior and factual caches remain unchanged. [Current Stage 3C activation and
+acceptance](STAGE3C_IMPLEMENTATION.md). [Original evidence](STAGE3A_IMPLEMENTATION.md)
+is historical.
 
 Stage 3A.2 supersedes the original local-inference blocker for the official FP32
 model. Use the [current setup/export guide](EMBEDDINGS_LOCAL.md) and

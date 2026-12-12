@@ -1,17 +1,20 @@
-# Optional provider ownership and future indexing boundaries
+# Optional provider ownership and indexing/query boundaries
 
 This contract applies to the existing shared provider, not a new service/pool.
 The Stage 3A.3 tools remain offline. Stage 3B adds optional durable post-seal
-enqueue and an explicit executor using these contracts; Q&A does not call it.
+enqueue and an explicit executor. Stage 3C queries reuse the provider contract
+through an explicit bounded process owner; they never start indexing.
 See [durable ownership, leases and deployment](STAGE3B_IMPLEMENTATION.md).
+See [accepted query ownership and limits](STAGE3C_IMPLEMENTATION.md).
 
 ## One explicit owner
 
 Create one configured provider for a caller-owned indexing/evaluation lifetime.
 Retain it across batches; use `try/finally { await provider.close(); }`. The
 local backend owns one lazy CPU session in one child process, not one per chunk.
-Do not create a provider per file or batch, and do not introduce a global
-singleton. Concurrent owners each cost another model/session; orchestration
+Do not create a provider per file, batch or question. The explicit Stage 3C
+process query owner is the bounded exception to indexing's caller-owned lifetime;
+do not add implicit global owners. Concurrent owners each cost another model/session; orchestration
 must account for that explicitly before future integration.
 
 For local inference keep the common provider's concurrency at one, pending queue
@@ -22,6 +25,20 @@ must stop submitting work on cancellation. Pass the signal to both
 An interactive request submitted between document batches can use the same FIFO
 provider; it waits for the active batch. No hidden query priority or preemption
 pool is implemented.
+
+Production query/worker processes can be independent. Stage 3C uses exclusive
+filesystem ownership around the configured local backend's complete native
+session lifetime. Accepted app/worker processes share one absolute
+`EMBEDDING_RESOURCE_LOCK`. Queries need explicit `single-host-shared-lock` topology
+and an absolute optional configuration-module path. The query owner has one
+active/four pending slots, four-second inference/five-second discovery caps,
+ten-second idle close and `closeQueryEmbeddingOwner()` for explicit shutdown.
+Indexing contention yields lexical fallback, without a second native session.
+Never delete stale locks until the old owner and child are verified stopped.
+Offline tools with direct backend ownership must not run concurrently on that
+accepted boundary. Multiple hosts and serverless local inference are not accepted.
+Interactive API owners have zero HTTP retries and require current project/provider
+permission immediately before transmitting question text.
 
 Artifact verification and initialization happen once per retained session.
 Cancellation terminates the process; reinitialization waits for its exit. Failed

@@ -1,5 +1,15 @@
 # Feature catalogue
 
+### Stage 3C optional hybrid Q&A — local engineering acceptance (2026-12-12)
+
+Default-disabled semantic discovery enters existing source-verified retrieval,
+RRF seed fusion, graph expansion, coverage and citations after deterministic
+answers. Actual isolated PostgreSQL/official FP32 acceptance and required gates
+pass. Ownership is gated to one host/shared exclusive lock; hosted/live Q&A is
+unverified. Broader mocked-transport comparisons retain a material limitation:
+Anatomy held-out source-span recall remains zero; quality promotion is not accepted.
+[Measured scope and setup](STAGE3C_IMPLEMENTATION.md).
+
 ### Stage 3B — optional persistent indexing (2026-12-12)
 
 Implemented publication-bound pgvector storage and durable jobs, explicit leased

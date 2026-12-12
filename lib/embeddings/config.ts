@@ -3,6 +3,7 @@ import { createRemoteBackend } from "./remote.ts";
 import path from "node:path";
 import { createLocalBackend } from "./local.ts";
 import { embeddingSettings } from "./settings.ts";
+import { exclusivelyOwnedBackend } from './resource.ts';
 
 type Env=Readonly<Record<string,string|undefined>>;
 /** No automatic initialization at import time. No answer-generation credentials
@@ -15,8 +16,9 @@ export function configuredEmbeddingProvider(env:Env=process.env){
     if(manifest.status!=="reviewed")return createEmbeddingProvider({identity:manifest.identity,maxBatch:batch,maxInputBytes:4096,
       embed:async()=>{throw new EmbeddingError("unverified-model");}});
     const directory=path.join(env.EMBEDDING_MODEL_DIR??".cache/anatomy-embeddings",`${manifest.id}-${manifest.revision}`);
-    return createEmbeddingProvider(createLocalBackend({modelDirectory:directory,runtimeDirectory:env.EMBEDDING_RUNTIME_DIR??"tools/embeddings/runtime",
-      threads,batchSize:batch,manifest}),{timeoutMs:30000});
+    const backend=createLocalBackend({modelDirectory:directory,runtimeDirectory:env.EMBEDDING_RUNTIME_DIR??"tools/embeddings/runtime",
+      threads,batchSize:batch,manifest});
+    return createEmbeddingProvider(exclusivelyOwnedBackend(backend,path.resolve(env.EMBEDDING_RESOURCE_LOCK??'.cache/anatomy-embeddings/inference.lock')),{timeoutMs:30000});
   }
-  return createEmbeddingProvider(createRemoteBackend(settings.remote));
+  return createEmbeddingProvider(createRemoteBackend({...settings.remote,retries:env.EMBEDDING_QUERY_INTERACTIVE==='true'?0:1}));
 }

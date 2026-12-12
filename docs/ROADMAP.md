@@ -1,5 +1,13 @@
 # Roadmap
 
+Stage 3C (2026-12-12): optional semantic candidates now enter existing Q&A,
+coverage and graph retrieval through verified windows and frozen RRF. Bounded
+ownership, remote authorization and actual PostgreSQL/official FP32 acceptance pass;
+disabled behavior/build isolation remain. Ready for local engineering review,
+**not broad quality promotion**: Anatomy held-out span recall is still zero.
+Hosted/live/multi-host acceptance is unclaimed. Stage 3B is committed at `f2916ca`;
+earlier review/commit statements below are historical. [Report](STAGE3C_IMPLEMENTATION.md).
+
 Stage 3B (2026-12-12): optional durable publication-bound pgvector indexing,
 tenant/project-scoped persisted reuse, fenced explicit executor, authorized exact
 candidate/status primitives and retention are implemented with real SQL/local

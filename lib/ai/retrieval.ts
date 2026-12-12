@@ -1,4 +1,6 @@
 import type { QAObserver } from "../qa/progress.ts";
+import type { SemanticRequest } from '../embeddings/query.ts';
+import { fuseSeedWindows } from './hybrid-fusion.ts';
 import { withinQuestionPublication } from "../analysis/question-publication.ts";
 import { readComplete } from "../analysis/load.ts";
 import type { SemanticFactsV1 } from "../semantic/types.ts";
@@ -261,7 +263,12 @@ export function effectiveScore(win: { score: number; path: string }): number {
   return win.score - supportFilePenalty(win.path);
 }
 
+export type SemanticOccurrenceReference={unitId:string;chunkId:string;declarationId:string|null;extent:import('../semantic/types.ts').Span};
 export type TargetWindow = {
+  /** Discovery provenance only; citations still refer to the served line range. */
+  semanticOccurrences?:SemanticOccurrenceReference[];
+  /** Ranking protection only; never evidence or an additional discovery vote. */
+  exactAnchor?: boolean;
   fileId: string;
   path: string;
   contentHash: string;
@@ -452,6 +459,7 @@ export function specifierCandidates(specifier: string, sourcePath: string): stri
 };
 
 export type RetrievedWindow = {
+  semanticOccurrences?:SemanticOccurrenceReference[];
   fileId: string;
   path: string;
   contentHash: string;
@@ -935,6 +943,7 @@ export async function retrieveGroundedContext(
   semantics?: SemanticFactsV1,
   observer: QAObserver = {},
   snapshot?: ReturnType<typeof createRetrievalSnapshot>,
+  semantic?: SemanticRequest,
 ): Promise<RetrievalResult> {
   const { publication } = backfillDeps;
   if (snapshot && !snapshot.matches(db, analysisId, publication)) throw new Error("Retrieval snapshot scope mismatch");
@@ -1048,6 +1057,9 @@ export async function retrieveGroundedContext(
   }
 
   // Stage 2: Discover candidate seeds from symbols, routes, and files
+  // Overlap optional discovery with lexical symbol/route/path reads, after
+  // establishing an eligible file universe. Observe fatal errors immediately.
+  const semanticWork=semantic?.discover().then(value=>({value}),error=>({error}));
   const seedWindows: TargetWindow[] = [];
 
   const GENERIC_QUERY_WORDS = new Set([
@@ -1250,6 +1262,7 @@ export async function retrieveGroundedContext(
           endLine,
           score: bestScore,
           strategies: ["symbol"],
+          ...(semantic&&tokens.includes(sym.name.toLowerCase())?{exactAnchor:true}:{}),
           reason: `${row.semantic ? "indexed declaration" : "symbol"} "${sym.name}" (${sym.kind}) matches token "${matchedToken}"${genericOnly ? " (generic verb only, demoted)" : ""}`,
           coreStart: sym.line,
           coreEnd,
@@ -1684,6 +1697,26 @@ export async function retrieveGroundedContext(
   }
 
   // If no seeds found at all, return insufficient evidence early
+  if(semanticWork) {
+    const outcome=await semanticWork;
+    if('error' in outcome)throw outcome.error;
+    observer.signal?.throwIfAborted();
+    const semanticWindows:TargetWindow[]=[];
+    for(const candidate of outcome.value.candidates) {
+      const file=fileMap.get(candidate?.file_id);
+      if(!file)continue;
+      const admitted=await semantic!.admit(candidate,file);
+      if(admitted)semanticWindows.push(admitted);
+    }
+    if(semanticWindows.length) {
+      observer.onMetric?.('lexicalCandidates',seedWindows.length);
+      const at=performance.now();
+      const lexical=[...seedWindows].sort((a,b)=>effectiveScore(b)-effectiveScore(a)||a.path.localeCompare(b.path));
+      const fused=fuseSeedWindows(lexical,semanticWindows);
+      seedWindows.splice(0,seedWindows.length,...fused);
+      observer.onMetric?.('fusionMs',performance.now()-at);
+    }
+  }
   if (seedWindows.length === 0) {
     return {
       analysisId,
@@ -2128,6 +2161,7 @@ export async function retrieveGroundedContext(
       // strategies its candidate was seeded by. Nothing downstream reads this
       // for selection or scoring; hand-constructed candidates may omit it.
       ...(candidate.strategies ? { strategies: candidate.strategies } : {}),
+      ...(candidate.semanticOccurrences?{semanticOccurrences:candidate.semanticOccurrences}:{}),
       provenance: candidate.provenance,
     });
   };
@@ -2643,9 +2677,10 @@ export function mergeCandidateWindows(windows: TargetWindow[]): TargetWindow[] {
   const byFile = new Map<string, TargetWindow[]>();
 
   for (const win of windows) {
-    const list = byFile.get(win.fileId) ?? [];
+    const sourceKey=JSON.stringify([win.fileId,win.path,win.contentHash]);
+    const list = byFile.get(sourceKey) ?? [];
     list.push(win);
-    byFile.set(win.fileId, list);
+    byFile.set(sourceKey, list);
   }
 
   const merged: TargetWindow[] = [];
@@ -2695,6 +2730,7 @@ export function mergeCandidateWindows(windows: TargetWindow[]): TargetWindow[] {
           endLine: Math.max(current.endLine, next.endLine),
           score: Math.max(current.score, next.score) + corroboration + multiTokenBonus,
           strategies,
+          ...((current.semanticOccurrences||next.semanticOccurrences)?{semanticOccurrences:[...new Map([...(current.semanticOccurrences??[]),...(next.semanticOccurrences??[])].map(o=>[o.chunkId,o])).values()]}:{}),
           provenance,
           ...core,
           reason: next.reason === current.reason
