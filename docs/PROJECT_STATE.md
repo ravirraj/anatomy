@@ -1,5 +1,41 @@
 # Project state
 
+## Active work — Stage 3C.2 bounded experiment (2026-12-12, uncommitted tooling/report)
+
+Git verified `feat/hybrid-graph-rag` at `2cb33b6`, committed Stage 3C.1. Its
+uncommitted statements below are historical. Initial tree unchanged except ignored
+local settings, which remain preserved. Approved [spec](specs/embeddings-stage3c2.md).
+Policy deep / dependency / impact / no delegation. No commit/push authorized.
+Diagnosed prior K: padded lexical overlap votes distort occurrence ranks; weak
+fragments consume file slots and budget before better semantic regions. New ten-
+question development set embeds only ten queries, reusing all document vectors.
+D independent exact-extent RRF and E interleaving regress development. Standalone
+F direct-first schedule preserves development recall with fewer Anatomy queries,
+but regresses exposed-24 Anatomy span recall .4375 → .3125 despite exposed-70 gains.
+**Stop rule reached: reject D/E/F and retain committed production retrieval.**
+
+Only offline evaluation/metrics, safe arbitrary-question preparation, freeze checks,
+tests and documentation change. No lib/app/schema/model/provider/cache/parser/
+budget/default changes. Existing 22/70/24 are exposed; independent acceptance is
+pending. Final policy-freeze.json pins retained production for future user inputs.
+Source/byte costs, semantic relevant-fragment survival and per-table query deltas
+are recorded. Repeated source-range file validation dominates mock query overhead;
+no authorization checks are bypassed for performance.
+
+Typecheck, lint (zero errors / 53 warnings), full suite including eight quality
+tests, 330 budget checks, production build and 13 isolated traces pass. Actual SQL
+lifecycle 15 / recovery 4 / hybrid authorization 4 and small official FP32 coverage,
+ownership, cancellation, graph and reuse acceptance pass. Eleven disabled-mode
+cases preserve evidence/counts/routing/cache behavior. No source-coordinate or
+budget violations in tested development/exposed packages; local settings untouched.
+
+[Implementation/negative result](STAGE3C2_IMPLEMENTATION.md) records the exact
+metrics, rejected sources, exposed regressions and unfamiliar-input commands.
+External stage3c2 artifacts contain snapshots, traces, final-ledger.json and
+stage3c2-changes.patch. Next: user review of the tooling/report checkpoint, or
+externally authored unfamiliar questions against the frozen retained policy.
+Further allocation experiments require separate scope; no quality promotion.
+
 ## Active work — Stage 3C.1 quality recovery (2026-12-12, uncommitted partial checkpoint)
 
 Git verified `feat/hybrid-graph-rag` at committed Stage 3C `23f70a7`; initial

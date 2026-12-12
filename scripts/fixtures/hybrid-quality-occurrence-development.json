@@ -1,0 +1,15 @@
+{
+  "authorship": "Ten agent-authored Stage 3C.2 development questions, source-pinned before policy scoring; not independent acceptance",
+  "questions": [
+    {"id":"occ-anatomy-01","corpus":"anatomy","q":"What prevents a configured completion allowance from leaving too little room for the input prompt?","evidence":[{"path":"lib/ai/budget.ts","startLine":177,"endLine":181}]},
+    {"id":"occ-anatomy-02","corpus":"anatomy","q":"How can serialization retain the difference between negative zero and ordinary zero in numeric columns?","evidence":[{"path":"lib/semantic/storage-codec.ts","startLine":51,"endLine":58}]},
+    {"id":"occ-anatomy-03","corpus":"anatomy","q":"When does an accepted rerun become published even if the action acknowledgement is still pending?","evidence":[{"path":"lib/pipeline/rerun-progress.ts","startLine":16,"endLine":21},{"path":"lib/pipeline/rerun-progress.ts","startLine":24,"endLine":29}]},
+    {"id":"occ-anatomy-04","corpus":"anatomy","q":"How does an answer stream detect a connection that ended before its completion event arrived?","evidence":[{"path":"lib/qa/progress.ts","startLine":49,"endLine":56}]},
+    {"id":"occ-p-limit-01","corpus":"p-limit","q":"Why is a queued task's running count checked after a microtask rather than immediately?","evidence":[{"path":"index.js","startLine":44,"endLine":54}]},
+    {"id":"occ-p-limit-02","corpus":"p-limit","q":"Which operation decrements the number of active executions before trying to resume waiting work?","evidence":[{"path":"index.js","startLine":17,"endLine":21}]},
+    {"id":"occ-express-01","corpus":"express","q":"How does an unrecognized filename extension fall back to the generic binary media type?","evidence":[{"path":"lib/utils.js","startLine":59,"endLine":63}]},
+    {"id":"occ-express-02","corpus":"express","q":"Where is the quality parameter of a media range parsed into a floating point number?","evidence":[{"path":"lib/utils.js","startLine":105,"endLine":112}]},
+    {"id":"occ-got-01","corpus":"got","q":"How are object keys kept in a weak map while primitive keys use an ordinary map?","evidence":[{"path":"source/core/utils/weakable-map.ts","startLine":10,"endLine":16}]},
+    {"id":"occ-got-02","corpus":"got","q":"How does conversion to request options remove square brackets from an IPv6 hostname?","evidence":[{"path":"source/core/utils/url-to-options.ts","startLine":23,"endLine":31}]}
+  ]
+}

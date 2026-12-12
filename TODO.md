@@ -1,5 +1,16 @@
 # TODO
 
+## Current approved addition — Stage 3C.2 bounded experiment
+
+The bounded experiment and verification are recorded in
+[the report](docs/STAGE3C2_IMPLEMENTATION.md). Reject D/E/F and retain production
+at committed `2cb33b6`; occurrence recovery is not achieved. Offline metrics,
+unfamiliar-input freeze tooling/tests and documentation are reviewable/uncommitted.
+No independent externally authored acceptance was available; it is pending and
+can use the documented frozen-input commands. Stop policy tuning on exposed sets.
+Next: user review or new unfamiliar questions. More allocation research needs
+separate scope. Preserve local settings; no automatic commit or push.
+
 ## Current approved addition — Stage 3C.1 quality recovery
 
 Implementation, final-loop evaluation, controlled ablations, fresh agent-authored

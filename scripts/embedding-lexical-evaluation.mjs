@@ -20,6 +20,7 @@ export async function lexicalEvaluator(envelope, corpus, runtime={}) {
  let lastMetrics={};
  return {policy:FUSION_POLICY,close:()=>h.close(),metrics:()=>lastMetrics,retrieve:async (question,options={})=>{
   const queriesBefore=h.state.queries;
+  const countsBefore={...h.state.counts};
   h.state.tables.edges=options.graph===false?[]:edges;
   const pin={organizationId:h.state.orgId,analysisId:'analysis-a',publicationId:h.state.publication,revision:'revision-a',startedAt:'start',finishedAt:'finish'};
   const admission=createSemanticRequest(h.state.db,pin,question,{env:{},provider:async()=>null,assertCaller:async()=>{}});
@@ -30,7 +31,7 @@ export async function lexicalEvaluator(envelope, corpus, runtime={}) {
   }))})}:undefined;
   const loop=options.loop?await retrieveWithCoverageLoop(h.state.db,'analysis-a',question,{...options.budget,conceptIndex:concepts},{publication:pin,semantic,observer:options.observer}):undefined;
   const result=loop?.result??await retrieveGroundedContext(h.state.db,'analysis-a',question,options.budget??{},concepts,{},undefined,options.observer??{},undefined,semantic);
-  lastMetrics={dbQueries:h.state.queries-queriesBefore};
+  lastMetrics={dbQueries:h.state.queries-queriesBefore,byTable:Object.fromEntries(Object.entries(h.state.counts).map(([table,count])=>[table,count-(countsBefore[table]??0)]).filter(([,count])=>count>0))};
   if(options.raw)return {result,loop,source};
   return result.windows.map(w=>{const raw=Buffer.from(source.get(w.path)),starts=[0];for(let i=0;i<raw.length;i++)if(raw[i]===10)starts.push(i+1);const start=starts[w.startLine-1],end=starts[w.endLine]??raw.length;
    const occurrences=corpus.filter(c=>c.path===w.path&&c.extent.startByte<end&&c.extent.endByte>start).map(c=>{const begin=Math.max(start,c.extent.startByte),finish=Math.min(end,c.extent.endByte);return {...c,text:raw.subarray(begin,finish).toString('utf8'),extent:{...c.extent,startByte:begin,endByte:finish}};});

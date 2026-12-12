@@ -1,5 +1,14 @@
 # Roadmap
 
+Stage 3C.2 (2026-12-12): bounded occurrence/interleaving/direct-first experiments
+are rejected for development or exposed source-span regressions. Stop rule reached;
+production remains committed Stage 3C.1 `2cb33b6`. Added offline cost/survival/DB
+diagnostics and frozen unfamiliar-question input tooling. Required local/actual
+SQL-FP32 checks pass; independent acceptance and the quality objective remain
+pending. No new delivery phase, infrastructure or retrieval promotion.
+[Negative results and handoff](STAGE3C2_IMPLEMENTATION.md). Earlier uncommitted
+statements describe historical checkpoints; Stage 3C.1 is committed.
+
 Stage 3C.1 (2026-12-12): explicit fusion rank, semantic cores and corrected evidence
 accounting pass local engineering/actual SQL-FP32 checks. Fresh agent-authored
 Anatomy span recall improves 12.5% → 43.75% but remains below semantic-only 62.5%;

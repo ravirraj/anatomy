@@ -1,5 +1,15 @@
 # Decisions ledger
 
+Stage 3C.2 (2026-12-12): retain committed `2cb33b6` production selection after
+three bounded alternatives fail consistent quality acceptance. Exact occurrence
+identity alone passes a component invariant but loses useful context and exhausts
+file slots before relevant spans; direct-first cost gains do not excuse the
+exposed-24 regression. No additional packing heuristic or RRF sweep. Keep all
+security/source/publication checks and caps. Offline diagnostics distinguish
+source overlap, complete coverage, relevant labeled-fragment survival and cost;
+supplied-question preparation/evaluation checks frozen hashes. Independent
+externally authored acceptance stays pending. [Evidence](STAGE3C2_IMPLEMENTATION.md).
+
 Stage 3C.1 (2026-12-12): supersede the Stage 3C k=60 score projection with
 development-selected equal RRF k=10, explicit fusion rank and syntax-aware exact
 anchors. Keep verified semantic cores separate from symbol-core unions and allocate

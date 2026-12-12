@@ -1,5 +1,14 @@
 # Feature catalogue
 
+### Stage 3C.2 — bounded negative experiment (2026-12-12)
+
+No production retrieval change is adopted. Independent occurrence/interleaving
+policies regress development; direct-first scheduling has an exposed span regression.
+Offline tooling adds unique/redundant source-byte, survival and DB metrics, plus
+safe arbitrary-question input with freeze validation. Required local/actual SQL-FP32
+checks pass. Independent blind acceptance and quality recovery remain pending.
+[Results and stop decision](STAGE3C2_IMPLEMENTATION.md).
+
 ### Stage 3C.1 quality correction — partial checkpoint (2026-12-12)
 
 Implemented explicit fusion order, semantic-core compaction, syntax-aware anchors,

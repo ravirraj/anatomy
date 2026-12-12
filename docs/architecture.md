@@ -1,5 +1,13 @@
 # Architecture
 
+Stage 3C.2 (2026-12-12): no production data-flow or evidence representation change.
+Occurrence and scheduling alternatives are rejected; committed Stage 3C.1 remains.
+Offline evaluation now measures unique/redundant UTF-8 source coverage, relevant
+semantic labeled-fragment survival and per-table DB deltas. Optional unfamiliar
+question preparation pins labels to existing corpus bytes and embeds only missing
+queries. Preparation and scoring enforce frozen source hashes; labels/helpers stay
+outside serving and ordinary build artifacts. [Results](STAGE3C2_IMPLEMENTATION.md).
+
 Stage 3C.1 (2026-12-12): the same retrieval path now carries explicit RRF fusion
 rank through downstream sorting/rescue and a physically verified semantic core
 through overlapping/adjacent merging. Core-first serving retains existing padding,
