@@ -1,5 +1,19 @@
 # TODO
 
+## Current approved addition — Stage 3C.1 quality recovery
+
+Implementation, final-loop evaluation, controlled ablations, fresh agent-authored
+held-back questions, exposed 22/70 replay and all required local/actual SQL-FP32
+checks are recorded in [the report](docs/STAGE3C1_IMPLEMENTATION.md). Post-freeze
+budget accounting correction is disclosed and replayed without ranking retuning.
+The checkpoint is reviewable and uncommitted; **the quality target remains unmet**.
+Anatomy fresh span recall 43.75% < semantic 62.5%, complete coverage 25%, and exposed
+70-question recall regresses. Preserve default-disabled semantics and local settings.
+Next: user review of this partial checkpoint; no automatic commit/push. Separately
+approved future work should address independent occurrence conservation and coverage
+allocation using a new development split and externally authored evaluation. Earlier
+stage next-task statements below are historical.
+
 ## Current approved addition — Stage 3C optional hybrid retrieval
 
 Local integration and required regression/isolated SQL/official FP32 acceptance

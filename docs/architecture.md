@@ -1,5 +1,18 @@
 # Architecture
 
+Stage 3C.1 (2026-12-12): the same retrieval path now carries explicit RRF fusion
+rank through downstream sorting/rescue and a physically verified semantic core
+through overlapping/adjacent merging. Core-first serving retains existing padding,
+bounded graph/derived hints and coverage affiliation/replacement. It retains one
+best-ranked semantic core per merged window; independent occurrence conservation
+remains unresolved. Coverage truncation preserves blank-line coordinates. Packaging,
+source headers and enriched API appendices share the final evidence cost envelope;
+last-window overflow is rejected. Metadata-only survival traces are observer opt-in,
+with no raw query/source text or UI transport. Quality labels and offline helpers
+are outside serving inputs/build traces. Default-disabled activation, deterministic
+routing, auth/source/citation validation, provider ownership and cache policy remain.
+[Partial quality results and post-freeze invariant fix](STAGE3C1_IMPLEMENTATION.md).
+
 Stage 3C (2026-12-12): after deterministic routing misses, the existing question
 service optionally creates one request-scoped semantic discovery. Authenticated
 ready-index status, query provider and authorized exact search overlap lexical

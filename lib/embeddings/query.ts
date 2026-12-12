@@ -145,6 +145,7 @@ export function createSemanticRequest(db:Db, pin:QuestionPublication, query:stri
         if(end>file.lines||end<extent.start.line)return null;
         return {fileId:file.id,path:file.path,contentHash:file.hash,totalLines:file.lines,
           startLine:extent.start.line,endLine:end,score:80,strategies:['semantic'],
+          semanticCore:{startLine:extent.start.line,endLine:end,rank:0},
           semanticOccurrences:[{unitId:c.unit_id,chunkId:c.chunk_id,
             declarationId:typeof (m.declaration as {id?:unknown}|null)?.id==='string'?(m.declaration as {id:string}).id:null,extent:structuredClone(extent)}],
           reason:'Semantic source occurrence; hash and physical span verified'};

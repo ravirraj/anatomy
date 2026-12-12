@@ -1,6 +1,7 @@
 import type { QAObserver } from "../qa/progress.ts";
+import {createHash} from 'node:crypto';
 import type { SemanticRequest } from '../embeddings/query.ts';
-import { fuseSeedWindows } from './hybrid-fusion.ts';
+import { fuseSeedWindows, fusionPriority, explicitSymbolAnchor } from './hybrid-fusion.ts';
 import { withinQuestionPublication } from "../analysis/question-publication.ts";
 import { readComplete } from "../analysis/load.ts";
 import type { SemanticFactsV1 } from "../semantic/types.ts";
@@ -265,6 +266,8 @@ export function effectiveScore(win: { score: number; path: string }): number {
 
 export type SemanticOccurrenceReference={unitId:string;chunkId:string;declarationId:string|null;extent:import('../semantic/types.ts').Span};
 export type TargetWindow = {
+  fusionRank?:number;
+  semanticCore?:{startLine:number;endLine:number;rank:number};
   /** Discovery provenance only; citations still refer to the served line range. */
   semanticOccurrences?:SemanticOccurrenceReference[];
   /** Ranking protection only; never evidence or an additional discovery vote. */
@@ -459,6 +462,8 @@ export function specifierCandidates(specifier: string, sourcePath: string): stri
 };
 
 export type RetrievedWindow = {
+  fusionRank?:number;
+  semanticCore?:TargetWindow['semanticCore'];
   semanticOccurrences?:SemanticOccurrenceReference[];
   fileId: string;
   path: string;
@@ -945,6 +950,14 @@ export async function retrieveGroundedContext(
   snapshot?: ReturnType<typeof createRetrievalSnapshot>,
   semantic?: SemanticRequest,
 ): Promise<RetrievalResult> {
+  const trace=(stage:string,candidates:readonly (TargetWindow & {text?:string})[],reason?:string)=>{
+    if(!observer.onRetrievalTrace)return;
+    observer.onRetrievalTrace({stage,queryId:createHash('sha256').update(rawQuery).digest('hex'),reason,
+      candidates:candidates.map((w,i)=>({fileId:w.fileId,path:w.path,contentHash:w.contentHash,startLine:w.startLine,endLine:w.endLine,
+        rank:i+1,score:w.score,effectiveScore:effectiveScore(w),fusionRank:w.fusionRank,semanticCore:w.semanticCore,coreStart:w.coreStart,coreEnd:w.coreEnd,exactAnchor:w.exactAnchor,
+        strategies:w.strategies,semanticOccurrences:w.semanticOccurrences,
+        ...(w.text!==undefined?{characters:w.text.length,tokens:estimateCodeTokens(w.text)}:{})}))});
+  };
   const { publication } = backfillDeps;
   if (snapshot && !snapshot.matches(db, analysisId, publication)) throw new Error("Retrieval snapshot scope mismatch");
   const readMetadata = <T>(key: string, load: () => Promise<T>) => snapshot ? snapshot.read(key, load) : load();
@@ -1262,7 +1275,7 @@ export async function retrieveGroundedContext(
           endLine,
           score: bestScore,
           strategies: ["symbol"],
-          ...(semantic&&tokens.includes(sym.name.toLowerCase())?{exactAnchor:true}:{}),
+          ...(semantic&&tokens.includes(sym.name.toLowerCase())&&explicitSymbolAnchor(rawQuery,sym.name)?{exactAnchor:true}:{}),
           reason: `${row.semantic ? "indexed declaration" : "symbol"} "${sym.name}" (${sym.kind}) matches token "${matchedToken}"${genericOnly ? " (generic verb only, demoted)" : ""}`,
           coreStart: sym.line,
           coreEnd,
@@ -1702,17 +1715,22 @@ export async function retrieveGroundedContext(
     if('error' in outcome)throw outcome.error;
     observer.signal?.throwIfAborted();
     const semanticWindows:TargetWindow[]=[];
-    for(const candidate of outcome.value.candidates) {
+    for(const [semanticRank,candidate] of outcome.value.candidates.entries()) {
       const file=fileMap.get(candidate?.file_id);
       if(!file)continue;
       const admitted=await semantic!.admit(candidate,file);
-      if(admitted)semanticWindows.push(admitted);
+      if(admitted)semanticWindows.push({...admitted,...(admitted.semanticCore?{semanticCore:{...admitted.semanticCore,rank:semanticRank}}:{})});
+      else trace('rejected',[{fileId:file.id,path:file.path,contentHash:file.hash,totalLines:file.lines,
+        startLine:0,endLine:0,score:0,reason:''}],'source-admission-rejected');
     }
     if(semanticWindows.length) {
       observer.onMetric?.('lexicalCandidates',seedWindows.length);
       const at=performance.now();
       const lexical=[...seedWindows].sort((a,b)=>effectiveScore(b)-effectiveScore(a)||a.path.localeCompare(b.path));
+      trace('lexical',lexical);
+      trace('admitted',semanticWindows);
       const fused=fuseSeedWindows(lexical,semanticWindows);
+      trace('fused',fused);
       seedWindows.splice(0,seedWindows.length,...fused);
       observer.onMetric?.('fusionMs',performance.now()-at);
     }
@@ -1731,7 +1749,7 @@ export async function retrieveGroundedContext(
   }
 
   // Sort seed windows by score descending, then path ascending
-  seedWindows.sort((a, b) => effectiveScore(b) - effectiveScore(a) || a.path.localeCompare(b.path));
+  seedWindows.sort((a, b) => fusionPriority(a,b) || effectiveScore(b) - effectiveScore(a) || a.path.localeCompare(b.path));
 
   // Stage 3: Dependency Graph Expansion (indexed relationships only)
   // Expand the top seed files to their 1-hop neighbours over the analysis's
@@ -1928,12 +1946,14 @@ export async function retrieveGroundedContext(
 
   // Stage 4: Deduplicate and merge overlapping line ranges per file
   const allWindows = [...seedWindows, ...expandedWindows, ...derivedWindows];
+  trace('expanded',allWindows);
   const mergedWindows = mergeCandidateWindows(allWindows);
+  trace('merged',mergedWindows);
 
   // Sort merged windows by effective score descending (support files demoted)
   const servingPriority = (a: TargetWindow, b: TargetWindow): number =>
     Number(b.strategies?.includes("explicit-path") ?? false) - Number(a.strategies?.includes("explicit-path") ?? false)
-    || effectiveScore(b) - effectiveScore(a) || a.path.localeCompare(b.path);
+    || fusionPriority(a,b) || effectiveScore(b) - effectiveScore(a) || a.path.localeCompare(b.path);
   mergedWindows.sort(servingPriority);
 
   // Stage 5: Retrieve actual source text and enforce budget.
@@ -1970,7 +1990,7 @@ export async function retrieveGroundedContext(
       perFile.set(w.fileId, list);
     }
     const queues = [...perFile.values()].map((ws) =>
-      ws.sort((a, b) => effectiveScore(b) - effectiveScore(a) || a.startLine - b.startLine),
+      ws.sort((a, b) => fusionPriority(a,b) || effectiveScore(b) - effectiveScore(a) || a.startLine - b.startLine),
     );
     let rest = true;
     while (rest) {
@@ -2017,6 +2037,7 @@ export async function retrieveGroundedContext(
     orderedForBudget.push(win);
   }
   orderedForBudget.push(...available, ...extras);
+  trace('ordered',orderedForBudget);
   if (process.env.RETRIEVAL_DEBUG) {
     for (const [i, win] of orderedForBudget.slice(0, Number(process.env.RETRIEVAL_DEBUG) || 30).entries()) {
       console.error(`budget[${i}] ${win.score} ${win.provenance ?? "-"} ${win.path} ${win.startLine}-${win.endLine} :: ${win.reason.slice(0, 160)}`);
@@ -2070,7 +2091,7 @@ export async function retrieveGroundedContext(
   // Packaging only enters the package if it fits cleanly within the available evidence budget.
   const pkgChars = packagingText.length;
   const pkgTokens = estimateCodeTokens(packagingText);
-  const includePackaging = packagingText !== "" && (profile ? limits.reservedCharacters <= profile.maxInputCharacters : true);
+  const includePackaging = packagingText !== "" && pkgChars + 2 <= limits.maxCharacters && pkgTokens <= limits.maxTokens && (profile ? limits.reservedCharacters <= profile.maxInputCharacters : true);
   const effectivePackagingText = includePackaging ? packagingText : "";
 
   const retrievedWindows: RetrievedWindow[] = [];
@@ -2115,8 +2136,10 @@ export async function retrieveGroundedContext(
     const block = apiBlockByPath.get(path) ?? "";
     return block ? { chars: block.length, tokens: estimateCodeTokens(block) } : { chars: 0, tokens: 0 };
   };
-  let currentCharacters = 0;
-  let currentTokens = 0;
+  // Packaging shares the evidence envelope with source windows. Reserve its
+  // separator too; the renderer omits it only when no source window survives.
+  let currentCharacters = effectivePackagingText ? pkgChars + 2 : 0;
+  let currentTokens = effectivePackagingText ? pkgTokens : 0;
   let rawCodeCharacters = 0;
 
   const serveWindow = (
@@ -2162,8 +2185,11 @@ export async function retrieveGroundedContext(
       // for selection or scoring; hand-constructed candidates may omit it.
       ...(candidate.strategies ? { strategies: candidate.strategies } : {}),
       ...(candidate.semanticOccurrences?{semanticOccurrences:candidate.semanticOccurrences}:{}),
+      ...(candidate.fusionRank!==undefined?{fusionRank:candidate.fusionRank}:{}),
+      ...(candidate.semanticCore?{semanticCore:candidate.semanticCore}:{}),
       provenance: candidate.provenance,
     });
+    trace('served',[retrievedWindows[retrievedWindows.length-1]]);
   };
 
   // Phase B — bounded core compaction (single window, no budget change):
@@ -2177,6 +2203,7 @@ export async function retrieveGroundedContext(
     candidate: TargetWindow,
     candidateText: string,
   ): { startLine: number; endLine: number; text: string } | null => {
+    if(candidate.semanticCore)candidate={...candidate,coreStart:candidate.semanticCore.startLine,coreEnd:candidate.semanticCore.endLine};
     if (
       candidate.coreStart === undefined ||
       candidate.coreEnd === undefined ||
@@ -2199,6 +2226,7 @@ export async function retrieveGroundedContext(
   // walk fully deterministic.
   const missState: { best: { candidate: TargetWindow; text: string } | null } = { best: null };
   const noteMiss = (candidate: TargetWindow, text: string): void => {
+    trace('rejected',[{...candidate,text}],'budget-does-not-fit');
     if (
       missState.best === null ||
       servingPriority(candidate, missState.best.candidate) < 0
@@ -2213,17 +2241,31 @@ export async function retrieveGroundedContext(
 
     const isNewFile = !includedFilesMap.has(win.fileId);
     if (isNewFile && includedFilesMap.size >= limits.maxFiles) {
+      trace('rejected',[win],'file-cap');
       continue;
     }
 
     const currentWindowsForFile = fileWindowCounts.get(win.fileId) ?? 0;
     if (currentWindowsForFile >= limits.maxWindowsPerFile) {
+      trace('rejected',[win],'per-file-window-cap');
       continue;
     }
 
     try {
       const text = await readWindow(win, win.startLine, win.endLine);
-      if (text === null) continue;
+      if (text === null) {trace('rejected',[win],'source-unavailable');continue;}
+      trace('costed',[{...win,text}]);
+
+      // Allocate verified direct cores before spending remaining budget on
+      // surrounding context. Existing pad expansion runs after core admission.
+      const preferred=win.semanticCore?coreWindowWithin(win,text):null;
+      if(preferred){
+        const cost=windowCostOf(win.path,win.contentHash,preferred.startLine,preferred.endLine,preferred.text);
+        const block=apiBlockCostOf(win.path,preferred.startLine);
+        if(currentCharacters+cost.chars+block.chars<=limits.maxCharacters&&currentTokens+cost.tokens+block.tokens<=limits.maxTokens){
+          serveWindow(win,preferred.startLine,preferred.endLine,preferred.text,text);continue;
+        }
+      }
 
       const candidateCost = windowCostOf(win.path, win.contentHash, win.startLine, win.endLine, text);
       if (
@@ -2251,6 +2293,7 @@ export async function retrieveGroundedContext(
       noteMiss(win, text);
     } catch {
       // Content unavailable or unreadable, continue to next candidate
+      trace('rejected',[win],'source-read-failed');
       continue;
     }
   }
@@ -2361,6 +2404,7 @@ export async function retrieveGroundedContext(
             return false;
           }
           const wEff = effectiveScore({ score: w.score, path: w.path });
+          if(miss.fusionRank!==undefined||w.fusionRank!==undefined)return fusionPriority(miss,w)<0;
           return wEff < missEff || wEff - missEff <= SERVING_DISPLACEMENT_MARGIN;
         })
         // Substitute the costliest evidence first: fewer, larger drops keep
@@ -2385,6 +2429,8 @@ export async function retrieveGroundedContext(
           cost: windowCostOf(miss.path, miss.contentHash, miss.startLine, miss.endLine, missText),
         },
       ];
+      const semanticRescue=miss.semanticCore?coreWindowWithin(miss,missText):null;
+      if(semanticRescue)variants.push({...semanticRescue,cost:windowCostOf(miss.path,miss.contentHash,semanticRescue.startLine,semanticRescue.endLine,semanticRescue.text)});
       if (miss.coreStart !== undefined && miss.coreEnd !== undefined && miss.coreStart >= miss.startLine && miss.coreEnd <= miss.endLine) {
         const coreText = missLines
           .slice(miss.coreStart - miss.startLine, miss.coreEnd - miss.startLine + 1)
@@ -2496,7 +2542,7 @@ export async function retrieveGroundedContext(
         let insertAfter = -1;
         for (let i = 0; i < retrievedWindows.length - 1; i++) {
           const w = retrievedWindows[i]!;
-          if (effectiveScore({ score: w.score, path: w.path }) >= servedEff) insertAfter = i;
+          if(last.fusionRank!==undefined?fusionPriority(w,last)<=0:effectiveScore({ score: w.score, path: w.path }) >= servedEff) insertAfter = i;
         }
         // -1 means the rescue outranks everything still served: it belongs
         // at the front of the serve order instead of the pop-tail.
@@ -2597,6 +2643,11 @@ export async function retrieveGroundedContext(
   // the same symbol rows; here it is attached to line-1 windows of the final
   // package, which is why every serving-phase budget check reserves it.
 
+  // Enrichment may add signatures/documentation absent from the discovery rows.
+  // Final accounting must use exactly the symbols the renderer will receive.
+  for (const file of includedFilesMap.values()) {
+    apiBlockByPath.set(file.path, formatApiSurfaceFor(retrievedSymbols.filter(sym => sym.path === file.path)));
+  }
   const getApiSurfaceBlock = (path: string): string => apiBlockByPath.get(path) ?? "";
 
   let totalEvidenceChars = currentCharacters;
@@ -2615,7 +2666,7 @@ export async function retrieveGroundedContext(
   // atomically drop lowest-scoring candidate windows from the tail until the prompt budget is satisfied.
   // Original whole-window line bounds are strictly preserved (no partial line truncations).
   while (
-    retrievedWindows.length > 1 &&
+    retrievedWindows.length > 0 &&
     (totalEvidenceChars > limits.maxCharacters || totalEvidenceTokens > limits.maxTokens)
   ) {
     const dropped = retrievedWindows.pop()!;
@@ -2648,6 +2699,7 @@ export async function retrieveGroundedContext(
     }
   }
 
+  trace('final',retrievedWindows);
   return {
     analysisId,
     query: rawQuery,
@@ -2730,6 +2782,8 @@ export function mergeCandidateWindows(windows: TargetWindow[]): TargetWindow[] {
           endLine: Math.max(current.endLine, next.endLine),
           score: Math.max(current.score, next.score) + corroboration + multiTokenBonus,
           strategies,
+          ...((current.fusionRank!==undefined||next.fusionRank!==undefined)?{fusionRank:Math.min(current.fusionRank??Infinity,next.fusionRank??Infinity)}:{}),
+          ...((current.semanticCore||next.semanticCore)?{semanticCore:[current.semanticCore,next.semanticCore].filter(c=>c!==undefined).sort((a,b)=>a.rank-b.rank)[0]}:{}),
           ...((current.semanticOccurrences||next.semanticOccurrences)?{semanticOccurrences:[...new Map([...(current.semanticOccurrences??[]),...(next.semanticOccurrences??[])].map(o=>[o.chunkId,o])).values()]}:{}),
           provenance,
           ...core,

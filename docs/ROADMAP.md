@@ -1,5 +1,14 @@
 # Roadmap
 
+Stage 3C.1 (2026-12-12): explicit fusion rank, semantic cores and corrected evidence
+accounting pass local engineering/actual SQL-FP32 checks. Fresh agent-authored
+Anatomy span recall improves 12.5% → 43.75% but remains below semantic-only 62.5%;
+exposed 70-question Anatomy regresses 18.75% → 6.25%. **Quality recovery target is
+not complete; no broad promotion.** Post-freeze budget correction and final replays
+are disclosed. Independent blind evaluation is outstanding. Reviewable uncommitted
+partial checkpoint; Stage 3C is committed at `23f70a7`. Earlier next-task/commit
+statements are historical. [Results and remaining bottleneck](STAGE3C1_IMPLEMENTATION.md).
+
 Stage 3C (2026-12-12): optional semantic candidates now enter existing Q&A,
 coverage and graph retrieval through verified windows and frozen RRF. Bounded
 ownership, remote authorization and actual PostgreSQL/official FP32 acceptance pass;

@@ -1,4 +1,5 @@
 import type { QAObserver } from "../qa/progress.ts";
+import {createHash} from 'node:crypto';
 import type { SemanticRequest } from '../embeddings/query.ts';
 import { withinQuestionPublication, type QuestionPublication } from "../analysis/question-publication.ts";
 import { readComplete } from "../analysis/load.ts";
@@ -563,7 +564,7 @@ export function mergeIterationWindows(
         let accum = "";
         let lineCount = 0;
         for (let i = 0; i < lines.length; i++) {
-          const next = accum === "" ? lines[i]! : accum + "\n" + lines[i]!;
+          const next = lineCount === 0 ? lines[i]! : accum + "\n" + lines[i]!;
           if (next.length + overheadChars > remainingChars || estimateCodeTokens(next) + overheadTokens > remainingTokens) break;
           accum = next;
           lineCount++;
@@ -682,6 +683,13 @@ export async function retrieveWithCoverageLoop(
   context?.observer?.onMetric?.("conceptMs", performance.now() - conceptStarted);
   // Pass 0: the unchanged deterministic pipeline, now concept-aware.
   const base = await retrieveGroundedContext(db, analysisId, rawQuery, retrievalBudget, conceptIndex, backfill, context?.semantics, context?.observer, snapshot,context?.semantic);
+  const traceCoverage=(stage:string,list:readonly RetrievedWindow[],reason?:string)=>{
+    if(!context?.observer?.onRetrievalTrace)return;
+    context.observer.onRetrievalTrace({stage,reason,queryId:createHash('sha256').update(rawQuery).digest('hex'),
+      candidates:list.map((w,i)=>({fileId:w.fileId,path:w.path,contentHash:w.contentHash,startLine:w.startLine,endLine:w.endLine,
+        rank:i+1,score:w.score,strategies:w.strategies,characters:w.text.length,tokens:estimateCodeTokens(w.text),semanticOccurrences:w.semanticOccurrences}))});
+  };
+  traceCoverage('coverage-initial',base.windows);
   let windows: RetrievedWindow[] = [...base.windows];
   let totalCharacters = base.totalCharacters;
 
@@ -815,7 +823,7 @@ export async function retrieveWithCoverageLoop(
 
   let coverage = evaluateCurrent(base);
 
-  const buildResult = (): RetrievalResult => ({
+  const buildResult = (): RetrievalResult => {traceCoverage('coverage-final',windows);return ({
     analysisId: base.analysisId,
     query: base.query,
     tokens: base.tokens,
@@ -842,7 +850,7 @@ export async function retrieveWithCoverageLoop(
     // as the loop adds windows, so it is carried through unchanged.
     ...(base.packaging ? { packaging: base.packaging } : {}),
     ...(base.manifests ? { manifests: base.manifests } : {}),
-  });
+  });};
 
   const passes: IterationPass[] = [];
   let stoppedBecause: IterativeRetrievalResult["stoppedBecause"] = "max-passes";
@@ -992,6 +1000,8 @@ export async function retrieveWithCoverageLoop(
       limits,
       { allowReplacement: true, protectedFiles, replacementMargin: 10, appendixOf },
     );
+    traceCoverage('coverage-pass',merged.windows,JSON.stringify({pass,added:merged.added,replacedFiles:merged.replacedFiles,
+      rejectedOverlap:merged.rejectedOverlap,rejectedBudget:merged.rejectedBudget,rejectedQuality:merged.rejectedQuality}));
 
     passes.push({
       pass,

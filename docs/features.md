@@ -1,5 +1,16 @@
 # Feature catalogue
 
+### Stage 3C.1 quality correction — partial checkpoint (2026-12-12)
+
+Implemented explicit fusion order, semantic-core compaction, syntax-aware anchors,
+source-consistent coverage truncation, total evidence accounting and opt-in survival
+traces. Required local/isolated actual-runtime checks pass. Fresh agent-authored
+Anatomy span recall is 43.75% versus semantic-only 62.5%; the exposed 70-question
+Anatomy set regresses. Independent blind acceptance and broad quality promotion are
+not achieved. Default-disabled semantics and existing security/resource/cache behavior
+remain. [Measured results and limits](STAGE3C1_IMPLEMENTATION.md). Earlier stage
+numbers below describe their historical checkpoints.
+
 ### Stage 3C optional hybrid Q&A — local engineering acceptance (2026-12-12)
 
 Default-disabled semantic discovery enters existing source-verified retrieval,

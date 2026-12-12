@@ -17,9 +17,12 @@ import {pinQuestionPublication} from '../lib/analysis/question-publication.ts';
 import {buildConceptIndexForAnalysis} from '../lib/ai/concepts/loader.ts';
 import {codeRankFp32} from '../lib/embeddings/model-manifest.ts';
 import {scoreCandidates,summarizeScores} from './embedding-evaluation.mjs';
+import {sliceLines} from '../lib/content/read.ts';
+import {formatRetrievedContext} from '../lib/ai/retrieval.ts';
 
 if(process.env.EMBEDDING_LOCAL_ACCEPTANCE!=='true')throw Error('Explicit local model/isolated DB acceptance required');
 const directory=path.resolve(process.argv[2]),output=process.argv[3];assert(output);
+const coveragePasses=process.argv.includes('--coverage-loop')?3:0;
 Object.assign(process.env,{EMBEDDING_MODE:'local',EMBEDDING_QUERY_ENABLED:'true',EMBEDDING_QUERY_TOPOLOGY:'single-host-shared-lock',EMBEDDING_QUERY_MODULE:path.resolve('lib/embeddings/config.ts')});
 process.env.EMBEDDING_RESOURCE_LOCK=path.resolve('.cache/anatomy-embeddings/inference.lock');
 const {Tokenizer}=createRequire(path.resolve('tools/embeddings/runtime/package.json'))('@huggingface/tokenizers');
@@ -27,7 +30,7 @@ const model=path.join('.cache/anatomy-embeddings',codeRankFp32.id+'-'+codeRankFp
 const tokenizer=new Tokenizer(JSON.parse(await readFile(path.join(model,'tokenizer.json'))),JSON.parse(await readFile(path.join(model,'tokenizer_config.json'))));
 const admin=await isolatedDatabase(),worker=await isolatedDatabase(),caller=await isolatedDatabase();
 const org='org_stage3c_'+randomUUID(),project=randomUUID(),analysis=randomUUID(),store=new SemanticIndexStore(worker);
-const report={actualPostgres:true,actualOfficialFp32:true,transport:'test SQL adapter under authenticated RLS; hosted PostgREST/Clerk untested',runs:[],indexing:[]};
+const report={actualPostgres:true,actualOfficialFp32:true,transport:'test SQL adapter under authenticated RLS; hosted PostgREST/Clerk untested',coveragePasses,scoring:'actual final served windows; no second selection; source-coordinate assertions and explicit total-budget failures',budgetViolations:[],runs:[],indexing:[]};
 const counts={};const db=hybridDbClient(caller,counts);
 const backfill={writer:hybridDbClient(admin),cache:null};
 const tokenCount=t=>tokenizer.encode(t).ids.length;
@@ -73,14 +76,17 @@ try {
     for(const enabled of [false,true]){
       const metrics={};const semantic=enabled?createSemanticRequest(db,pin,q.q,{provider:queryEmbeddingProvider,assertCaller:async()=>{},backfill,metric:(k,v)=>{metrics[k]=(metrics[k]??0)+v;}}):undefined;
       const at=performance.now();
-      const result=await retrieveWithCoverageLoop(db,analysis,q.q,{maxPasses:0,conceptIndex,maxCharacters:8192,maxTokens:2730,maxFiles:10},{publication:pin,semantic,backfill});
+      const result=await retrieveWithCoverageLoop(db,analysis,q.q,{maxPasses:coveragePasses,conceptIndex,maxCharacters:8192,maxTokens:2730,maxFiles:10},{publication:pin,semantic,backfill});
       const candidates=[];
       for(const w of result.result.windows){
         const raw=Buffer.from(await readFile(path.join(directory,w.path))),starts=[0];for(let i=0;i<raw.length;i++)if(raw[i]===10)starts.push(i+1);
+        assert.equal(w.text,sliceLines(raw.toString('utf8'),w.startLine,w.endLine));
         const startByte=starts[w.startLine-1],endByte=starts[w.endLine]??raw.length;
         candidates.push({id:w.path+':'+startByte,occurrences:[{path:w.path,text:raw.subarray(startByte,endByte).toString(),extent:{startByte,endByte}}]});
       }
-      modes[enabled?'hybrid':'lexical']={...scoreCandidates(q,candidates),latencyMs:performance.now()-at,metrics,files:result.result.files.map(f=>f.path)};
+      const renderedCharacters=formatRetrievedContext(result.result).length;
+      if(renderedCharacters>8192||result.result.totalTokens>2730)report.budgetViolations.push({questionId:q.id,mode:enabled?'hybrid':'lexical',renderedCharacters,characterLimit:8192,estimatedTokens:result.result.totalTokens,tokenLimit:2730,ledgerCharacters:result.result.renderedCharacters,packagingCharacters:result.result.packaging?.length??0});
+      modes[enabled?'hybrid':'lexical']={...scoreCandidates(q,candidates,{candidateLimit:Number.MAX_SAFE_INTEGER,evidenceBytes:Infinity}),renderedCharacters,estimatedTokens:result.result.totalTokens,latencyMs:performance.now()-at,metrics,files:result.result.files.map(f=>f.path)};
       if(enabled){const discovery=await semantic.discover();assert.equal(discovery.status,'ready');assert.equal(metrics.queryEmbeddingCalls,1);assert.equal(metrics.semanticSearchCalls,1);assert(result.result.windows.length>0,'Actual semantic source admission required');}
     }
     report.runs.push({id:q.id,split:q.split,...modes});
@@ -107,6 +113,7 @@ try {
   const ready=await createSemanticRequest(db,fresh,'Where is a concurrency limiter constructed?',{provider:queryEmbeddingProvider,assertCaller:async()=>{}}).discover();assert.equal(ready.status,'ready');
   report.counts=counts;
   await writeFile(output,JSON.stringify(report,null,2));console.log(JSON.stringify({indexing:report.indexing,scores:report.scores,publicationTurnoverRejected:true}));
+  assert.equal(report.budgetViolations.length,0,'Actual final evidence must fit the total budget; see saved budgetViolations');
 } finally {
   await closeQueryEmbeddingOwner();await admin.query('delete from public.organizations where id=$1',[org]);
   await Promise.all([admin.end(),worker.end(),caller.end()]);

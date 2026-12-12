@@ -1,5 +1,18 @@
 # Decisions ledger
 
+Stage 3C.1 (2026-12-12): supersede the Stage 3C k=60 score projection with
+development-selected equal RRF k=10, explicit fusion rank and syntax-aware exact
+anchors. Keep verified semantic cores separate from symbol-core unions and allocate
+them before context. Preserve lexical fallback when the semantic channel is empty.
+Rejected development alternatives include breadth bypass, distinct-occurrence
+fusion and balanced padding. Freeze ranking before fresh scoring; no tuning from
+exposed regressions. The subsequent real-runtime envelope-accounting correction
+is disclosed separately from the original full-source hash freeze. Packaging and
+enriched appendices share the existing cap, and offline labels/helpers are excluded
+from app traces after a confirmed leak. Feature remains disabled by default; provider
+ownership/cache/security contracts remain. Partial recovery does not authorize broad
+quality promotion. [Evidence, regression and limits](STAGE3C1_IMPLEMENTATION.md).
+
 Stage 3C (2026-12-12): user-authorized optional semantic candidates supersede D1's
 blanket prohibition only behind explicit default-disabled activation. Keep one
 existing Q&A/planner/retrieval/graph/citation path. Freeze equal RRF k=60 and protect

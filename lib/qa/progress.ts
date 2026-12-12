@@ -8,6 +8,8 @@ export type QAActivity =
   | { type: "traversal"; source: string; target: string };
 export type QAEvent = QAActivity | { type: "delta"; text: string } | { type: "complete"; result: QAResult };
 export type QAObserver = { signal?: AbortSignal; onActivity?: (event: QAActivity) => void;
+  /** Opt-in server-side diagnostics only; never transported or logged by default. */
+  onRetrievalTrace?: (event: {stage:string;queryId:string;candidates:readonly Record<string,unknown>[];reason?:string})=>void;
   onMetric?: (name: string, value: number) => void };
 export type QAOverlay = { paths: string[]; active: string | null; traversals: { source: string; target: string }[]; pending: boolean };
 export const EMPTY_OVERLAY: QAOverlay = { paths: [], active: null, traversals: [], pending: false };

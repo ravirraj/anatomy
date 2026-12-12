@@ -1,6 +1,57 @@
 # Project state
 
-## Active work — Stage 3C hybrid retrieval (2026-12-12, uncommitted)
+## Active work — Stage 3C.1 quality recovery (2026-12-12, uncommitted partial checkpoint)
+
+Git verified `feat/hybrid-graph-rag` at committed Stage 3C `23f70a7`; initial
+project tree unchanged except unrelated local settings. Prior sections are
+historical. Approved scope: [quality recovery](specs/embeddings-stage3c1.md).
+Policy deep / dependency / impact / no delegation. No commit/push, dependency,
+migration, provider ownership, answer-cache or deployment changes authorized.
+
+Diagnostic-only baseline and source archive are preserved outside Git in this
+chat's `stage3c1` artifact directory. Eighteen new agent-authored development
+questions span four verified corpora. Exact-input compatible official reference
+vectors were reused; only missing units (27 Anatomy occurrences, not full Anatomy)
+and other small-corpus inputs/queries were embedded locally. New opt-in metadata
+traces record candidate survival without raw production source/question logging.
+
+Implemented explicit fusion rank, verified semantic cores/core-first allocation,
+syntax-aware exact anchors and development-selected equal RRF k=10. Corrected
+leading-blank truncation coordinates and the single-window evidence cap. Opt-in
+metadata traces follow actual final coverage evidence. No repository-specific
+ranking rules or label inputs enter serving.
+
+Selected P on eighteen development questions, then froze source hashes before
+authoring twenty-four fresh agent-authored held-back questions. They are not an
+external independent/blind benchmark. Fresh Anatomy span recall 12.5% → 43.75%,
+complete coverage 12.5% → 25%, still below semantic-only 62.5% / lexical 56.25%.
+Smaller fresh corpora do not regress. Exposed 70-question Anatomy span recall
+regresses 18.75% → 6.25%. **Broad quality acceptance is rejected.** Single-core
+selection after occurrence merging and coverage/budget competition remain unresolved.
+
+After that freeze, real acceptance found omitted packaging/enriched API appendix
+costs. The invariant correction changes retrieval.ts after the original hash freeze;
+ranking was not retuned. Frozen and final accounting replays are retained separately.
+Actual final evidence now passes source-coordinate and total-budget assertions.
+The actual small p-limit hybrid span result is .5833, not the invalid over-cap 1.0.
+
+Final typecheck, lint (zero errors / 53 warnings), full suite including six new
+focused regressions, 330 budget checks, build and 13 trace-isolation checks pass.
+SQL lifecycle/security 15 + recovery 4 + hybrid authorization 4 pass. Actual SQL/
+FP32 coverage, index/reuse, graph, cancellation, concurrency and ownership checks
+pass. Eleven disabled-mode cases preserve evidence/counts/routing/cache behavior.
+The new offline labels initially leaked into two build traces; narrow supported
+exclusions and a red/green isolation check fix this confirmed packaging defect.
+
+[Full report](STAGE3C1_IMPLEMENTATION.md) records metrics, experiments, source
+provenance, red/green evidence and remaining quality limits. External stage3c1
+artifacts contain final-ledger.json and stage3c1-changes.patch. Local settings
+are untouched; no commit/push/dependency/migration occurred. Next: user review
+of this explicitly partial checkpoint. Further occurrence/allocation quality work
+needs a new approved development split and independently authored evaluation.
+Hosted/live Q&A and general quality promotion remain unaccepted.
+
+## Historical work — Stage 3C hybrid retrieval (committed as 23f70a7)
 
 Git reverified: `feat/hybrid-graph-rag` at committed Stage 3B **f2916ca**.
 The prior Stage 3B section's uncommitted statement is superseded by this verified

@@ -5,6 +5,11 @@ assertEnv();
 
 const nextConfig: NextConfig = {
   serverExternalPackages: ["web-tree-sitter", "pg"],
+  // Parser path discovery can over-trace repository files. Quality labels and
+  // offline evaluation helpers are never serving inputs.
+  outputFileTracingExcludes: {
+    "/*": ["./scripts/*hybrid-quality*.mjs", "./scripts/fixtures/hybrid-quality-*.json"],
+  },
   // Future Node parser workers use module-relative assets. Keep this scope
   // literal and bounded: manifest-derived directory scans over-trace in Turbopack.
   outputFileTracingIncludes: {
