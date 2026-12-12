@@ -1,5 +1,16 @@
 # Feature catalogue
 
+### Stage 3B — optional persistent indexing (2026-12-12)
+
+Implemented publication-bound pgvector storage and durable jobs, explicit leased
+executor, exact-input persisted reuse within tenant/project, current source
+occurrences, operator-gated remote indexing, authenticated internal status/exact
+candidates and bounded reference-safe GC. Real SQL/RLS/concurrency/recovery and
+FP32 incremental acceptance and all required gates pass. Ordinary-build traces
+contain no optional model/runtime after a confirmed tracing correction. Production Q&A remains
+lexical/graph/deterministic; semantic retrieval/fusion and automatic worker
+deployment are planned, not implemented. [Scope and evidence](STAGE3B_IMPLEMENTATION.md).
+
 ### Stage 3A.3 — offline efficiency and generalization (2026-12-11)
 
 Standalone exact-source identities, bounded length scheduling and supplied-vector

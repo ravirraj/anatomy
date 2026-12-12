@@ -1,7 +1,8 @@
 # Optional CodeRankEmbed FP32 — local setup and distribution
 
-Stage 3A.2, 2026-12-11. This is standalone inference/evaluation, **not production
-semantic Q&A or ingestion**. Local means the machine hosting Anatomy. Disabled
+Stage 3A.2 setup, updated for [Stage 3B optional persistent indexing](STAGE3B_IMPLEMENTATION.md).
+Standalone tools and the explicit durable worker use this model; production
+semantic Q&A is not connected. Local means the machine hosting Anatomy. Disabled
 remains the default; ordinary contributors need no model, Python, tokenizer or
 native runtime. API mode remains separate and explicitly authorized.
 

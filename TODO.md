@@ -1,5 +1,16 @@
 # TODO
 
+## Current approved addition — Stage 3B durable semantic indexing
+
+Implementation and real SQL/FP32 acceptance are recorded in
+[the Stage 3B report](docs/STAGE3B_IMPLEMENTATION.md). Required regression gates,
+19 real SQL regressions and final artifact-isolation checks pass. Preserve
+default-disabled ingestion/Q&A, private tenant/project reuse, exact manifest/
+lease fences, per-project remote authorization and explicit executor/GC operation.
+Next: user review/commit decision. Stage 3C production semantic
+retrieval/fusion/scheduling, hosted acceptance and broader quality evaluation are
+separate work. No automatic commit/push/model publication.
+
 ## Current approved addition — Stage 3A.3 offline efficiency
 
 Verified checkpoint: [complete report](docs/STAGE3A3_IMPLEMENTATION.md).

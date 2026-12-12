@@ -1,24 +1,18 @@
-# Hybrid Graph RAG extension points — planning only
+# Hybrid Graph RAG extension points
 
-Stage 3A.3 adds offline-only [ownership and identity contracts](EMBEDDINGS_OWNERSHIP.md),
-exact-source embedding-unit experiments and bounded document scheduling. Use
-those identities/occurrences at the future indexing boundary; they do not serve
-evidence, authenticate callers or implement a production candidate provider.
-The generic evaluator and model experiments remain outside the request path.
+[Stage 3B](STAGE3B_IMPLEMENTATION.md) implements optional durable indexing and
+authenticated exact candidate/status primitives using existing IR-aware chunks,
+verified source, model-specific providers and publication ownership. It does not
+connect semantic candidates to Q&A. The generic evaluator/model experiments remain
+outside that request path. The existing [ownership contract](EMBEDDINGS_OWNERSHIP.md)
+now includes the explicit executor's provider, lease and resource boundaries.
 
-Stage 3A.2 provides [working optional local FP32 foundations](STAGE3A2_IMPLEMENTATION.md)
-and offline quality/resource evidence. They remain disconnected from ingestion/
-Q&A. The extension points below are still future production work; no semantic
-candidate retrieval, persistent vectors, fusion or new graph expansion exists.
-
-Stage 3A adds [standalone foundations](STAGE3A_IMPLEMENTATION.md) for source
-chunking and optional providers. They are not wired to these future retrieval
-seams; local model activation remains blocked. Persistence, fusion and production
-semantic retrieval below are still planning only.
-
-No embedding generation, vector store, fusion algorithm, parser or new Q&A
-pipeline is implemented by this document. The current deterministic router is
-an optional optimization; every miss still enters the shared grounded path.
+Stage 3C can call `semanticIndexStatus` / `searchSemanticCandidates` at the seed
+seam below, coordinate query embedding at the executor's `betweenBatches` boundary,
+then implement lexical/vector fusion and graph expansion inside existing retrieval.
+Existing deterministic routing remains an optional optimization; every miss keeps
+the grounded path. No new planner, parser, chat endpoint or evidence contract is
+needed. The remaining production integration below is future work.
 
 ## One request path
 

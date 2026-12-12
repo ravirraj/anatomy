@@ -1,7 +1,9 @@
 # Optional provider ownership and future indexing boundaries
 
 This contract applies to the existing shared provider, not a new service/pool.
-The Stage 3A.3 tools are offline. Nothing calls them from ingestion or Q&A.
+The Stage 3A.3 tools remain offline. Stage 3B adds optional durable post-seal
+enqueue and an explicit executor using these contracts; Q&A does not call it.
+See [durable ownership, leases and deployment](STAGE3B_IMPLEMENTATION.md).
 
 ## One explicit owner
 
@@ -73,8 +75,9 @@ can reuse a raw-source-only vector when the exact input is unchanged; a future
 path-context template would change that input. Duplicate conflicting vectors
 are rejected rather than arbitrarily chosen.
 
-Stage 3B owns durable jobs, idempotence, resume/checkpoint state, RLS, retention,
-publication coverage, incremental invalidation and persistent vector storage.
+Stage 3B implements durable jobs, idempotence, resume/checkpoint state, RLS,
+retention, publication coverage and persistent vector storage. Its explicit
+executor owns one provider and a database-wide advisory lock across model batches.
 Store occurrence identities separately from input/vector identities. Do not use
 an embedding hash as permission to read source. Semantic candidates still enter
 the existing retrieval seed boundary and follow existing graph, source hash,

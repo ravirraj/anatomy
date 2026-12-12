@@ -1,5 +1,13 @@
 # Roadmap
 
+Stage 3B (2026-12-12): optional durable publication-bound pgvector indexing,
+tenant/project-scoped persisted reuse, fenced explicit executor, authorized exact
+candidate/status primitives and retention are implemented with real SQL/local
+FP32 acceptance. Full required gates and ordinary-build isolation pass after a
+confirmed tracing correction. Ready for review/commit as a local checkpoint.
+No production semantic Q&A/fusion, new parser, model promotion or hosted deployment
+is included. [Evidence and deployment limits](STAGE3B_IMPLEMENTATION.md).
+
 Stage 3A.3 (2026-12-11): verified offline profiling, bounded length scheduling,
 source/input identity reuse, generic span evaluation and provider corrections.
 Actual full-source FP32 indexing takes 21.51 minutes; the 10–15 minute CPU target

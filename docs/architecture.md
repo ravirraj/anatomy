@@ -1,5 +1,24 @@
 # Architecture
 
+Stage 3B (2026-12-12): the existing managed publication seal optionally performs
+one durable enqueue. `semantic_indexing.indexes` is both the publication/model/
+preparation identity and job. An explicit restricted-login executor reads the
+current sealed publication through existing physical reconstruction/validation,
+verifies existing source bytes, prepares canonical IR/SemanticFacts chunks and
+single units, reuses project-scoped vectors and embeds bounded missing batches.
+Fenced SQL functions atomically persist vectors/current occurrences and complete
+exact per-file manifests. A database-wide advisory lock owns one model executor;
+inference never holds a database transaction. The application imports metadata-only
+embedding settings; backend/model construction remains executor-owned.
+
+Private RLS tables contain derived data and no duplicate raw source. Existing
+organization/project/analysis/publication/file owners remain authoritative.
+Authenticated internal status/exact candidate functions require current publication
+and source eligibility; they are not called by Q&A. Explicit bounded GC follows
+existing reference-safe retention patterns. Stage 3C can admit these references
+at the existing TargetWindow seed seam and coordinate work between batches, while
+preserving source/citation/final authorization contracts. [Implementation](STAGE3B_IMPLEMENTATION.md).
+
 Stage 3A.3 (2026-12-11, offline): authoritative source chunking is unchanged.
 Standalone preparation retains exact source occurrences separately from reusable
 input identities; bounded length scheduling carries original result indices.

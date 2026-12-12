@@ -10,6 +10,7 @@ import { semanticWriter, type PublicationRpc } from "../semantic/writer.ts";
 import type { Database, Enums } from "../supabase/database.types.ts";
 import { downloadArchive, resolveHeadCommit, type Repository } from "./github.ts";
 import { storeFileContents } from "./store.ts";
+import { scheduleSemanticIndex } from "../embeddings/scheduling.ts";
 
 type Db = SupabaseClient<Database>;
 type Stage = Enums<"analysis_stage">;
@@ -102,6 +103,7 @@ export async function continueRun(
   }
 
   await pruneRetiredAnswers(db, analysisId, organizationId);
+  await scheduleSemanticIndex(db, organizationId, analysisId);
 }
 
 // Answer-cache retention is maintenance, never part of answer correctness:

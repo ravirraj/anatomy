@@ -1,5 +1,26 @@
 # Decisions ledger
 
+Stage 3B (2026-12-12): use variable-dimension pgvector with exact cosine in the
+existing PostgreSQL instance, private normalized tables and full model/input/
+preparation identity. Reuse is restricted to one organization/project. Attach
+indexes/jobs to the existing sealed publication; do not create another publication
+lifecycle. An explicit one-job executor uses existing providers, a database-wide
+advisory resource lock, lease fencing, exact file manifests and short transactions.
+No inference runs in Next requests or DB transactions. Remote processing needs
+operator permission for each project as well as provider configuration.
+
+The trusted worker role has global source SELECT but no table DML; narrow definer
+functions enforce writes, and authenticated candidate/status functions enforce
+caller/current-publication/source eligibility. Seven-day historical/inactive job
+retention and one-day unreferenced-vector grace use bounded explicit maintenance.
+Baseline attestation FKs blocked sealed owner deletion: cascade the receipt owner
+and defer its historical prior-reference check until the cascade finishes.
+
+Keep configuration/identity reading separate from inference backend construction.
+The enqueue import initially traced optional model assets into ordinary pages;
+shared metadata-only settings and a trace regression address that confirmed issue.
+No production retrieval or query scheduling is introduced. [Report](STAGE3B_IMPLEMENTATION.md).
+
 Stage 3A.3 (2026-12-11): keep exact authoritative chunks and raw document input.
 Adopt bounded length scheduling for offline indexing; conservative grouping is
 experimental because its unit savings are small. Keep two threads/batch two

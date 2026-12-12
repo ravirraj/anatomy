@@ -2014,6 +2014,9 @@ isOneToOne: false
 { Args: { "p_analysis_id": string,"p_attempt": number,"p_organization_id": string,"p_publication_id": string }; Returns: undefined
                            },
 "claim_managed_ingestion": { Args: { p_analysis: string }; Returns: Json }
+"enqueue_semantic_index": { Args: { p_org: string; p_analysis: string; p_identity: Json; p_space: string; p_policy: string; p_mode: string }; Returns: string }
+"semantic_index_status": { Args: { p_org: string; p_analysis: string; p_publication: string; p_space: string; p_policy: string }; Returns: Json }
+"search_semantic_candidates": { Args: { p_org: string; p_analysis: string; p_publication: string; p_space: string; p_policy: string; p_vector: string; p_top_k: number }; Returns: Json }
 "begin_managed_ingestion": { Args: { p_analysis: string; p_org: string; p_run: string }; Returns: boolean }
 "end_managed_ingestion": { Args: { p_analysis: string; p_org: string; p_run: string; p_cancel: boolean }; Returns: undefined }
 "create_managed_ingestion_publication": {

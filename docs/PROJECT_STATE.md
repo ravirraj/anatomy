@@ -1,5 +1,48 @@
 # Project state
 
+## Active work — Stage 3B persistent indexing (2026-12-12)
+
+Git reverified: `feat/hybrid-graph-rag` at **e357004**, committed Stage 3A.3.
+The earlier sections below are historical, including their commit/next-task
+statements. Stage 3B is applied but uncommitted; the unrelated untracked
+`.claude/settings.local.json` is preserved. No commit/push/publication, production
+migration, new dependency or production semantic Q&A integration occurred.
+
+Implemented private pgvector storage, publication-bound index/jobs, exact input
+reuse within an organization/project, fenced leases and bounded retries, durable
+file manifests/progress, optional post-seal enqueue, an explicit one-job worker,
+operator-controlled remote scopes, authenticated status/exact candidates and
+bounded retention/GC. It reuses existing physical validation, verified source,
+canonical IR/SemanticFacts, chunking, preparation and provider/batching contracts.
+Policy: deep / dependency / impact / no delegation.
+
+Real isolated SQL acceptance: 34 clean migrations, 15 lifecycle/security checks
+and four additional in-flight cancellation/retry/manifest/resource-recovery
+checks passed. Missing-extension rollback and populated baseline upgrade passed.
+The baseline's attestation FKs blocked sealed owner deletion; the narrow cascade/
+deferred-reference correction preserves authoritative row values and fixes it.
+Real FP32 CLI acceptance on p-limit: initial 15 inputs, identical reimport zero
+new/15 reused, small edit one new/15 reused, rename zero new/16 reused; added and
+deleted file cases also pass. Eight thousand six hundred synthetic stored vectors
+measure exact cosine p50/p95 19.76/20.99 ms and 41,123,840 actual relation bytes.
+
+Final checks after the last code change: typecheck PASS; lint 0 errors / 55 existing
+warnings; all 56 main commands (55 embedding and nine indexing service tests) PASS;
+budgets 330/330; build PASS with three existing tracing warnings. Performance /
+routing / held-out hardening pass 15/15, 15/15 and 8/8. All 11 benchmark cases keep
+baseline evidence/DB/provider/route/cache behavior. Packaging review found optional
+weights in two Next traces; shared metadata-only settings corrected that import
+graph. Red/green trace evidence now shows 13 traces with zero optional assets.
+The enqueue's five-second deadline passes an actual stalled-transport regression.
+
+Evidence/baseline: `C:/Users/thorfinn/.codex/visualizations/2026/12/10/01a2602f-0b93-7ef2-80aa-4be951bce38f/stage3b`.
+The external diff is under its sibling `temp-diffs/stage-3b-changes.patch`.
+Full scope, deployment commands and limits: [Stage 3B report](STAGE3B_IMPLEMENTATION.md).
+Ready for user review/commit as a local Stage 3B checkpoint. Next: user review;
+Stage 3C requires separate authorization. No automatic commit or push. Hosted worker,
+live API/PostgREST/Clerk and SSR responsiveness acceptance remain unverified;
+Stage 2B's cold-latency caveat remains unresolved.
+
 ## Active work — Stage 3A.3 offline efficiency (2026-12-11, verified)
 
 Git reverified: `feat/hybrid-graph-rag` at committed Stage 3A.2 `b6fc0be`.
