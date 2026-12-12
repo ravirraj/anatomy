@@ -1,5 +1,15 @@
 # Feature catalogue
 
+### Stage 3D — actual generation evaluation, experimental quality (2026-12-12)
+
+Opt-in frozen, paired evaluation uses the existing Q&A service with actual Gemini
+generation, mock auth/DB and cached semantic candidates. Twelve authorized requests
+completed; source-grounded same-agent judging finds no hybrid quality improvement.
+Valid physical citations still accompany two materially unsupported hybrid claims.
+Independent human and authenticated app/pgvector evaluation remain pending. Manual
+workflow and local-only judging artifacts are available; no production behavior or
+semantic default changes. [Results and boundaries](STAGE3D_EVALUATION.md).
+
 ### Stage 3C.2 — bounded negative experiment (2026-12-12)
 
 No production retrieval change is adopted. Independent occurrence/interleaving

@@ -3,14 +3,21 @@ import {digest} from '../lib/embeddings/chunks.ts';
 
 /** Existing lexical/graph implementation; only DB transport is replaced. This
  * receives the corpus/analysis, never expected answers or relevance labels. */
-export async function lexicalEvaluator(envelope, corpus, runtime={}) {
- const h=await qaHarness(runtime.root??process.cwd(),{strictEdgeFocus:true}),base=structuredClone(envelope.base),allowed=new Set(corpus.map(c=>c.path));
+export function installEvaluationCorpus(h,envelope,corpus,options={}) {
+ const base=structuredClone(envelope.base),allowed=new Set(corpus.map(c=>c.path));
  base.files=base.files.filter(f=>allowed.has(f.path));base.symbols=base.symbols.filter(s=>allowed.has(s.file));base.edges=base.edges.filter(e=>allowed.has(e.source)&&allowed.has(e.target));base.routes=base.routes.filter(r=>allowed.has(r.file));
  const owner={organization_id:h.state.orgId,analysis_id:'analysis-a',publication_id:h.state.publication},original=h.state.tables.files[0];
  const fileId=file=>digest(['offline-file',file]);
  const files=base.files.map(f=>({...original,...f,...owner,id:fileId(f.path),file_roles:f.role?[{role:f.role,source:'convention'}]:[],skip_reason:null,content_status:'stored'}));
  const source=new Map();for(const c of corpus)source.set(c.path,(source.get(c.path)??'')+c.text);
  h.state.parsed=base;h.state.queryDelayMs=0;h.state.tables={files,symbols:base.symbols.map(s=>({...s,...owner,file_id:fileId(s.file),end_line:s.endLine})),routes:base.routes.map(r=>({...r,...owner,file_id:fileId(r.file),path:r.pattern})),edges:base.edges.map(e=>({...e,...owner,source_file_id:fileId(e.source),target_file_id:fileId(e.target)})),file_contents:files.map(f=>({organization_id:h.state.orgId,content_hash:f.hash,payload:Buffer.from(source.get(f.path)??''),size:f.bytes}))};
+ if(options.revision){h.state.revision=options.revision;for(const f of files)f.analysis={...f.analysis,commit_sha:options.revision};}
+ if(options.includeSemantics)h.state.servingSemantics=envelope.semantics;
+ return {base,files,fileId,source};
+}
+export async function lexicalEvaluator(envelope, corpus, runtime={}) {
+ const h=await qaHarness(runtime.root??process.cwd(),{strictEdgeFocus:true});
+ const {base,files,fileId,source}=installEvaluationCorpus(h,envelope,corpus);
  const {retrieveGroundedContext}=await h.importModule('lib/ai/retrieval.ts'),{buildConceptIndex}=await h.importModule('lib/ai/concepts/discovery.ts');
  const {createSemanticRequest}=await h.importModule('lib/embeddings/query.ts');
  const {retrieveWithCoverageLoop}=await h.importModule('lib/ai/retrieval-loop.ts');

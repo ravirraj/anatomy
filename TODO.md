@@ -1,5 +1,17 @@
 # TODO
 
+## Current approved addition — Stage 3D real-world Q&A evaluation
+
+The authorized twelve-request actual-generation sample, frozen transport/model/
+source identities and source-based judging are recorded in
+[the evaluation](docs/STAGE3D_EVALUATION.md). Tooling/report are reviewable and
+uncommitted. Keep hybrid experimental; no quality improvement or broad acceptance.
+Production selection/prompts/defaults remain frozen. No more API calls authorized.
+Next: user review and independent unfamiliar questions/human judging, plus operator
+restoration of authenticated local app/DB/index prerequisites. Stage 4 reasoning/
+evidence corrections need a separate revision and evaluation. No automatic commit,
+push, publication or semantic enablement. Preserve unrelated local settings.
+
 ## Current approved addition — Stage 3C.2 bounded experiment
 
 The bounded experiment and verification are recorded in

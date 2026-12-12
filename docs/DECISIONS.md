@@ -1,5 +1,16 @@
 # Decisions ledger
 
+Stage 3D (2026-12-12): freeze production selection, prompts, grammar, budgets,
+model configuration and source identities for evaluation; do not optimize against
+the exploratory answers. Distinguish actual generation from mocked authorization/
+DB/cached-vector transport. User-authorized free-tier sample is capped at twelve
+requests and exhausted. Keep hybrid experimental: more filename evidence does not
+establish better answers, and valid line citations do not prove claim entailment.
+Apply material-unsupported-claim veto separately from the 4/3/2/1 score. Independent
+human/authenticated app acceptance remains pending. Stage 4 needs both essential
+evidence and source-role/control-flow reasoning, under a new evaluation revision.
+[Evidence and limitations](STAGE3D_EVALUATION.md).
+
 Stage 3C.2 (2026-12-12): retain committed `2cb33b6` production selection after
 three bounded alternatives fail consistent quality acceptance. Exact occurrence
 identity alone passes a component invariant but loses useful context and exhausts

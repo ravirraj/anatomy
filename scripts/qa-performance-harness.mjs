@@ -13,6 +13,10 @@ export function matchesEdgeFocus(expression,row) {
 }
 
 export async function qaHarness(root = process.cwd(), options = {}) {
+  const configuredGeneration = options.generation === 'configured';
+  if (configuredGeneration && process.env.STAGE3D_LIVE_GENERATION !== 'free-tier-authorized') {
+    throw new Error('Configured generation requires explicit free-tier evaluation authorization');
+  }
   const state = { userId: "user-a", orgId: "org-a", allowed: true, publication: "pub-a", roles: {},
     queries: 0, counts: {}, servingLoads: 0, providerCalls: 0, failProvider: false, finish: "stop",
     failTable: "", timings: [], queryDelayMs: 1, cold: true, onQuery: () => {}, mutateServing: undefined };
@@ -27,11 +31,17 @@ export async function qaHarness(root = process.cwd(), options = {}) {
       export class AnalysisLoadError extends Error { constructor(code){super(code);this.code=code;} }
       export const servingPublicationCache={};
       export const resolveAnalysisPointer=async()=>{await h.query('pointer');if(!h.allowed)throw new AnalysisLoadError('unauthorized');return {kind:'managed',organizationId:h.orgId,analysisId:'analysis-a',publicationId:h.publication};};
-      export const loadServingAnalysis=async()=>{h.servingLoads++;await h.query('serving');await h.query('annotations');await h.query('serving-recheck');if(!h.allowed)throw new AnalysisLoadError('unauthorized');h.mutateServing?.();return structuredClone({result:h.parsed,modelRoles:h.roles});};
+      export const loadServingAnalysis=async()=>{h.servingLoads++;await h.query('serving');await h.query('annotations');await h.query('serving-recheck');if(!h.allowed)throw new AnalysisLoadError('unauthorized');h.mutateServing?.();return structuredClone({result:h.parsed,modelRoles:h.roles,...(h.servingSemantics?{semantics:h.servingSemantics}:{})});};
     `)],
   ]);
+  if (options.cachedSemanticTransport) mocks.set('lib/embeddings/query.ts', moduleSource(`
+    export * from 'stage3d:real-semantic';
+    import {createSemanticRequest as original} from 'stage3d:real-semantic';
+    export const createSemanticRequest=(...args)=>h.semanticRequest(original,...args);
+  `));
   registerHooks({
     resolve(specifier, context, next) {
+      if (specifier === 'stage3d:real-semantic') return {url:pathToFileURL(path.join(root,'lib/embeddings/query.ts')).href+'?stage3d-real',shortCircuit:true};
       if (mocks.has(specifier)) return { url: "data:text/javascript," + encodeURIComponent(mocks.get(specifier)), shortCircuit: true };
       if (specifier.startsWith("@/")) {
         const target = path.join(root, specifier.slice(2));
@@ -68,10 +78,12 @@ export async function qaHarness(root = process.cwd(), options = {}) {
       }
     });
   });
-  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
-  process.env.AI_API_KEY = "local-test";
-  process.env.AI_BASE_URL = `http://127.0.0.1:${server.address().port}/v1`;
-  process.env.AI_MODEL_QUESTION = "mock-question";
+  if (!configuredGeneration) {
+    await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+    process.env.AI_API_KEY = "local-test";
+    process.env.AI_BASE_URL = `http://127.0.0.1:${server.address().port}/v1`;
+    process.env.AI_MODEL_QUESTION = "mock-question";
+  }
   process.env.LANGSMITH_TRACING = "false";
   const { parseRepository } = await import(pathToFileURL(path.join(root, "lib/parser/index.ts")));
   const repo = path.join(root, "fixtures/class-methods/repo");
@@ -103,7 +115,7 @@ export async function qaHarness(root = process.cwd(), options = {}) {
         if (injected) return injected;
         if (!state.allowed || state.failTable === table) return { data: null, error: { message: "Mock read denied" } };
         const identity = { id: "analysis-a", organization_id: state.orgId, status: "complete", active_publication_id: state.publication,
-          commit_sha: "revision-a", started_at: "start", finished_at: "finish" };
+          commit_sha: state.revision ?? "revision-a", started_at: "start", finished_at: "finish" };
         let rows = (table === "analyses" ? [identity] : state.tables[table] ?? []).filter(row => filters.every(f => f(row)));
         const count = rows.length;
         if (ordered) rows = [...rows].sort((a, b) => String(a[ordered]).localeCompare(String(b[ordered])));
@@ -139,5 +151,5 @@ export async function qaHarness(root = process.cwd(), options = {}) {
     const result = await service.answerRepositoryQuestion("analysis-a", question, state.publication, observer);
     return { result, ms: performance.now() - start, queries: state.queries, counts: { ...state.counts },
       providerCalls: state.providerCalls - calls, stages: state.timings.at(-1) };
-  }, log: originalLog, close() { console.log = originalLog; console.error = originalError; server.closeAllConnections(); server.close(); } };
+  }, log: originalLog, close() { console.log = originalLog; console.error = originalError; if(server.listening){server.closeAllConnections();server.close();} } };
 }

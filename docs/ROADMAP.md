@@ -1,5 +1,15 @@
 # Roadmap
 
+Stage 3D (2026-12-12): twelve authorized actual Gemini requests evaluate five
+exploratory unfamiliar questions plus a repeat using the frozen production service
+with mock auth/DB and cached semantic candidates. Same-agent source review gives
+7.6 lexical / 5.6 hybrid mean, with two hybrid material interpretation failures.
+**Keep hybrid experimental; quality improvement is not demonstrated.** Independent
+human and authenticated app/pgvector acceptance remain pending. Local validation
+passes; production retrieval/prompts/defaults stay unchanged. Stage 3C.2 tooling is
+committed at `c3c2f9c`; earlier uncommitted notes are historical.
+[Actual scope, results and Stage 4 recommendation](STAGE3D_EVALUATION.md).
+
 Stage 3C.2 (2026-12-12): bounded occurrence/interleaving/direct-first experiments
 are rejected for development or exposed source-span regressions. Stop rule reached;
 production remains committed Stage 3C.1 `2cb33b6`. Added offline cost/survival/DB

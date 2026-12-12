@@ -1,5 +1,54 @@
 # Project state
 
+## Active work — Stage 3D Q&A evaluation (2026-12-12, uncommitted checkpoint)
+
+Git verified `feat/hybrid-graph-rag` at `c3c2f9c`, committed Stage 3C.2 tooling.
+Production retrieval remains `2cb33b6`; earlier uncommitted entries are historical.
+Initial tree unchanged except ignored local settings. Approved
+[evaluation spec](specs/embeddings-stage3d.md). Policy deep / dependency / impact /
+no delegation. No production retrieval/prompt/default changes or commit/push.
+
+Actual configured Gemini `gemini-3.5-flash` generation completed twelve HTTP-200
+requests: five unique exploratory questions plus one repeated lexical/hybrid pair.
+User confirmed free-tier-only; no additional external generation is authorized.
+The production service/prompt/citation path runs with explicitly mock auth/DB and
+cached exact top-40 semantic discovery, not live pgvector or authenticated app Q&A.
+Source/configuration and instrumentation revision r1 are frozen. An earlier import-
+boundary preflight failed before generation (zero transmissions), preserved separately.
+
+Same-agent mode-anonymized source review: lexical mean 7.6/10, hybrid 5.6/10; hybrid
+0 wins / 0 ties / 5 losses on unique questions. Two hybrid material unsupported
+explanations pass physical citation checks but misinterpret runtime/cache evidence.
+All 64 returned citation ranges match actual model source. Both modes leave most
+Anatomy questions incomplete; only p-limit is substantively useful in each mode.
+File Recall@10 .2667/.5333 but source-span recall .20/.20 and complete reference
+coverage zero. **Keep hybrid experimental; no quality improvement/acceptance claim.**
+
+Independent externally authored/human acceptance remains pending. Local Supabase
+port 54321 is unreachable, no authenticated session supplied, dashboard HEAD 404,
+semantic mode disabled and query factory absent. Actual app/DB evaluation is not
+established. No infrastructure was changed or expensive SQL/index matrices repeated.
+Six new query embeddings only, zero document inferences. Effective tracing off;
+credentials/authorization headers are not saved or logged.
+
+An ambiguous symbol factual control falls back and its guard sends zero provider
+requests. Automatic review rejected an additional configured-worker control after
+the cap; no command ran. A safer local-only file control passes with indexed facts,
+13 mock queries and zero provider calls. This is a regression, not mock quality data.
+
+Final typecheck, lint (zero errors / 53 existing warnings), full suite, 330 budgets,
+build and 13 native/model/new-evaluation isolation checks pass. Production lib/app/
+schema/prompts/ranking/defaults are unchanged. Legacy shared testing helpers remain
+over-traced in two pages; no blanket all-test-script isolation claim. Local settings
+are preserved, inference lock absent, no commit/push/publication.
+
+[Full evaluation](STAGE3D_EVALUATION.md) records actual answers, rubric/source
+findings, frozen methodology, transport limitations and manual workflow. External
+stage3d artifacts contain final-ledger.json and stage3d-changes.patch. Next: user
+review, independently authored questions/human judging and operator-restored
+authenticated app evaluation before separately scoped Stage 4 changes. No more
+API calls, automatic optimization or default enablement from this checkpoint.
+
 ## Active work — Stage 3C.2 bounded experiment (2026-12-12, uncommitted tooling/report)
 
 Git verified `feat/hybrid-graph-rag` at `2cb33b6`, committed Stage 3C.1. Its

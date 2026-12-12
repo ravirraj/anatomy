@@ -1,5 +1,15 @@
 # Architecture
 
+Stage 3D (2026-12-12): production architecture unchanged. Opt-in offline workers
+exercise the existing Q&A service, prompt packing, actual configured generation
+and citation verifier with explicit mock auth/DB and cached verified semantic
+candidates. Each paired worker has isolated caches; exact outgoing model messages,
+source windows and metrics are saved locally without headers/credentials. Frozen
+hashes, request caps, anonymized judging and a material-claim veto are evaluation
+tools, not new endpoints, answerability gates or product defaults. Authenticated
+app/real-pgvector quality acceptance is still pending.
+[Measured scope and results](STAGE3D_EVALUATION.md).
+
 Stage 3C.2 (2026-12-12): no production data-flow or evidence representation change.
 Occurrence and scheduling alternatives are rejected; committed Stage 3C.1 remains.
 Offline evaluation now measures unique/redundant UTF-8 source coverage, relevant
