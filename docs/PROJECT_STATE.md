@@ -1,5 +1,32 @@
 # Project state
 
+## Active work — runtime recovery after authenticated failure (2026-12-13)
+
+Verified `feat/hybrid-graph-rag` at `5625cae`, committed R3, initially clean; older
+R3 uncommitted notes below are historical. User explicitly stopped Stage 4 and
+authorized runtime recovery. Fixed Docker environment wiring/private non-secret
+settings and narrow Next dev-origin allowance; changes uncommitted.
+
+Actual recreated Next process resolves 32768 context / 1500 output / 2048 evidence,
+semantic queries false, fallback false, 26353 operational input tokens. 176 inspected
+source text files match unchanged committed application code. Only app recreated;
+data containers/runtime volume preserved. Ten-second sign-in traffic is Compose's
+healthcheck. localhost/127 dev assets now return 200; unrelated origin stays 403.
+Host `.env.local` and unrelated local settings preserved.
+
+Provider remains blocked: DNS/TCP/verified TLS and authenticated model metadata
+work, but both expressly authorized 32-token streaming controls (SDK/raw HTTPS)
+timed out at 45 seconds without headers/token. Raw control locally flushed at
+335 ms; retrieval/SDK/LangSmith are not necessary causes. Exact provider/project/
+intermediary cause remains unconfirmed. No model, deadline, prompt, ranking,
+embedding or database change. Do not claim end-to-end Q&A readiness.
+
+Full suite, typecheck, lint (53 existing warnings), budgets, build (3 existing
+warnings), isolation and parser packaging pass. [Evidence and next task](RUNTIME_RECOVERY.md).
+Stage 4 stays stopped. Next: provider generation-path/project access/quota
+investigation. Both generation probe approvals consumed; agree on scope before
+another generation call. No commit/push or full authenticated Q&A retry by agent.
+
 ## Active work — Stage R3 model/evidence budgets (2026-12-13, uncommitted)
 
 Git reverified `feat/hybrid-graph-rag` at `0992285` (committed R2), initially clean.

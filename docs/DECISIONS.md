@@ -1,5 +1,13 @@
 # Decisions ledger
 
+Runtime recovery (2026-12-13): keep Docker's dedicated `.env.docker.local` explicit;
+wire optional R3 target/semantic keys through Compose instead of loading host secrets
+into images or adding another configuration system. Recreate only the app for this
+recovery; preserve data/runtime volumes. Permit literal 127.0.0.1 only for Next dev
+assets; retain auth/API-origin checks. Do not extend the deadline or switch model to
+mask the reproduced pre-response stall. Exact provider/intermediary cause is open.
+[Runtime evidence](RUNTIME_RECOVERY.md).
+
 Stage R3 (2026-12-13): retain one explicit context/output mechanism and add only
 `AI_EVIDENCE_TARGET_TOKENS` for the complete unnumbered package. Separate known
 provider capacity from operator assertions and operational reserves; unknown

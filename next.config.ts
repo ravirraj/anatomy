@@ -4,6 +4,8 @@ import { assertEnv } from "./lib/env";
 assertEnv();
 
 const nextConfig: NextConfig = {
+  // Next already permits localhost. Docker is also accessed by literal loopback.
+  allowedDevOrigins: ["127.0.0.1"],
   serverExternalPackages: ["web-tree-sitter", "pg"],
   // Parser path discovery can over-trace repository files. Quality labels and
   // offline evaluation helpers are never serving inputs.

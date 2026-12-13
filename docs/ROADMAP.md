@@ -1,5 +1,12 @@
 # Roadmap
 
+Runtime recovery (2026-12-13), after committed R3 `5625cae`: Docker profile injection
+and literal-loopback dev assets fixed in the running container. Provider generation
+remains blocked: SDK/raw HTTPS controls receive no headers before the unchanged
+45-second deadline despite working TLS/model metadata. No Stage 4 or quality claim.
+Next is provider-path recovery under bounded call authorization.
+[Confirmed causes, fixes and limits](RUNTIME_RECOVERY.md).
+
 Stage R3 (2026-12-13): production model-profile/evidence-budget correction is
 implemented over committed R2 `0992285`, reviewable/uncommitted. One optional
 unnumbered package target, validated explicit context/output, single packaging

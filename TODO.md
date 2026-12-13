@@ -1,5 +1,14 @@
 # TODO
 
+## Current approved work — runtime recovery; Stage 4 stopped
+
+Docker R3 profile and localhost/127 dev assets corrected in the running app. Provider
+Q&A remains blocked: two explicitly authorized generation probes time out before
+headers, including raw HTTPS. Do not repeat full p-limit Q&A or start Stage 4.
+Next: provider generation access/quota/compatibility/path investigation; agree on
+any additional bounded generation control first. No blind timeout/model change.
+[Evidence and readiness](docs/RUNTIME_RECOVERY.md).
+
 ## Current approved addition — Stage R3 model/evidence budgets
 
 Implemented and verified the [R3 correction](docs/STAGER3_MODEL_BUDGET_IMPLEMENTATION.md)
