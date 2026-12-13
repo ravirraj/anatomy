@@ -1,5 +1,15 @@
 # TODO
 
+## Current approved addition — Stage R0 context budget audit
+
+Completed the single offline comparison and [audit](docs/STAGER0_CONTEXT_BUDGET_AUDIT.md).
+Stage 3D is committed at `55ed672`; older uncommitted sections are historical.
+No production or repository tooling change. Current cap is reconciled; 2048 is
+the smallest tested hybrid evidence improvement, but no Anatomy question has
+complete reference coverage even at 8192. No answer-quality promotion, API calls,
+more optimization sweeps, default changes, commits or pushes. Next: user review;
+explicit model-profile/evidence correction requires separate scope/approval.
+
 ## Current approved addition — Stage 3D real-world Q&A evaluation
 
 The authorized twelve-request actual-generation sample, frozen transport/model/

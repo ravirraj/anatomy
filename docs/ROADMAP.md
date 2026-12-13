@@ -1,5 +1,14 @@
 # Roadmap
 
+Stage R0 (2026-12-13): one diagnostic context-budget comparison completed over
+the committed Stage 3D checkpoint `55ed672`. Fallback/long-prompt accounting
+explains the small evidence cap; larger context partially improves overlap,
+but complete Anatomy coverage remains zero. Hybrid's only complete proof set
+is p-limit, already at 2048. Keep hybrid experimental. No production change,
+API/inference request or additional sweep. A minimal explicit-profile/evidence
+correction needs separate approval; selection remains unresolved.
+[Accounting, measurements and stop decision](STAGER0_CONTEXT_BUDGET_AUDIT.md).
+
 Stage 3D (2026-12-12): twelve authorized actual Gemini requests evaluate five
 exploratory unfamiliar questions plus a repeat using the frozen production service
 with mock auth/DB and cached semantic candidates. Same-agent source review gives

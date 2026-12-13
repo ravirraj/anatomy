@@ -1,5 +1,35 @@
 # Project state
 
+## Active work — Stage R0 context budget audit (2026-12-13)
+
+Git verified `feat/hybrid-graph-rag` at `55ed672`, committed Stage 3D; its earlier
+uncommitted notes below are historical. Initial ordinary Git status clean. R0 is
+diagnostic only: [report](STAGER0_CONTEXT_BUDGET_AUDIT.md), external `stager0` capture
+and analysis scripts/artifacts, no production or repository tooling changes.
+Gravitas compact / dependency / impact / no delegation. No commit/push authorized.
+
+One frozen comparison: five exposed questions × lexical/hybrid × current/2048/
+4096/8192 evidence targets = 40 observations. Zero external API/model/embedding
+calls; reuse corpus/vectors and mock DB. All ten baseline selected model prompts
+exactly match Stage 3D. Current 827–844 package-ledger tokens come from conservative
+custom-model fallback, 8452 system characters, framing and numbering reserves.
+Google documents much larger capacity, but now redirects the configured deprecated
+Gemini identifier; historic backend revision is unknown. No limits are enabled.
+
+Span recall .20/.20 becomes .3833/.40 at 8192. Hybrid complete coverage 0/5 → 1/5
+already at 2048, entirely p-limit; every Anatomy configuration remains 0/4 complete.
+Large amounts of extra source fall outside reference spans. Fixed candidate extents,
+selection, fit competition and coverage limits remain bottlenecks. No generated
+answer-quality improvement is claimed. No further sweep; separately approve any
+validated model-profile/approximately-2048 evidence correction, with exact final
+preflight and unknown-model fallback preserved. Independent acceptance remains pending.
+
+Full tests, typecheck, lint (0 errors / 53 existing warnings), 330 budget checks pass.
+Build and all 536 relative links across 80 documents pass; whitespace checks pass.
+Production hashes match the Stage 3D freeze. Preserve ignored local settings.
+Exact next task: user review of R0; no automatic budget, ranking,
+prompt, model migration, architecture or Stage 4 change.
+
 ## Active work — Stage 3D Q&A evaluation (2026-12-12, uncommitted checkpoint)
 
 Git verified `feat/hybrid-graph-rag` at `c3c2f9c`, committed Stage 3C.2 tooling.

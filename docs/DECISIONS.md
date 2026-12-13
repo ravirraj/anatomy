@@ -1,5 +1,15 @@
 # Decisions ledger
 
+Stage R0 (2026-12-13): preserve production limits and unknown-model safety.
+One offline budget comparison identifies fallback plus long instructions and
+framing/numbering margins; conditional packaging double reservation is inactive
+in the tested corpus. Additional context recovers some spans, but no complete
+Anatomy proof set at 8192. Stop after this comparison. Recommend only a separately
+approved explicit validated profile and approximately-2048 package target with
+exact final prompt checks; do not infer hosted/local capacity from model names,
+adopt large defaults, retune selection or claim generated-answer improvement.
+[Measured evidence and provider-documentation limits](STAGER0_CONTEXT_BUDGET_AUDIT.md).
+
 Stage 3D (2026-12-12): freeze production selection, prompts, grammar, budgets,
 model configuration and source identities for evaluation; do not optimize against
 the exploratory answers. Distinguish actual generation from mocked authorization/
