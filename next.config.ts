@@ -9,7 +9,7 @@ const nextConfig: NextConfig = {
   // offline evaluation helpers are never serving inputs.
   outputFileTracingExcludes: {
     "/*": [
-      "./scripts/*hybrid-quality*.mjs", "./scripts/fixtures/hybrid-quality-*.json",
+      "./scripts/*hybrid-quality*.mjs", "./scripts/*hybrid-quality*.ts", "./scripts/fixtures/hybrid-quality-*.json",
       "./scripts/qa-performance-harness.mjs", "./scripts/embedding-lexical-evaluation.mjs",
     ],
   },

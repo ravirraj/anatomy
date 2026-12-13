@@ -14,7 +14,7 @@ const benchmarkFiles=[];
 const sharedEvaluationHelpers=[];
 for(const trace of traces)for(const file of JSON.parse(readFileSync(trace)).files??[])
   {if(/(?:\.cache[\\/]anatomy-embeddings|onnxruntime|huggingface[\\/]tokenizers|tools[\\/]embeddings[\\/]runtime[\\/]node_modules|model\.onnx)/i.test(file))matches.push({trace,file});
-  if(/scripts[\\/](?:[^\\/]*hybrid-quality[^\\/]*\.mjs|fixtures[\\/]hybrid-quality-[^\\/]*\.json)/i.test(file))benchmarkFiles.push({trace,file});
+  if(/scripts[\\/](?:[^\\/]*hybrid-quality[^\\/]*\.(?:mjs|ts)|fixtures[\\/]hybrid-quality-[^\\/]*\.json)/i.test(file))benchmarkFiles.push({trace,file});
   if(/scripts[\\/](?:qa-performance-harness|embedding-lexical-evaluation)\.mjs$/i.test(file))sharedEvaluationHelpers.push({trace,file});}
 console.log(JSON.stringify({traces:traces.length,optionalRuntimeOrWeights:matches.length,qualityBenchmarkFiles:benchmarkFiles.length,sharedEvaluationHelpers:sharedEvaluationHelpers.length}));
 assert.equal(matches.length,0,'Ordinary app traces must not include optional embedding artifacts/runtime');

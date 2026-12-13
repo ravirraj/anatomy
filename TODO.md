@@ -1,5 +1,14 @@
 # TODO
 
+## Current approved addition — Stage R2 offline simplification
+
+Implemented one primary policy and completed the [bounded comparison](docs/STAGER2_RETRIEVAL_SIMPLIFICATION.md).
+Baseline `542d9b4` is committed; R2 is reviewable/uncommitted. Retain experimentally,
+keep R1 production behavior. Gains do not excuse current p-limit/lexical and cache-
+identity regressions, CPU overhead or missing independent acceptance. Source/prompt
+invariants and required gates pass. No generated-answer claim, API calls, reembedding,
+automatic adoption, budget correction, new stage, commit or push. Next: user review.
+
 ## Current approved addition — Stage R1 architecture refactor
 
 Implemented and verified the behavior-preserving [R1 refactor](docs/STAGER1_ARCHITECTURE_REFACTOR.md).

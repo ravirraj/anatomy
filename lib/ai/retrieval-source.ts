@@ -1,5 +1,5 @@
 import type { BackfillDeps } from '../content/read.ts';
-import { getFileLines } from '../content/read.ts';
+import { getFileContent, getFileLines } from '../content/read.ts';
 import type { QAObserver } from '../qa/progress.ts';
 import { type Db, type TargetWindow } from './retrieval-model.ts';
 /** Request-local metadata and verified windows; never share across requests. */
@@ -49,5 +49,15 @@ export function createRetrievalSource(db: Db, analysisId: string, backfillDeps: 
     observer.signal?.throwIfAborted();
     return text ?? null;
   };
-  return { publication, readMetadata, readWindow };
+  const readContent = async (file: Pick<TargetWindow, 'fileId' | 'contentHash' | 'path'>) => {
+    observer.signal?.throwIfAborted();
+    observer.onActivity?.({ type: 'reading', path: file.path });
+    // Do not memoize authorization or failure. The content service may reuse
+    // verified bytes, but rechecks file/publication eligibility on every call.
+    const text = await getFileContent(db, file.fileId, { ...backfillDeps, expectedHash: file.contentHash });
+    observer.signal?.throwIfAborted();
+    if (text !== null) observer.onActivity?.({ type: 'read', path: file.path });
+    return text;
+  };
+  return { publication, readMetadata, readWindow, readContent };
 }

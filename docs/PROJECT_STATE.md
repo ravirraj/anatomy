@@ -1,5 +1,47 @@
 # Project state
 
+## Active work — Stage R2 retrieval simplification (2026-12-13, uncommitted)
+
+Git verified `feat/hybrid-graph-rag` at `542d9b4`, committed R1, initially clean.
+Older R1 uncommitted/next-task statements below are historical. Gravitas deep /
+dependency / impact / no delegation. Approved [contract](specs/stager2-selection.md).
+One offline primary policy, no alternative or parameter sweep; no commit/push.
+
+Independent occurrence identities, verified enclosing declarations, grouped rendered
+cost and an add-only focused merge share the R1 pipeline through external diagnostic
+hooks. Nothing registers the selector in the application. Default discovery,
+ranking/fusion/graph/allocation, budgets, prompts, lexical fallback, cache/routing,
+semantic activation and security/provider/index/parser contracts remain unchanged.
+An optional original-content operation at R1's source boundary revalidates through
+the existing content service on every call; ordinary window access is unchanged.
+
+Frozen 32 jobs / 136 observations compare current and offline-2048 envelopes on
+five Stage 3D questions and exposed 24 controls (20 positive / 4 unknown). No new
+embeddings, inference or external generation/embedding requests. Main current hybrid
+span .20→.25 and 2048 .3333→.5167; main lexical current .20→.05 regresses. Controls
+complete 6→9 and 11→13, but p-limit and Anatomy cache-identity controls regress.
+Main Anatomy completeness stays zero. Mock DB medians fall but control CPU latency
+increases. All final source/prompt budget and coordinate checks pass.
+
+**Retain experimentally; retain committed R1 production policy.** No generated-
+answer improvement or independent acceptance. A post-freeze provenance correction
+removes a stored-edge claim from a component-tested static-call branch; none of
+the 136 observations selected it. Evaluated source/freeze and final source inventory
+are separate. No retuning or new quality sweep follows that invariant correction.
+
+Full 61-command tests, typecheck, lint (0 errors / 53 existing warnings), 330 budgets
+and build (3 existing tracing warnings) pass. Nine focused tests include raw-source
+eligibility, cancellation and provenance. Ten default R1 captures remain exactly
+equal. Native/model/offline artifact isolation and parser packaging pass. Full scope,
+losses and evidence: [R2 report](STAGER2_RETRIEVAL_SIMPLIFICATION.md).
+
+External `stager2` artifacts contain baseline, immutable measured freeze, exact job
+outputs, scored pairs, evaluated source, final inventory, validation logs and complete
+review patch. Local settings preserved. Next: user review/explicit commit decision
+for an offline experimental checkpoint. Independent inputs, partial-body/test-scope
+work and CPU improvements need separate approval. Do not adopt the policy, increase
+budgets, change RPC/stream behavior, start another stage or push automatically.
+
 ## Active work — Stage R1 architecture refactor (2026-12-13, uncommitted)
 
 Git reverified `feat/hybrid-graph-rag` at `a7ac98e`, committed R0; its older

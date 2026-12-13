@@ -1,5 +1,21 @@
 # Architecture
 
+Stage R2 (2026-12-13): production retrieval remains the R1 flow below. An offline,
+unregistered selector uses typed independent occurrences, hash-bound enclosing
+declaration packets, grouped presentation cost and monotonic focused additions.
+External test hooks reuse the existing entry/discovery/admission/coverage/formatting
+pipeline; no second application engine or API toggle. Experimental results are
+mixed, so no legacy production selection controls are removed.
+
+The source-access seam additionally offers original verified content for physical
+byte-span validation. Each call delegates to existing content authority with the
+expected hash/publication; it does not cache authorization/failure. The experiment
+keeps a bounded request-only physical source map and rechecks used files per pass.
+Default window reads, final caller/publication/citation checks and all provider/
+index/parser contracts remain. TypeScript experiment files are excluded from
+ordinary deployment traces and pinned by their own measured/final inventories.
+[Data flow, source contract and non-adoption](STAGER2_RETRIEVAL_SIMPLIFICATION.md).
+
 Stage R1 (2026-12-13): the existing `retrieveGroundedContext` entry point now
 orchestrates internal discovery, indexed/derived expansion and bounded evidence
 selection. Query vocabulary is independent of the engine and shared directly with

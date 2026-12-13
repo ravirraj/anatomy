@@ -1,5 +1,14 @@
 # Feature catalogue
 
+### Stage R2 — offline selection prototype, not adopted (2026-12-13)
+
+One verified declaration-packet/cost-aware policy preserves independent occurrences
+before presentation and uses monotonic focused additions. Exposed final-evidence
+gains coexist with material regressions; committed retrieval stays unchanged.
+Original-content source access is available for verified byte spans, with existing
+authority checks. No application toggle, default/model/budget change or generated-
+answer quality promotion. [Results and limits](STAGER2_RETRIEVAL_SIMPLIFICATION.md).
+
 ### Stage R1 — behavior-preserving architecture refactor (2026-12-13)
 
 Internal retrieval, coverage and Q&A responsibilities have explicit boundaries,

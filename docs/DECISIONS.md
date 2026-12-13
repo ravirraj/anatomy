@@ -1,5 +1,20 @@
 # Decisions ledger
 
+Stage R2 (2026-12-13): keep occurrence identity separate from presentation. The
+offline primary groups verified declaration context before applying slot/cost caps,
+uses one marginal utility/rendered-cost decision and an add-only focused merge.
+Do not register it in production: mixed final evidence includes current p-limit
+and lexical regressions despite control gains. Retain R1 defaults and the frozen
+experiment, with independent acceptance pending. No alternative or tuning sweep.
+
+Original byte spans require original verified content, not normalized line-window
+text. Add a source-boundary operation using existing authority checks on every
+call, without persistent caching or changes to ordinary window access. A static
+call fact does not establish a stored edge row: preserve its own provenance and
+explicitly disclose the post-freeze correction of that unselected branch. No RPC,
+stream, model/profile or default budget correction is bundled into this stage.
+[R2 measurements and limitations](STAGER2_RETRIEVAL_SIMPLIFICATION.md).
+
 Stage R1 (2026-12-13): keep one production retrieval entry point, but separate
 query vocabulary/contracts, scoped source access, discovery, expansion, evidence
 allocation/enrichment and coverage policy/merge by responsibility. Allocation's

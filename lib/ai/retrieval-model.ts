@@ -377,6 +377,8 @@ export type RetrievalSource = {
   publication: BackfillDeps['publication'];
   readMetadata: <T>(key: string, load: () => Promise<T>) => Promise<T>;
   readWindow: (file: Pick<TargetWindow, 'fileId' | 'contentHash' | 'path'>, start: number, end: number) => Promise<string | null>;
+  /** Verified original bytes for structural slicing; each call revalidates access. */
+  readContent?: (file: Pick<TargetWindow, 'fileId' | 'contentHash' | 'path'>) => Promise<string | null>;
 };
 export type CandidateTrace = (stage: RetrievalTraceStage, candidates: readonly (TargetWindow & {
   text?: string;

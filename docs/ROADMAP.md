@@ -1,5 +1,13 @@
 # Roadmap
 
+Stage R2 (2026-12-13): one declaration-packet/rendered-cost policy is implemented
+offline over committed R1 `542d9b4`. Matched current/2048 diagnostics show actual
+final-evidence gains and material regressions; retain experimentally and keep R1
+production selection. No ranking sweep, default budget change or answer-quality
+promotion. Independent acceptance remains pending. Required gates and default-
+behavior equivalence pass; review this checkpoint before any commit/future scope.
+[Contract, paired results and stop decision](STAGER2_RETRIEVAL_SIMPLIFICATION.md).
+
 Stage R1 (2026-12-13): behavior-preserving architecture refactor over committed
 R0 `a7ac98e`, reviewable/uncommitted. Explicit retrieval stages, coverage policy/
 merge/focused collection and Q&A cache/lookup/input phases replace intertwined
