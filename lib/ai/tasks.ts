@@ -22,6 +22,7 @@ export {
   type ModelContextProfile,
 };
 import { resolveBaseUrl } from "./client.ts";
+import { questionEvidenceIdentity } from "./retrieval-model.ts";
 import {
   CLASSIFY_SYSTEM,
   classifyMessage,
@@ -130,8 +131,11 @@ export type SourceOf = () => Promise<string>;
 const MAX_SOURCE_CHARS = 120_000;
 const EXCERPT_LINES = 60;
 
-export function cacheKey(task: Task, model: string, input: unknown): string {
-  return createHash("sha256").update(JSON.stringify({ task, version: PROMPT_VERSION, model, input })).digest("hex");
+export function cacheKey(task: Task, model: string, input: unknown, question = ""): string {
+  const provider = resolveBaseUrl();
+  const profile = resolveModelProfile(model, provider);
+  const evidence = task === "answer-question" ? questionEvidenceIdentity(model, question) : undefined;
+  return createHash("sha256").update(JSON.stringify({ task, version: PROMPT_VERSION, model, input, provider, profile, ...(evidence ? { evidence } : {}) })).digest("hex");
 }
 
 export async function explainFile(input: FileInput, deps: { cache: Cache; source: SourceOf }): Promise<Explanation> {
@@ -278,7 +282,7 @@ export async function answerQuestion(
         question: question.question,
       }),
       ...(deps.cacheScope ? { publication: deps.cacheScope } : {}),
-    });
+    }, question.question);
 
     deps.onTiming?.("packingMs", performance.now() - packingStarted);
     await deps.recheck?.();

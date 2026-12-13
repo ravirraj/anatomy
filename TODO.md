@@ -1,5 +1,15 @@
 # TODO
 
+## Current approved addition — Stage R3 model/evidence budgets
+
+Implemented and verified the [R3 correction](docs/STAGER3_MODEL_BUDGET_IMPLEMENTATION.md)
+over committed R2 `0992285`. Explicit model/output validation, independent optional
+package target, single packaging charge, final prompt guards and both cache layers
+are covered by regressions/frozen comparisons and required local gates. R1 remains
+production, semantic remains experimental/disabled by default, R2 remains offline.
+Reviewable/uncommitted; no automatic commit/push. Stop after R3. Next: authenticated
+application testing with actual developer questions. No new budget/quality sweep.
+
 ## Current approved addition — Stage R2 offline simplification
 
 Implemented one primary policy and completed the [bounded comparison](docs/STAGER2_RETRIEVAL_SIMPLIFICATION.md).

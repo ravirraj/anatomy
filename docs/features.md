@@ -1,5 +1,15 @@
 # Feature catalogue
 
+### Stage R3 — explicit model/evidence budgets (2026-12-13)
+
+Implemented optional `AI_EVIDENCE_TARGET_TOKENS`, independent of configured model
+capacity, with safe reduction for smaller contexts. Existing context/output overrides
+are validated; unknown fallback and absent-target envelope remain. Packaging is
+charged once, final actual prompt checks remain, and both cache layers isolate
+effective configuration. R1 selection stays production; R2 remains offline. Frozen
+payload/local gate validation passes; authenticated application quality remains
+unverified. [Supported examples and limits](STAGER3_MODEL_BUDGET_IMPLEMENTATION.md).
+
 ### Stage R2 — offline selection prototype, not adopted (2026-12-13)
 
 One verified declaration-packet/cost-aware policy preserves independent occurrences

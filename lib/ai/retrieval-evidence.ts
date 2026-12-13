@@ -45,14 +45,14 @@ export async function selectEvidence(db: Db, query: RetrievalQuery, budget: Retr
       : Math.min(3200, Math.floor(totalEvidenceBudget * 0.65));
     const maxPkgAllowance = Math.max(0, totalEvidenceBudget - minCodeReserved);
     if (packagingText.length > maxPkgAllowance) {
-      if (maxPkgAllowance >= 400) {
-        const slice = packagingText.slice(0, maxPkgAllowance);
-        const lastNewline = slice.lastIndexOf("\n");
-        packagingText = lastNewline > 0 ? slice.slice(0, lastNewline) : "";
+      // Keep a complete prefix of blocks, including their authority/limitations
+      // footers. Never cut a metadata row or an evidence envelope mid-structure.
+      const blocks: string[] = [];
+      for (const block of packagingEvidence.blocks) {
+        if ([...blocks, block].join("\n\n").length > maxPkgAllowance) break;
+        blocks.push(block);
       }
-      else {
-        packagingText = "";
-      }
+      packagingText = blocks.join("\n\n");
     }
   }
   const limits = computeEvidenceLimits(budget, rawQuery, packagingText);

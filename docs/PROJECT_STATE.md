@@ -1,5 +1,32 @@
 # Project state
 
+## Active work — Stage R3 model/evidence budgets (2026-12-13, uncommitted)
+
+Git reverified `feat/hybrid-graph-rag` at `0992285` (committed R2), initially clean.
+Older R2 uncommitted/next-task notes below are historical. Gravitas deep /
+dependency / impact / no delegation. R1 remains production; R2 stays offline.
+
+Existing context/output overrides now reject unsafe/excessive settings and respect
+known provider-bound limits. New optional `AI_EVIDENCE_TARGET_TOKENS` independently
+bounds the unnumbered package; absent preserves the legacy envelope. Packaging is
+charged once and metadata is retained as complete blocks. Actual numbered/final
+prompt guards remain. Early/generation keys isolate effective profile/output/target;
+indexed facts and semantic cache bypass retain their existing behavior.
+
+Ten default observations exactly equal R1/3D; ten explicit 32768/1500/2048 payloads
+exactly equal R0. No new questions, inference or external generation/embedding calls.
+The two regressions failed before implementation; 11 focused tests now pass. Full
+62-command suite, typecheck, lint (0 errors / 53 existing warnings), prior 330 budget
+checks plus 11 new tests, build (3 existing tracing warnings), artifact isolation
+and parser packaging pass. Details and configuration examples:
+[R3 implementation report](STAGER3_MODEL_BUDGET_IMPLEMENTATION.md).
+
+Reviewable, commit-ready pending explicit user approval; nothing staged/committed/
+pushed. Actual environment and local settings preserved. No known blocking local
+validation failure. Heuristic tokens and incomplete/experimental retrieval quality
+remain limitations; no generated-answer improvement claimed. Stop after R3. Exact
+next task: authenticated application testing with actual developer questions.
+
 ## Active work — Stage R2 retrieval simplification (2026-12-13, uncommitted)
 
 Git verified `feat/hybrid-graph-rag` at `542d9b4`, committed R1, initially clean.

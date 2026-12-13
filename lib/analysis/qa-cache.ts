@@ -3,25 +3,28 @@ import { serialize, deserialize } from "node:v8";
 import { MODELS, resolveBaseUrl } from "../ai/client.ts";
 import { PROMPT_VERSION, QUESTION_SYSTEM } from "../ai/prompts.ts";
 import { resolveModelProfile } from "../ai/budget.ts";
+import { questionEvidenceIdentity } from "../ai/retrieval-model.ts";
 import type { QuestionPublication } from "./question-publication.ts";
 
 // Bump for changes to ranking, expansion, packing or citation policy.
-export const RETRIEVAL_VERSION = "stage2-1";
+export const RETRIEVAL_VERSION = "stage-r3-package-1";
 // Bump for router grammar, fact selection or deterministic answer wording.
 export const ANSWER_ALGORITHM_VERSION = "structured-facts-2b-1";
 export const digestQaInput = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 
-export function qaConfiguration() {
+export function qaConfiguration(question = "", answerSource = "model") {
+  const evidence = answerSource.startsWith("indexed:") ? undefined : questionEvidenceIdentity(MODELS.question, question.trim());
   return { model: MODELS.question,
     provider: resolveBaseUrl(), profile: resolveModelProfile(MODELS.question, resolveBaseUrl()),
     prompt: [PROMPT_VERSION, QUESTION_SYSTEM], retrieval: RETRIEVAL_VERSION, answerAlgorithm: ANSWER_ALGORITHM_VERSION,
     // Credentials are hashed with the rest of the identity and never logged.
     providerAccount: process.env.AI_API_KEY || process.env.OPENROUTER_API_KEY || process.env.OPENAI_API_KEY,
-    referer: process.env.OPENROUTER_HTTP_REFERER };
+    referer: process.env.OPENROUTER_HTTP_REFERER,
+    ...(evidence ? { evidence } : {}) };
 }
-export function earlyAnswerKey(userId: string, publication: QuestionPublication, question: string, inputs: unknown, configuration = qaConfiguration(), answerSource = "model") {
+export function earlyAnswerKey(userId: string, publication: QuestionPublication, question: string, inputs: unknown, configuration: ReturnType<typeof qaConfiguration> | undefined = undefined, answerSource = "model") {
   if (publication.publicationId === null) return undefined;
-  return digestQaInput({ userId, publication, question, inputs, configuration, answerSource });
+  return digestQaInput({ userId, publication, question, inputs, configuration: configuration ?? qaConfiguration(question, answerSource), answerSource });
 }
 
 /** Process-local LRU. Serialized DTOs prevent one caller mutating later hits. */

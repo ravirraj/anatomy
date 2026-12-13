@@ -3,7 +3,7 @@ import type { BackfillDeps } from '../content/read.ts';
 import type { RetrievalTraceStage } from '../qa/retrieval-trace.ts';
 import type { Database } from '../supabase/database.types.ts';
 import type { ModelContextProfile } from './budget.ts';
-import { estimateCodeTokens, estimateProseTokens, resolveModelProfile } from './budget.ts';
+import { estimateCodeTokens, estimateProseTokens, parseEvidenceTarget, resolveModelProfile } from './budget.ts';
 import type { ManifestFile } from './citations.ts';
 import { resolveBaseUrl } from './client.ts';
 import { sanitizeEvidenceValue } from './packaging.ts';
@@ -45,6 +45,31 @@ export const DEFAULT_BUDGET: CoreRetrievalBudget = {
   maxWindowsPerFile: 2,
   seedLimit: 5,
 };
+
+/** One production envelope for lexical and hybrid retrieval, including focused passes. */
+export function resolveQuestionEvidenceBudget(model: string, question: string, env: Record<string, string | undefined> = process.env): RetrievalBudget & { maxCharacters: number; maxTokens: number } {
+  const profile = resolveModelProfile(model, resolveBaseUrl(env), env);
+  const target = parseEvidenceTarget(env);
+  const limits = computeEvidenceLimits({ profile }, question);
+  if (target === undefined) {
+    // Preserve the original line-prefix/formatting reserve when not configured.
+    return { model, profile, maxCharacters: Math.floor(limits.maxCharacters * 0.8), maxTokens: Math.floor(limits.maxTokens * 0.75) };
+  }
+  // Code-density question estimate matches the final user-message estimator.
+  const questionAdjustment = estimateCodeTokens(question) - estimateProseTokens(question);
+  const remainingTokens = profile.operationalInputTokens - limits.reservedTokens - questionAdjustment;
+  const tokens = Math.max(0, Math.min(target, limits.maxTokens, remainingTokens));
+  return { model, profile, maxCharacters: Math.min(limits.maxCharacters, tokens * 3), maxTokens: tokens };
+}
+
+/** Canonical effective caps, never the spelling of an environment value. */
+export function questionEvidenceIdentity(model: string, question: string, env: Record<string, string | undefined> = process.env) {
+  if (parseEvidenceTarget(env) === undefined) return undefined;
+  const actual = resolveQuestionEvidenceBudget(model, question, env);
+  const legacy = resolveQuestionEvidenceBudget(model, question, { ...env, AI_EVIDENCE_TARGET_TOKENS: undefined });
+  if (actual.maxCharacters === legacy.maxCharacters && actual.maxTokens === legacy.maxTokens) return undefined;
+  return { maxCharacters: actual.maxCharacters, maxTokens: actual.maxTokens };
+}
 /**
  * Shapes one raw `symbols` row (generated typings omit `end_line` and
  * enrichment columns, so every read is guarded) for retrieval consumption.
@@ -134,28 +159,16 @@ export function computeEvidenceLimits(budget: RetrievalBudget = {}, rawQuery: st
   const questionChars = rawQuery.length;
   const framingTokens = 500;
   const framingChars = 1500;
-  const packagingTokens = packagingText ? estimateCodeTokens(packagingText) : 0;
-  const packagingChars = packagingText ? packagingText.length : 0;
-  const defaultReservedTokens = budget.reservedTokens ?? (systemTokens + questionTokens + framingTokens + packagingTokens);
-  const defaultReservedCharacters = budget.reservedCharacters ?? (systemChars + questionChars + framingChars + packagingChars);
+  // Packaging is part of the evidence package and charged by its ledger once.
+  // Keep the argument for existing callers; it is not additional prompt overhead.
+  void packagingText;
+  const defaultReservedTokens = budget.reservedTokens ?? (systemTokens + questionTokens + framingTokens);
+  const defaultReservedCharacters = budget.reservedCharacters ?? (systemChars + questionChars + framingChars);
   if (profile) {
     const promptOverheadTokens = systemTokens + questionTokens + framingTokens;
     const promptOverheadChars = systemChars + questionChars + framingChars;
-    const totalAvailableTokens = Math.max(0, profile.operationalInputTokens - promptOverheadTokens);
-    const totalAvailableChars = Math.max(0, profile.maxInputCharacters - promptOverheadChars);
-    const hasExplicitCodeTarget = /[a-zA-Z0-9_\-./]+\.(?:tsx?|jsx?|mjs|cjs|py|rs|go)\b/i.test(rawQuery);
-    const minCodeChars = hasExplicitCodeTarget
-      ? Math.min(3600, Math.floor(totalAvailableChars * 0.75))
-      : Math.min(3200, Math.floor(totalAvailableChars * 0.65));
-    const minCodeTokens = hasExplicitCodeTarget
-      ? Math.min(1200, Math.floor(totalAvailableTokens * 0.75))
-      : Math.min(1000, Math.floor(totalAvailableTokens * 0.65));
-    const maxAllowedPackagingChars = Math.max(0, totalAvailableChars - minCodeChars);
-    const maxAllowedPackagingTokens = Math.max(0, totalAvailableTokens - minCodeTokens);
-    const effectivePkgChars = Math.min(packagingChars, maxAllowedPackagingChars);
-    const effectivePkgTokens = Math.min(packagingTokens, maxAllowedPackagingTokens);
-    const reservedTokens = budget.reservedTokens ?? (promptOverheadTokens + effectivePkgTokens);
-    const reservedCharacters = budget.reservedCharacters ?? (promptOverheadChars + effectivePkgChars);
+    const reservedTokens = budget.reservedTokens ?? promptOverheadTokens;
+    const reservedCharacters = budget.reservedCharacters ?? promptOverheadChars;
     const availableTokens = Math.max(0, profile.operationalInputTokens - reservedTokens);
     const availableCharsCeiling = Math.max(0, profile.maxInputCharacters - reservedCharacters);
     const availableCharsTokens = Math.floor(availableTokens * 3.0);

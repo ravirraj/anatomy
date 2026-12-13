@@ -1,7 +1,8 @@
 import type { QAResult } from "@/app/(workspace)/analyses/[id]/actions";
 import type { ManifestFile } from "@/lib/ai/citations";
 import { MODELS, tracingStatus } from "@/lib/ai/client";
-import { computeEvidenceLimits, formatRetrievedContext } from "@/lib/ai/retrieval";
+import { formatRetrievedContext } from "@/lib/ai/retrieval";
+import { resolveQuestionEvidenceBudget } from "../ai/retrieval-model.ts";
 import { retrieveWithCoverageLoop } from "@/lib/ai/retrieval-loop";
 import { INSUFFICIENT_EVIDENCE_ANSWER, answerQuestion, verifySavedQuestionAnswer } from "@/lib/ai/tasks";
 import { allowedAnalysisPaths } from "@/lib/analysis/context";
@@ -132,17 +133,12 @@ export async function answerRepositoryQuestion(analysisId: string, question: str
     //    category the coverage evaluation could not establish. No model call.
     observer.onActivity?.({ type: "stage", stage: "searching" });
     failedAt = "retrieval";
-    const evidenceLimits = computeEvidenceLimits({ model: MODELS.question }, trimmed);
+    const evidenceBudget = resolveQuestionEvidenceBudget(MODELS.question, trimmed);
     const semantic = semanticEnabled ? createSemanticRequest(db, publication, trimmed, {
       provider: queryEmbeddingProvider, assertCaller, signal: observer.signal,
       metric: (name, value) => { metrics[name] = (metrics[name] ?? 0) + value; observer.onMetric?.(name, value); },
     }) : undefined;
-    const loop = await retrieveWithCoverageLoop(db, analysisId, trimmed, {
-      model: MODELS.question,
-      // Leave room for original line prefixes in the formatted evidence.
-      maxCharacters: Math.floor(evidenceLimits.maxCharacters * 0.8),
-      maxTokens: Math.floor(evidenceLimits.maxTokens * 0.75),
-    }, {
+    const loop = await retrieveWithCoverageLoop(db, analysisId, trimmed, evidenceBudget, {
       publication, semantics, semantic, observer: { ...observer, onMetric: (name, value) => { metrics[name] = value; observer.onMetric?.(name, value); } },
       validatedScope: validatedInputs ? digestQaInput([session.userId, publication.organizationId, validatedInputs]) : undefined
     });

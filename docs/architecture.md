@@ -1,5 +1,16 @@
 # Architecture
 
+Stage R3 (2026-12-13): model capacity/output resolves through the existing budget
+module. `resolveQuestionEvidenceBudget` supplies one optional package-target envelope
+to lexical/hybrid selection and focused coverage. Prompt reservations exclude
+packaging; selection/merge own its single package charge. Whole source/API blocks
+remain bound by character/token/file/window caps. Task presentation checks actual
+numbered strings, retains unnumbered input if needed and asserts the final prompt
+before dispatch. Early and generation cache identities include effective profile/
+output/package caps; semantic bypass and deterministic factual routing remain.
+No R1 ranking/graph or R2 registration change.
+[Budget ownership and examples](STAGER3_MODEL_BUDGET_IMPLEMENTATION.md).
+
 Stage R2 (2026-12-13): production retrieval remains the R1 flow below. An offline,
 unregistered selector uses typed independent occurrences, hash-bound enclosing
 declaration packets, grouped presentation cost and monotonic focused additions.

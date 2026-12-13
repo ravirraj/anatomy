@@ -40,6 +40,33 @@ export const DEFAULT_UNKNOWN_MAX_INPUT_CHARACTERS = 13_500; // 4,500 * 3.0 = 13,
 export const MIN_INPUT_HEADROOM_TOKENS = 1_000;
 export const SAFETY_HEADROOM_PERCENT = 0.15; // 15% safety headroom margin for verified large profiles
 
+// Application guardrails, not claims about any provider's capacity.
+export const MAX_CONFIGURED_CONTEXT_TOKENS = 2_097_152;
+export const MAX_CONFIGURED_OUTPUT_TOKENS = 131_072;
+export const MAX_CONFIGURED_EVIDENCE_TOKENS = 131_072;
+
+function configuredInteger(env: Record<string, string | undefined>, key: string, maximum: number): number | undefined {
+  const raw = env[key]?.trim();
+  if (!raw) return undefined;
+  const value = Number(raw);
+  if (!/^\d+$/.test(raw) || !Number.isSafeInteger(value) || value <= 0 || value > maximum) {
+    throw new Error(`[AI Configuration Error] Invalid ${key}. Must be a positive integer no greater than ${maximum}.`);
+  }
+  return value;
+}
+
+/** Unnumbered package target; absent means preserve the legacy allocation path. */
+export function parseEvidenceTarget(env: Record<string, string | undefined> = process.env): number | undefined {
+  return configuredInteger(env, "AI_EVIDENCE_TARGET_TOKENS", MAX_CONFIGURED_EVIDENCE_TOKENS);
+}
+
+/** Exact model AND trusted provider identity. Separate input maximum is unknown. */
+export function providerModelLimits(model: string, baseUrl?: string) {
+  const known = Object.hasOwn(KNOWN_MODEL_LIMITS, model) ? KNOWN_MODEL_LIMITS[model] : undefined;
+  if (!known || !(known.provider === "openai" ? isOpenAiDirectHost(baseUrl) : isOpenRouterHost(baseUrl))) return null;
+  return { contextWindowTokens: known.contextWindow, maxInputTokens: null, maxOutputTokens: known.maxOutput };
+}
+
 export type ModelContextProfile = {
   /** Model identifier passed to provider */
   model: string;
@@ -137,33 +164,9 @@ export function parseContextLimits(env: Record<string, string | undefined> = pro
   maxOutputTokens: number;
   isCustomConfigured: boolean;
 } {
-  let contextWindowTokens: number | undefined;
-  let maxOutputTokens: number | undefined;
-  let isCustomConfigured = false;
-
-  const rawWindow = env.AI_CONTEXT_WINDOW_TOKENS?.trim();
-  if (rawWindow !== undefined && rawWindow !== "") {
-    const parsed = Number(rawWindow);
-    if (!Number.isInteger(parsed) || parsed <= 0) {
-      throw new Error(
-        `[AI Configuration Error] Invalid AI_CONTEXT_WINDOW_TOKENS="${env.AI_CONTEXT_WINDOW_TOKENS}". Must be a positive integer.`
-      );
-    }
-    contextWindowTokens = parsed;
-    isCustomConfigured = true;
-  }
-
-  const rawOutput = env.AI_MAX_OUTPUT_TOKENS?.trim();
-  if (rawOutput !== undefined && rawOutput !== "") {
-    const parsed = Number(rawOutput);
-    if (!Number.isInteger(parsed) || parsed <= 0) {
-      throw new Error(
-        `[AI Configuration Error] Invalid AI_MAX_OUTPUT_TOKENS="${env.AI_MAX_OUTPUT_TOKENS}". Must be a positive integer.`
-      );
-    }
-    maxOutputTokens = parsed;
-    isCustomConfigured = true;
-  }
+  let contextWindowTokens = configuredInteger(env, "AI_CONTEXT_WINDOW_TOKENS", MAX_CONFIGURED_CONTEXT_TOKENS);
+  let maxOutputTokens = configuredInteger(env, "AI_MAX_OUTPUT_TOKENS", MAX_CONFIGURED_OUTPUT_TOKENS);
+  const isCustomConfigured = contextWindowTokens !== undefined || maxOutputTokens !== undefined;
 
   // Derive defaults when only one or neither is set:
   if (contextWindowTokens === undefined) {
@@ -175,9 +178,10 @@ export function parseContextLimits(env: Record<string, string | undefined> = pro
   }
 
   // Enforce mutual invariant: output cannot starve input headroom
-  if (maxOutputTokens > contextWindowTokens - MIN_INPUT_HEADROOM_TOKENS) {
+  const safety = Math.max(100, Math.floor(contextWindowTokens * SAFETY_HEADROOM_PERCENT));
+  if (maxOutputTokens > contextWindowTokens - safety - MIN_INPUT_HEADROOM_TOKENS) {
     throw new Error(
-      `[AI Configuration Error] Invariant violation: AI_MAX_OUTPUT_TOKENS (${maxOutputTokens}) leaves insufficient headroom for AI_CONTEXT_WINDOW_TOKENS (${contextWindowTokens}). Must leave at least ${MIN_INPUT_HEADROOM_TOKENS} tokens for prompt input.`
+      `[AI Configuration Error] Invariant violation: AI_MAX_OUTPUT_TOKENS (${maxOutputTokens}) leaves insufficient headroom for AI_CONTEXT_WINDOW_TOKENS (${contextWindowTokens}). Must leave at least ${MIN_INPUT_HEADROOM_TOKENS} prompt tokens after ${safety} safety tokens.`
     );
   }
 
@@ -232,6 +236,10 @@ export function resolveModelProfile(
 
   // Check env configuration overrides first
   const { contextWindowTokens: envWindow, maxOutputTokens: envOutput, isCustomConfigured } = parseContextLimits(env);
+  const supported = providerModelLimits(model, baseUrl);
+  if (isCustomConfigured && supported && (envWindow > supported.contextWindowTokens || envOutput > supported.maxOutputTokens)) {
+    throw new Error("[AI Configuration Error] Explicit context/output allocation exceeds the known limits for this model and provider.");
+  }
 
   let verified = false;
   let contextWindow = envWindow;

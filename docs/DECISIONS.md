@@ -1,5 +1,16 @@
 # Decisions ledger
 
+Stage R3 (2026-12-13): retain one explicit context/output mechanism and add only
+`AI_EVIDENCE_TARGET_TOKENS` for the complete unnumbered package. Separate known
+provider capacity from operator assertions and operational reserves; unknown
+supported input/output remains unknown. Preserve fallback and absent-target service
+reserves. Configured targets use bounded intersections plus actual final prompt
+preflight; numbering falls back intact when necessary. Packaging belongs to the
+package ledger once, with complete metadata blocks. Version packaging cache policy
+and key generation by effective profile/provider/caps, canonicalizing equivalent
+configuration. No profile aliases, automatic model migration or R2 adoption.
+[Contract, accounting and verification](STAGER3_MODEL_BUDGET_IMPLEMENTATION.md).
+
 Stage R2 (2026-12-13): keep occurrence identity separate from presentation. The
 offline primary groups verified declaration context before applying slot/cost caps,
 uses one marginal utility/rendered-cost decision and an add-only focused merge.

@@ -1,5 +1,14 @@
 # Roadmap
 
+Stage R3 (2026-12-13): production model-profile/evidence-budget correction is
+implemented over committed R2 `0992285`, reviewable/uncommitted. One optional
+unnumbered package target, validated explicit context/output, single packaging
+charge and effective cache isolation retain final payload guards and R1 selection.
+Default frozen behavior and explicit R0-2048 payloads match; required gates pass.
+No semantic quality promotion or R2 adoption. Stop; next is authenticated application
+testing with actual developer questions, after review/explicit commit decision.
+[Configuration, measurements and readiness](STAGER3_MODEL_BUDGET_IMPLEMENTATION.md).
+
 Stage R2 (2026-12-13): one declaration-packet/rendered-cost policy is implemented
 offline over committed R1 `542d9b4`. Matched current/2048 diagnostics show actual
 final-evidence gains and material regressions; retain experimentally and keep R1
