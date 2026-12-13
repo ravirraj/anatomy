@@ -309,8 +309,8 @@ function categoryEval(
   );
   const findingReason = evaluation.concepts[0]!.categories.find((c) => c.status === "found")!.reason;
   check(
-    findingReason.includes("source text in") && findingReason.includes(`establishes the "`),
-    "found reasons name the files and provenance that establish the category",
+    findingReason.includes("source text in") && findingReason.includes(`matches vocabulary for the "`) && findingReason.includes("implementation behavior is unverified"),
+    "found reasons report vocabulary and provenance without claiming implementation verification",
     `found reason wrong: ${findingReason}`,
   );
 }

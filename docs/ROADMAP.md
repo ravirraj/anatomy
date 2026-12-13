@@ -1,5 +1,19 @@
 # Roadmap
 
+Focused runtime-quality recovery (2026-12-13), baseline 76d1721: real p-limit
+evidence loss is corrected and replayed through final numbered packaging at the
+unchanged R3 target. R1 remains production; R2 stays offline. Full gates pass;
+frozen breadth tradeoffs and the separate behavioral coverage limitation remain
+explicit. Uncommitted, no inference calls, no Stage 4. Running app image is not
+updated by this diagnostic. [Results and next boundary](RETRIEVAL_EVIDENCE_RECOVERY.md).
+
+Provider follow-up (2026-12-13), baseline `76d1721`: configured Flash also times out
+on Windows native; separately approved Flash Lite succeeds on Windows native, Docker
+native and Docker compatible streaming. User approved a question-model-only local
+configuration change; running app now uses Flash Lite with unchanged R3 budgets.
+Provider transport ready for one user-run authenticated Q&A test. Older blocked
+notes below are historical; Stage 4 remains stopped. [Evidence](RUNTIME_RECOVERY.md).
+
 Runtime recovery (2026-12-13), after committed R3 `5625cae`: Docker profile injection
 and literal-loopback dev assets fixed in the running container. Provider generation
 remains blocked: SDK/raw HTTPS controls receive no headers before the unchanged

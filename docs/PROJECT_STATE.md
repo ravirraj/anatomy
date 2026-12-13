@@ -1,5 +1,56 @@
 # Project state
 
+## Current — real retrieval evidence recovery (2026-12-13)
+
+Verified feat/hybrid-graph-rag at 76d1721. Five existing provider-recovery document
+changes were preserved; scoped production fix, fixture/tests and this report are
+uncommitted. No commits/pushes. The first successful authenticated p-limit answer
+had insufficient implementation; read-only replay confirmed the evidence loss.
+
+The exact sealed revision now retains every required implementation region through
+final numbered packaging at the unchanged 2048 target. Verified owners, bounded
+cores, soft diversity priority, enriched appendix reservation/priority eviction and
+standalone/type-test classification are implemented in the existing R1 path.
+R2 remains offline. [Complete before/after evidence and limitations](RETRIEVAL_EVIDENCE_RECOVERY.md).
+
+Full tests, typecheck, budget tests, lint (0 errors/54 warnings), build and packaging
+checks pass. Ten existing frozen controls pass guards, with documented breadth
+tradeoffs; no global answer-quality parity claim. Behavioral coverage remains
+lexical and synthesis still labels found hits verified; this is explicitly deferred
+under section F, not presented as fixed. No model/prompt/deadline/env changes,
+generation/embedding inference, reindex or existing-publication writes.
+
+The container still runs its prior image; changed modules were used only in an
+isolated read-only diagnostic process. Exact next task: review this patch and the
+separate coverage limitation; rebuild/recreate the reviewed app before a separately
+authorized authenticated Q&A attempt. Stop here; Stage 4 stays stopped. Older
+current/blocked entries below are historical.
+
+## Current — provider-path follow-up (2026-12-13)
+
+Verified baseline `76d1721`, initially clean; previous recovery changes are committed.
+Older blocked/uncommitted notes below are historical. User requested a small provider
+investigation; Stage 4 remains stopped. No production-code changes.
+
+Four individually approved, one-attempt/32-token/45-second probes: configured Flash
+on Windows native also stalls with no headers; Flash Lite succeeds on Windows
+native (815 ms), Docker native (1337 ms), and Docker existing compatible streaming
+client (922 ms; first token 914 ms). This isolates a working alternative and disproves
+Docker/SDK/compatibility as necessary causes of the original stall. Exact original
+provider cause remains unconfirmed. User's Free-tier project view shows prior RPM
+pressure; 28-day peaks do not establish current remaining quota.
+
+After those controls the user separately approved changing only AI_MODEL_QUESTION
+in both private env files to gemini-3.5-flash-lite and recreating only the app. Running
+Next confirms that model, unchanged R3 32768/1500/2048 budgets, semantic false and
+fallback false. Explain/classify, credentials and other env lines preserved. No
+generation after the configuration change; provider probes stop here.
+
+Provider path is ready for a user-run authenticated Q&A attempt; no full application
+answer-quality/citation acceptance claimed. Explain's earlier model is not recovered
+by this question-only change. [Evidence, quota limits and next task](RUNTIME_RECOVERY.md).
+No commit/push. Exact next task: one authenticated Q&A attempt; no Stage 4 expansion.
+
 ## Active work — runtime recovery after authenticated failure (2026-12-13)
 
 Verified `feat/hybrid-graph-rag` at `5625cae`, committed R3, initially clean; older

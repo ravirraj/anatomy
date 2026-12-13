@@ -9,7 +9,7 @@
 
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { estimateCodeTokens, estimateProseTokens } from "../lib/ai/budget.ts";
+import { estimateCodeTokens } from "../lib/ai/budget.ts";
 import { mergeIterationWindows } from "../lib/ai/retrieval-loop.ts";
 import type { RetrievedWindow } from "../lib/ai/retrieval.ts";
 import { FIXTURES } from "./test-fixtures-shared.ts";
@@ -102,14 +102,11 @@ function mkLoopWindow(overrides: Partial<RetrievedWindow>): RetrievedWindow {
 
 const loopLimits = { maxFiles: 16, maxWindowsPerFile: 2, maxCharacters: 28000, scoreFloor: 50 };
 
-/** Byte-exact mirror of the loop's windowHeaderCost (lib/ai/retrieval-loop.ts). */
-const headerCost = (w: { path: string; contentHash: string; startLine: number; endLine: number }): number =>
-  `--- File: ${w.path} (lines ${w.startLine}-${w.endLine}) [hash: ${w.contentHash}] ---\n`.length + 2;
-
-const servedCostOfLoopWindow = (w: RetrievedWindow): { chars: number; tokens: number } => ({
-  chars: w.text.length + headerCost(w),
-  tokens: estimateCodeTokens(w.text) + estimateProseTokens(w.path) + 15,
-});
+/** Independent rendering oracle, including physical citation prefixes. */
+const renderedLoopWindow = (w: RetrievedWindow): string =>
+  `--- File: ${w.path} (lines ${w.startLine}-${w.endLine}) [hash: ${w.contentHash}] ---\n${w.text.split('\n').map((line,i) => `${w.startLine+i} | ${line}`).join('\n')}\n\n`;
+const headerCost = (w: RetrievedWindow): number => renderedLoopWindow(w).length - w.text.length;
+const servedCostOfLoopWindow = (w: RetrievedWindow) => ({chars:renderedLoopWindow(w).length,tokens:estimateCodeTokens(renderedLoopWindow(w))});
 
 // ── Test 1: distinct-file ranking when multiple windows share a file ────────
 {

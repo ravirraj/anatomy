@@ -1,9 +1,10 @@
-import { estimateCodeTokens, estimateProseTokens } from './budget.ts';
+import { estimateCodeTokens } from './budget.ts';
+import { windowEvidenceCost } from './retrieval-model.ts';
 import { matchConceptsForQuery } from './concepts/mapping.ts';
 import type { ConceptIndex } from './concepts/types.ts';
 import { CATEGORY_AFFILIATION, evaluateCoverage, evaluateCoverageAdaptive, type CoverageEvaluation } from './coverage.ts';
 import type { RetrievalResult, RetrievedWindow } from './retrieval-model.ts';
-import { supportFilePenalty } from './retrieval-windows.ts';
+import { servingPriority, supportFilePenalty } from './retrieval-windows.ts';
 export const CATEGORY_QUERY_WORDS: Record<string, string> = {
   controllers: "controller handler",
   controller: "controller handler",
@@ -95,25 +96,7 @@ function windowOverlaps(a: RetrievedWindow, b: RetrievedWindow): boolean {
  * enforced. The header embeds the full content hash — the template must stay
  * byte-identical to the base pipeline's (Phase 2, B2).
  */
-const windowHeaderCost = (w: {
-  path: string;
-  contentHash: string;
-  startLine: number;
-  endLine: number;
-}): number => `--- File: ${w.path} (lines ${w.startLine}-${w.endLine}) [hash: ${w.contentHash}] ---\n`.length + 2;
-export const windowServingCost = (w: {
-  path: string;
-  contentHash: string;
-  startLine: number;
-  endLine: number;
-  text: string;
-}): {
-  chars: number;
-  tokens: number;
-} => ({
-  chars: w.text.length + windowHeaderCost(w),
-  tokens: estimateCodeTokens(w.text) + estimateProseTokens(w.path) + 15,
-});
+export const windowServingCost = windowEvidenceCost;
 export function mergeIterationWindows(current: {
   windows: RetrievedWindow[];
   totalCharacters: number;
@@ -188,10 +171,11 @@ export function mergeIterationWindows(current: {
   const appendixCostOf = (w: {
     path: string;
     startLine: number;
+    omitApiSurface?: boolean;
   }): {
     chars: number;
     tokens: number;
-  } => w.startLine === 1 && appendixOf !== undefined ? appendixOf(w) : { chars: 0, tokens: 0 };
+  } => w.startLine === 1 && !w.omitApiSurface && appendixOf !== undefined ? appendixOf(w) : { chars: 0, tokens: 0 };
   const servedCostOf = (w: {
     path: string;
     contentHash: string;
@@ -215,7 +199,7 @@ export function mergeIterationWindows(current: {
   // figures are preserved, never re-added (no double counting).
   let ledgerCharacters = current.renderedCharacters
     ?? totalCharacters
-    + windows.reduce((acc, w) => acc + windowHeaderCost(w) + appendixCostOf(w).chars, 0);
+    + windows.reduce((acc, w) => acc + windowServingCost(w).chars - w.text.length + appendixCostOf(w).chars, 0);
   // Same convention for tokens: either the caller's ledger (base.totalTokens
   // already counts header and appendix serving tokens) or the consistent
   // sum of the windows' served token costs — never a raw-characters heuristic
@@ -301,6 +285,8 @@ export function mergeIterationWindows(current: {
               fileBest.set(w.fileId, w.score);
           }
           for (const [fid, best] of fileBest) {
+            if (windows.some(w => w.fileId === fid && w.executableOwner && servingPriority(cand, w) >= 0))
+              continue;
             if (options.protectedFiles?.has(fid))
               continue;
             if (best >= cand.score - margin)
@@ -366,14 +352,14 @@ export function mergeIterationWindows(current: {
         // header text and the line-1 appendix the final prompt attaches — so
         // the fitting slice plus its served overhead stays inside the
         // remaining budget.
-        const overheadChars = windowHeaderCost(finalCand) + appendixCostOf(finalCand).chars;
-        const overheadTokens = estimateProseTokens(finalCand.path) + 15 + appendixCostOf(finalCand).tokens;
+        const appendix = appendixCostOf(finalCand);
         const lines = cand.text.split("\n");
         let accum = "";
         let lineCount = 0;
         for (let i = 0;i < lines.length;i++) {
           const next = lineCount === 0 ? lines[i]! : accum + "\n" + lines[i]!;
-          if (next.length + overheadChars > remainingChars || estimateCodeTokens(next) + overheadTokens > remainingTokens)
+          const cost = windowServingCost({ ...cand, text: next, endLine: cand.startLine + i });
+          if (cost.chars + appendix.chars > remainingChars || cost.tokens + appendix.tokens > remainingTokens)
             break;
           accum = next;
           lineCount++;
@@ -384,6 +370,10 @@ export function mergeIterationWindows(current: {
             endLine: cand.startLine + lineCount - 1,
             text: accum,
           };
+          if (cand.executableOwner && (finalCand.startLine > cand.executableOwner.startLine || finalCand.endLine < cand.executableOwner.endLine)) {
+            rejectedBudget += 1;
+            continue;
+          }
           // The re-headered slice must still fit as served (the header text
           // changes with the recomputed line range; the line-1 appendix cost
           // is unchanged — the slice still contains line 1); otherwise

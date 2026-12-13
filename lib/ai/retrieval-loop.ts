@@ -275,11 +275,12 @@ export async function retrieveWithCoverageLoop(db: Db, analysisId: string, rawQu
   }
   const appendixOf = (w: {
     path: string;
+    omitApiSurface?: boolean;
   }): {
     chars: number;
     tokens: number;
   } => {
-    const syms = symbolKnowledge.get(w.path);
+    const syms = w.omitApiSurface ? undefined : symbolKnowledge.get(w.path);
     if (!syms || syms.length === 0)
       return { chars: 0, tokens: 0 };
     const block = formatApiSurfaceFor(syms);

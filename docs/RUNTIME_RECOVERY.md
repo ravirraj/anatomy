@@ -1,5 +1,108 @@
 # Authenticated application runtime recovery
 
+## Follow-up — provider path verified with approved question model
+
+2026-12-13, committed baseline `76d1721`, initially clean. The blocked-state report
+below is historical. **The provider transport is now verified and the running app
+uses the separately approved `gemini-3.5-flash-lite` question model. Ready for one
+user-run authenticated Q&A attempt; no full-Q&A success or quality acceptance is
+claimed. Stage 4 has not started.**
+
+Kept this investigation to four individually approved generation requests. Each
+used fixed `Reply OK` input, a 32-token output cap, the existing 45-second deadline,
+one attempt and no retries. No repository source was transmitted. The two probes
+from the earlier investigation are separate historical observations.
+
+| Diagnostic in this follow-up | Headers | First token | Total / outcome |
+| --- | ---: | ---: | --- |
+| Windows native, configured `gemini-3.5-flash`, nonstreaming | None | Not streaming | 45,004 ms; deadline |
+| Windows native, `gemini-3.5-flash-lite`, nonstreaming | 813 ms | Not streaming | 815 ms; HTTP 200, STOP, `OK` |
+| Docker native, Flash Lite, nonstreaming | 1,336 ms | Not streaming | 1,337 ms; HTTP 200, STOP, `OK` |
+| Docker existing AI client, Flash Lite, OpenAI-compatible streaming | 902 ms | 914 ms | 922 ms; HTTP 200, stop, `OK` |
+
+The Windows configured-model request connected TCP in 78 ms, verified TLS in
+128 ms and locally flushed at 129 ms, then received no headers. Together with the
+previous Docker compatible SDK/raw-HTTPS failures, this reproduces the stall without
+Docker or the compatibility endpoint as necessary causes. A read-only Windows
+model list succeeded in 317 ms and listed both question-model candidates with
+`generateContent` support. Successful Flash Lite controls demonstrate working
+Windows and Docker native paths and Anatomy’s existing compatible streaming client.
+No further generation requests were made after these controls.
+
+**Isolation limit:** failure is associated with the original Flash model/project
+generation path in these observations. Model identity/existence and metadata access
+do not establish generation availability. No HTTP quota/access error arrived from
+the stalled request, so the exact internal provider cause remains unconfirmed.
+Do not label a general Docker networking, SDK, retrieval or prompt failure from it.
+
+### Project access and quota evidence
+
+No local Cloud SDK login, OAuth/ADC credential or project ID was available to query
+Cloud quota APIs. The user inspected AI Studio for the key's **Default Gemini
+Project**, confirmed **Free tier**, and supplied this snapshot:
+
+| Model | 28-day peak RPM / limit | Peak TPM / limit | Peak RPD / limit |
+| --- | ---: | ---: | ---: |
+| Gemini 3.6 Flash | 7 / 5 | 33.57K / 250K | 18 / 20 |
+| Gemini 3.5 Flash Lite | 17 / 15 | 52.64K / 250K | 71 / 500 |
+
+AI Studio displayed a reached-rate-limit warning. These are **28-day peak** figures,
+not live remaining-quota counters. They establish prior RPM-limit pressure but do
+not prove that the particular hanging request was quota-rejected. No billing
+upgrade or quota modification was performed. Google documents project-scoped
+limits and the authenticated active-limit view in its
+[rate-limit guide](https://aistudio.google.com/docs/rate-limits).
+
+Google's [deprecation notes](https://aistudio.google.com/docs/deprecations#gemini-3-models)
+say `gemini-3.5-flash` routes to `gemini-3.6-flash`; the old API identifier is not
+described as shut down. That explains the differing UI label without establishing
+the timeout cause. Flash Lite is listed by the actual key, has generation support,
+and [current pricing](https://aistudio.google.com/docs/pricing#gemini-3.5-flash-lite)
+documents free-tier text input/output. Public eligibility is not a guarantee of
+remaining project quota or equivalent answer quality.
+
+### Approved change and running state
+
+After both Docker controls succeeded, the user separately approved changing **only
+`AI_MODEL_QUESTION`** in `.env.local` and `.env.docker.local` to
+`gemini-3.5-flash-lite`, followed by app-only recreation. Every other environment
+line was preserved, including credentials. No extra generation request was included
+in that configuration approval. Production source, Compose defaults, prompts,
+retrieval, embedding settings, model deadlines and sampling behavior are unchanged.
+
+Actual Next process after recreation:
+
+| Setting | Value |
+| --- | --- |
+| Question model | `gemini-3.5-flash-lite` |
+| Explain model, unchanged | `gemini-3.5-flash` |
+| Classify model, unchanged | `gemini-3.5-flash-lite` |
+| Provider | Existing Gemini OpenAI-compatible endpoint |
+| Context / output / evidence | 32,768 / 1,500 / 2,048 |
+| Semantic queries / fallback | false / false |
+| Operational input / safety | 26,353 / 4,915 tokens |
+| Evidence envelope | 6,144 characters / 2,048 ledger tokens |
+
+Only the app was recreated; data services and runtime volume are preserved. The
+container is healthy. Generation was not repeated after applying the configuration;
+the prior approved Docker request already verified this selected model through the
+existing client. Full application prompt size, citations and answer quality still
+need the user's authenticated Q&A test. Explain retains its earlier model and is
+not covered by this question-model recovery.
+
+After the approved environment change, full 62-command tests, typecheck, lint
+(zero errors / 53 existing warnings), budget checks, production build, artifact
+isolation, documentation links and whitespace checks passed. Production-code and
+unrelated-environment integrity checks passed; six data-service IDs were preserved.
+
+Probe manifests, secret-free timing records, quota snapshot, environment-change
+integrity and runtime readback are in the
+[small external evidence directory](C:/Users/thorfinn/.codex/visualizations/2026/12/12/01a2694e-1c33-77c2-aca8-e3aa2204fd9b/provider-path-host).
+No new framework, benchmark, dependency or architecture change. No production code
+or deadline change, no automatic model migration and no commit/push. Stop provider
+probes here; next is one authenticated Q&A attempt using the selected free-tier
+question model. Stage 4 remains stopped.
+
 2026-12-13. Baseline `5625cae` on `feat/hybrid-graph-rag`, initially clean.
 **Runtime configuration and development-origin fixes are verified. Provider-backed
 Q&A remains blocked by a reproduced generation-response stall. Stage 4 has not

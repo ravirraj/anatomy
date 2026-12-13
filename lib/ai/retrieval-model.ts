@@ -214,6 +214,7 @@ export type SemanticOccurrenceReference = {
   extent: import('../semantic/types.ts').Span;
 };
 export type TargetWindow = {
+  executableOwner?: import('./retrieval-owner.ts').ExecutableOwner;
   fusionRank?: number;
   semanticCore?: {
     startLine: number;
@@ -262,6 +263,9 @@ export type TargetWindow = {
   coreEnd?: number;
 };
 export type RetrievedWindow = {
+  /** Optional metadata omitted atomically to retain executable source. */
+  omitApiSurface?: boolean;
+  executableOwner?: TargetWindow['executableOwner'];
   fusionRank?: number;
   semanticCore?: TargetWindow['semanticCore'];
   semanticOccurrences?: SemanticOccurrenceReference[];
@@ -361,7 +365,7 @@ export function formatRetrievedContext(result: RetrievalResult, options?: {
       : win.text;
     let section = `--- File: ${win.path} (lines ${win.startLine}-${win.endLine}) [hash: ${win.contentHash}] ---\n${text}`;
     const syms = symbolsByFile.get(win.path);
-    if (syms && syms.length > 0 && win.startLine === 1) {
+    if (syms && syms.length > 0 && win.startLine === 1 && !win.omitApiSurface) {
       // Append the API surface once, on the first window of the file. The
       // text delegates to `formatApiSurfaceFor`, the same authority every
       // accounting mirror (serving-phase budget check, merge ledger) uses,
@@ -371,6 +375,13 @@ export function formatRetrievedContext(result: RetrievalResult, options?: {
     sections.push(section);
   }
   return sections.join("\n\n");
+}
+/** Conservative rendered cost, including physical citation prefixes and full hash.
+ * Both numbered and plain renderers fit this one shared envelope. */
+export function windowEvidenceCost(w: Pick<RetrievedWindow, 'path' | 'contentHash' | 'startLine' | 'endLine' | 'text'>) {
+  const numbered = w.text.split('\n').map((line, offset) => `${w.startLine + offset} | ${line}`).join('\n');
+  const rendered = `--- File: ${w.path} (lines ${w.startLine}-${w.endLine}) [hash: ${w.contentHash}] ---\n${numbered}\n\n`;
+  return { chars: rendered.length, tokens: estimateCodeTokens(rendered) };
 }
 export type EligibleFile = {
   id: string;

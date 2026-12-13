@@ -1,5 +1,27 @@
 # TODO
 
+## Current — focused real retrieval recovery; stop before generation
+
+- [x] Red/green exact imported p-limit regression and actual sealed replay.
+- [x] Bounded executable owners, implementation allocation, enriched appendix accounting,
+  priority eviction, standalone/type-test classification and cross-file regression.
+- [x] Full local gates and ten existing frozen controls; record changed evidence breadth.
+- [x] Reproduce superficial coverage and document its unchanged synthesis verified mapping.
+- [ ] Separate behavioral coverage contract/design; no broad redesign in this patch.
+- [ ] Review/rebuild the app before separately authorizing authenticated generation.
+
+[Evidence, metrics, limitations and commit readiness](docs/RETRIEVAL_EVIDENCE_RECOVERY.md).
+No commits, pushes, API inference or Stage 4 work. Older current entries are historical.
+
+## Current — provider path ready for authenticated Q&A attempt
+
+Approved Flash Lite controls succeed on Windows native, Docker native and Docker
+compatible streaming. User separately approved changing only AI_MODEL_QUESTION in
+both local env files; running Next now uses gemini-3.5-flash-lite with unchanged
+R3 budgets. Stop generation probes. Next: one user-run authenticated Q&A attempt,
+checking actual answer/citations; Stage 4 stays stopped. Older blocked entries below
+are historical. [Provider evidence and quota caveats](docs/RUNTIME_RECOVERY.md).
+
 ## Current approved work — runtime recovery; Stage 4 stopped
 
 Docker R3 profile and localhost/127 dev assets corrected in the running app. Provider

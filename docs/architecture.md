@@ -1,5 +1,20 @@
 # Architecture
 
+## Verified retrieval evidence recovery (2026-12-13)
+
+The existing R1 discovery path resolves admitted parameter matches through
+retrieval-owner.ts using explicit indexed executable ownership and physical byte/
+line/hash validation. It retains bounded implementation cores, preserving match
+provenance and existing publication authority. Allocation permits those stronger
+cores ahead of weaker breadth preferences. Existing enriched symbols are loaded
+before admission; all live appendices and numbered headers/source/package costs
+share the original caps. Overflow evicts by retained priority. Optional appendix
+omission travels with the served window so iterative symbol reload cannot restore
+unreserved metadata. The existing early-cache retrieval version changes with this
+packing policy; generation-cache payload identity remains intact. No parser, IR, schema, embedding or R2-selector changes.
+Coverage is still lexical; its found-to-verified synthesis mapping remains a
+separate limitation. [Replay and validation](RETRIEVAL_EVIDENCE_RECOVERY.md).
+
 Stage R3 (2026-12-13): model capacity/output resolves through the existing budget
 module. `resolveQuestionEvidenceBudget` supplies one optional package-target envelope
 to lexical/hybrid selection and focused coverage. Prompt reservations exclude

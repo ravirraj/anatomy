@@ -1,14 +1,14 @@
 import { readComplete } from '../analysis/load.ts';
 import { withinQuestionPublication } from '../analysis/question-publication.ts';
 import type { BackfillDeps } from '../content/read.ts';
-import { estimateCodeTokens, estimateProseTokens, resolveModelProfile } from './budget.ts';
+import { estimateCodeTokens, resolveModelProfile } from './budget.ts';
 import { resolveBaseUrl } from './client.ts';
 import { fusionPriority } from './hybrid-fusion.ts';
 import { formatPackagingEvidence, loadPackagingEvidence } from './packaging.ts';
 import type { QuestionPlan } from './planner.ts';
 import { QUESTION_SYSTEM } from './prompts.ts';
-import { computeEvidenceLimits, DEFAULT_BUDGET, formatApiSurfaceFor, mapSymbolCandidateRow, type CandidateTrace, type Db, type RetrievalBudget, type RetrievalQuery, type RetrievalResult, type RetrievalSource, type RetrievedWindow, type TargetWindow } from './retrieval-model.ts';
-import { effectiveScore, servingPriority } from './retrieval-windows.ts';
+import { windowEvidenceCost, computeEvidenceLimits, DEFAULT_BUDGET, formatApiSurfaceFor, mapSymbolCandidateRow, type CandidateTrace, type Db, type RetrievalBudget, type RetrievalQuery, type RetrievalResult, type RetrievalSource, type RetrievedWindow, type TargetWindow } from './retrieval-model.ts';
+import { effectiveScore, evictLowestPriorityWindow, servingPriority } from './retrieval-windows.ts';
 /**
  * Serving-layer displacement margin. Within-margin score differences are
  * dominated by corroboration bonuses (+4/+8 per corroborating strategy,
@@ -74,21 +74,27 @@ export async function selectEvidence(db: Db, query: RetrievalQuery, budget: Retr
   }
   // Packaging only enters the package if it fits cleanly within the available evidence budget.
   const pkgChars = packagingText.length;
-  const pkgTokens = estimateCodeTokens(packagingText);
+  const pkgTokens = estimateCodeTokens(packagingText ? packagingText + '\n\n' : '');
   const includePackaging = packagingText !== "" && pkgChars + 2 <= limits.maxCharacters && pkgTokens <= limits.maxTokens && (profile ? limits.reservedCharacters <= profile.maxInputCharacters : true);
   const effectivePackagingText = includePackaging ? packagingText : "";
-  const { retrievedWindows, includedFilesMap, currentCharacters, currentTokens, rawCodeCharacters: allocatedCodeCharacters } = await allocateEvidence(orderedForBudget, plan, readWindow, { limits, apiBlockByPath, effectivePackagingText, pkgChars, pkgTokens }, trace);
+  // Read the actual enriched rows before admission, using the same scoped,
+  // request-cached query as before. Discovery rows omit appendix signatures.
+  const candidateFiles = new Map(mergedWindows.map(w => [w.fileId, {
+    fileId: w.fileId, path: w.path, contentHash: w.contentHash, totalLines: w.totalLines,
+  }]));
+  const candidateSymbols = await loadSelectedSymbols(db, analysisId, publication, readMetadata, candidateFiles);
+  for (const file of candidateFiles.values())
+    apiBlockByPath.set(file.path, formatApiSurfaceFor(candidateSymbols.filter(s => s.fileId === file.fileId)));
+  const omittedApiPaths = new Set<string>();
+  const { retrievedWindows, includedFilesMap, currentCharacters, currentTokens, rawCodeCharacters: allocatedCodeCharacters } = await allocateEvidence(orderedForBudget, plan, readWindow, { limits, apiBlockByPath, omittedApiPaths, effectivePackagingText, pkgChars, pkgTokens }, trace);
   let rawCodeCharacters = allocatedCodeCharacters;
-  let retrievedSymbols = await loadSelectedSymbols(db, analysisId, publication, readMetadata, includedFilesMap);
+  let retrievedSymbols = candidateSymbols.filter(s => includedFilesMap.has(s.fileId) && !omittedApiPaths.has(s.path));
   // Calculate API surface footprint and verify total evidence bounds.
   // The per-file appendix itself is precomputed above (apiBlockByPath) from
   // the same symbol rows; here it is attached to line-1 windows of the final
   // package, which is why every serving-phase budget check reserves it.
   // Enrichment may add signatures/documentation absent from the discovery rows.
   // Final accounting must use exactly the symbols the renderer will receive.
-  for (const file of includedFilesMap.values()) {
-    apiBlockByPath.set(file.path, formatApiSurfaceFor(retrievedSymbols.filter(sym => sym.path === file.path)));
-  }
   const getApiSurfaceBlock = (path: string): string => apiBlockByPath.get(path) ?? "";
   let totalEvidenceChars = currentCharacters;
   let totalEvidenceTokens = currentTokens;
@@ -102,14 +108,13 @@ export async function selectEvidence(db: Db, query: RetrievalQuery, budget: Retr
     }
   }
   // Post-retrieval compaction: If API surface pushes total evidence beyond the operational budget,
-  // atomically drop lowest-scoring candidate windows from the tail until the prompt budget is satisfied.
+  // atomically evict by retained priority, independent of serving array position.
   // Original whole-window line bounds are strictly preserved (no partial line truncations).
   while (retrievedWindows.length > 0 &&
     (totalEvidenceChars > limits.maxCharacters || totalEvidenceTokens > limits.maxTokens)) {
-    const dropped = retrievedWindows.pop()!;
-    const headerCost = headerCostOf(dropped.path, dropped.contentHash, dropped.startLine, dropped.endLine);
-    const droppedChars = dropped.text.length + headerCost;
-    const droppedTokens = estimateCodeTokens(dropped.text) + estimateProseTokens(dropped.path) + 15;
+    const dropped = evictLowestPriorityWindow(retrievedWindows);
+    trace('rejected', [dropped!], 'final-package-budget');
+    const { chars: droppedChars, tokens: droppedTokens } = windowEvidenceCost(dropped);
     totalEvidenceChars -= droppedChars;
     totalEvidenceTokens -= droppedTokens;
     rawCodeCharacters -= dropped.text.length;
@@ -230,6 +235,14 @@ function orderEvidenceWindows(mergedWindows: TargetWindow[], plan: QuestionPlan,
     orderedForBudget.push(win);
   }
   orderedForBudget.push(...available, ...extras);
+  // Diversity is a soft preference: a verified executable core may cross
+  // weaker supporting candidates, including when it is a second file window.
+  // Preserve ordinary breadth and all higher-priority explicit/fusion evidence.
+  for (const owner of orderedForBudget.filter(w => w.executableOwner)) {
+    const from = orderedForBudget.indexOf(owner);
+    const to = orderedForBudget.findIndex((w, i) => i < from && servingPriority(owner, w) < 0);
+    if (to >= 0) { orderedForBudget.splice(from, 1); orderedForBudget.splice(to, 0, owner); }
+  }
   trace('ordered', orderedForBudget);
   if (process.env.RETRIEVAL_DEBUG) {
     for (const [i, win] of orderedForBudget.slice(0, Number(process.env.RETRIEVAL_DEBUG) || 30).entries()) {
@@ -242,11 +255,12 @@ function orderEvidenceWindows(mergedWindows: TargetWindow[], plan: QuestionPlan,
 async function allocateEvidence(orderedForBudget: TargetWindow[], plan: QuestionPlan, readWindow: RetrievalSource['readWindow'], bounds: {
   limits: ReturnType<typeof computeEvidenceLimits>;
   apiBlockByPath: Map<string, string>;
+  omittedApiPaths: Set<string>;
   effectivePackagingText: string;
   pkgChars: number;
   pkgTokens: number;
 }, trace: CandidateTrace) {
-  const { limits, apiBlockByPath, effectivePackagingText, pkgChars, pkgTokens } = bounds;
+  const { limits, apiBlockByPath, omittedApiPaths, effectivePackagingText, pkgChars, pkgTokens } = bounds;
   const retrievedWindows: RetrievedWindow[] = [];
   const includedFilesMap = new Map<string, {
     fileId: string;
@@ -286,10 +300,7 @@ async function allocateEvidence(orderedForBudget: TargetWindow[], plan: Question
   const windowCostOf = (path: string, contentHash: string, startLine: number, endLine: number, text: string): {
     chars: number;
     tokens: number;
-  } => ({
-    chars: text.length + headerCostOf(path, contentHash, startLine, endLine),
-    tokens: estimateCodeTokens(text) + estimateProseTokens(path) + 15,
-  });
+  } => windowEvidenceCost({ path, contentHash, startLine, endLine, text });
   // Appendix overhead the final prompt attaches to any window containing
   // line 1. Ledger costs count window text and header only; fit checks
   // charge this overhead on top, so the total the prompt sees is exactly
@@ -303,6 +314,10 @@ async function allocateEvidence(orderedForBudget: TargetWindow[], plan: Question
     const block = apiBlockByPath.get(path) ?? "";
     return block ? { chars: block.length, tokens: estimateCodeTokens(block) } : { chars: 0, tokens: 0 };
   };
+  const servedAppendices = () => retrievedWindows.reduce((sum, w) => {
+    const cost = apiBlockCostOf(w.path, w.startLine);
+    return { chars: sum.chars + cost.chars, tokens: sum.tokens + cost.tokens };
+  }, { chars: 0, tokens: 0 });
   // Packaging shares the evidence envelope with source windows. Reserve its
   // separator too; the renderer omits it only when no source window survives.
   let currentCharacters = effectivePackagingText ? pkgChars + 2 : 0;
@@ -333,6 +348,7 @@ async function allocateEvidence(orderedForBudget: TargetWindow[], plan: Question
       });
     }
     retrievedWindows.push({
+      ...(omittedApiPaths.has(candidate.path) ? { omitApiSurface: true } : {}),
       fileId: candidate.fileId,
       path: candidate.path,
       contentHash: candidate.contentHash,
@@ -349,6 +365,7 @@ async function allocateEvidence(orderedForBudget: TargetWindow[], plan: Question
       ...(candidate.semanticOccurrences ? { semanticOccurrences: candidate.semanticOccurrences } : {}),
       ...(candidate.fusionRank !== undefined ? { fusionRank: candidate.fusionRank } : {}),
       ...(candidate.semanticCore ? { semanticCore: candidate.semanticCore } : {}),
+      ...(candidate.executableOwner ? { executableOwner: candidate.executableOwner } : {}),
       provenance: candidate.provenance,
     });
     trace('served', [retrievedWindows[retrievedWindows.length - 1]]);
@@ -420,23 +437,35 @@ async function allocateEvidence(orderedForBudget: TargetWindow[], plan: Question
       trace('costed', [{ ...win, text }]);
       // Allocate verified direct cores before spending remaining budget on
       // surrounding context. Existing pad expansion runs after core admission.
-      const preferred = win.semanticCore ? coreWindowWithin(win, text) : null;
+      const preferred = win.semanticCore || win.executableOwner ? coreWindowWithin(win, text) : null;
       if (preferred) {
         const cost = windowCostOf(win.path, win.contentHash, preferred.startLine, preferred.endLine, preferred.text);
-        const block = apiBlockCostOf(win.path, preferred.startLine);
-        if (currentCharacters + cost.chars + block.chars <= limits.maxCharacters && currentTokens + cost.tokens + block.tokens <= limits.maxTokens) {
+        let block = apiBlockCostOf(win.path, preferred.startLine);
+        // Optional API metadata cannot make an otherwise fitting verified
+        // implementation core unavailable. Omit the complete appendix, never
+        // trim source or a metadata row. The renderer receives the same choice.
+        if (win.executableOwner && block.chars > 0
+          && currentCharacters + servedAppendices().chars + cost.chars <= limits.maxCharacters
+          && currentTokens + servedAppendices().tokens + cost.tokens <= limits.maxTokens
+          && (currentCharacters + servedAppendices().chars + cost.chars + block.chars > limits.maxCharacters
+            || currentTokens + servedAppendices().tokens + cost.tokens + block.tokens > limits.maxTokens)) {
+          apiBlockByPath.set(win.path, ''); omittedApiPaths.add(win.path);
+          block = { chars: 0, tokens: 0 };
+          trace('costed', [win], 'optional-api-surface-omitted');
+        }
+        if (currentCharacters + servedAppendices().chars + cost.chars + block.chars <= limits.maxCharacters && currentTokens + servedAppendices().tokens + cost.tokens + block.tokens <= limits.maxTokens) {
           serveWindow(win, preferred.startLine, preferred.endLine, preferred.text, text);
           continue;
         }
       }
       const candidateCost = windowCostOf(win.path, win.contentHash, win.startLine, win.endLine, text);
-      if (currentCharacters + candidateCost.chars <= limits.maxCharacters &&
-        currentTokens + candidateCost.tokens <= limits.maxTokens) {
+      if (currentCharacters + servedAppendices().chars + candidateCost.chars + apiBlockCostOf(win.path, win.startLine).chars <= limits.maxCharacters &&
+        currentTokens + servedAppendices().tokens + candidateCost.tokens + apiBlockCostOf(win.path, win.startLine).tokens <= limits.maxTokens) {
         serveWindow(win, win.startLine, win.endLine, text, text);
         continue;
       }
-      const remainingChars = limits.maxCharacters - currentCharacters;
-      const remainingTokens = limits.maxTokens - currentTokens;
+      const remainingChars = limits.maxCharacters - currentCharacters - servedAppendices().chars;
+      const remainingTokens = limits.maxTokens - currentTokens - servedAppendices().tokens;
       const core = coreWindowWithin(win, text);
       if (core) {
         const coreCost = windowCostOf(win.path, win.contentHash, core.startLine, core.endLine, core.text);
@@ -559,6 +588,7 @@ async function allocateEvidence(orderedForBudget: TargetWindow[], plan: Question
           if (plan.intent === "cli-execution" && (w.path.startsWith("cli/") || w.path.includes("/cli/") || w.path.includes("/bin/"))) {
             return false;
           }
+          if (w.executableOwner && servingPriority(miss, w) >= 0) return false;
           const wEff = effectiveScore({ score: w.score, path: w.path });
           if (miss.fusionRank !== undefined || w.fusionRank !== undefined)
             return fusionPriority(miss, w) < 0;
@@ -731,13 +761,13 @@ async function allocateEvidence(orderedForBudget: TargetWindow[], plan: Question
             if (text === null)
               continue;
             const candidateCost = windowCostOf(win.path, win.contentHash, win.startLine, win.endLine, text);
-            if (currentCharacters + candidateCost.chars <= limits.maxCharacters &&
-              currentTokens + candidateCost.tokens <= limits.maxTokens) {
+            if (currentCharacters + servedAppendices().chars + candidateCost.chars + apiBlockCostOf(win.path, win.startLine).chars <= limits.maxCharacters &&
+              currentTokens + servedAppendices().tokens + candidateCost.tokens + apiBlockCostOf(win.path, win.startLine).tokens <= limits.maxTokens) {
               serveWindow(win, win.startLine, win.endLine, text, text);
               continue;
             }
-            const remainingChars = limits.maxCharacters - currentCharacters;
-            const remainingTokens = limits.maxTokens - currentTokens;
+            const remainingChars = limits.maxCharacters - currentCharacters - servedAppendices().chars;
+            const remainingTokens = limits.maxTokens - currentTokens - servedAppendices().tokens;
             const core = coreWindowWithin(win, text);
             if (core) {
               const coreCost = windowCostOf(win.path, win.contentHash, core.startLine, core.endLine, core.text);
@@ -761,7 +791,7 @@ async function allocateEvidence(orderedForBudget: TargetWindow[], plan: Question
 }
 async function loadSelectedSymbols(db: Db, analysisId: string, publication: BackfillDeps['publication'], readMetadata: RetrievalSource['readMetadata'], includedFilesMap: Map<string, RetrievalResult['files'][number]>) {
   // Enriched symbol/API surface for the retrieved files (Phase 2). Loaded
-  // after budget selection so only retrieved files pay the query cost.
+  // before budget selection so admission reserves the actual enriched appendix.
   let retrievedSymbols: RetrievalResult["symbols"] = [];
   const retrievedFileIds = [...includedFilesMap.keys()];
   if (retrievedFileIds.length > 0) {
@@ -800,4 +830,3 @@ async function loadSelectedSymbols(db: Db, analysisId: string, publication: Back
   }
   return retrievedSymbols;
 }
-const headerCostOf = (path: string, contentHash: string, startLine: number, endLine: number): number => `--- File: ${path} (lines ${startLine}-${endLine}) [hash: ${contentHash}] ---\n`.length + 2;

@@ -127,7 +127,7 @@ test("nonempty packaging is charged exactly once alongside complete windows", as
   const budget = resolveQuestionEvidenceBudget("local", f.query.rawQuery, { ...compatible, AI_BASE_URL: local });
   const result = await selectEvidence(f.db, f.query, budget, f.source, { mergedWindows: f.windows, apiBlockByPath: new Map(), hasExplicitFileMatch: false }, () => {});
   assert.equal(result.packaging, packaging); assert(result.windows.length > 0);
-  const rendered = formatRetrievedContext(result);
+  const rendered = formatRetrievedContext(result, { numberLines: true });
   assert(result.renderedCharacters! >= rendered.length);
   assert(result.renderedCharacters! - rendered.length <= 2);
   assert(result.renderedCharacters! <= budget.maxCharacters);

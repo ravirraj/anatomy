@@ -5,7 +5,7 @@
 // Phase 3/4 engine plus the loop's targeted passes, merging and stopping.
 
 import { createHash } from "node:crypto";
-import { estimateCodeTokens, estimateProseTokens } from "../lib/ai/budget.ts";
+import { estimateCodeTokens } from "../lib/ai/budget.ts";
 import { sliceLines } from "../lib/content/read.ts";
 import { computeGoldYieldTrace } from "./eval-golden-qa.ts";
 import {
@@ -156,14 +156,12 @@ check(mk8.added === 0 && mk8.rejectedBudget === 1, "character budget enforced", 
 console.log("");
 console.log("=== 1b. mergeIterationWindows: atomic replacement ===");
 
-// Serving-cost mirroring of lib/ai/retrieval.ts's headerCostOf: every window
-// occupies its header-inclusive character cost and its code + prose + 15
-// token cost. The merge must budget candidates by these figures. The header
-// embeds the full content hash, byte-identical to the base pipeline (B2).
-const servingTokens = (w: RetrievedWindow): number =>
-  estimateCodeTokens(w.text) + estimateProseTokens(w.path) + 15;
-const servingHeaderLen = (w: { path: string; contentHash: string; startLine: number; endLine: number }): number =>
-  `--- File: ${w.path} (lines ${w.startLine}-${w.endLine}) [hash: ${w.contentHash}] ---\n`.length + 2;
+// Independent serialization oracle: numbered citations and the full hash are
+// part of every serving cost, including iterative merges.
+const servingText = (w: RetrievedWindow): string =>
+  `--- File: ${w.path} (lines ${w.startLine}-${w.endLine}) [hash: ${w.contentHash}] ---\n${w.text.split('\n').map((line, i) => `${w.startLine + i} | ${line}`).join('\n')}\n\n`;
+const servingTokens = (w: RetrievedWindow): number => estimateCodeTokens(servingText(w));
+const servingHeaderLen = (w: RetrievedWindow): number => servingText(w).length - w.text.length;
 const mkDuplicate = (win: RetrievedWindow): RetrievedWindow => ({ ...win });
 // When the merge receives a token ledger (as the real pipeline passes
 // base.totalTokens down), the ledger already contains the existing windows'
@@ -1733,8 +1731,8 @@ console.log("=== 11. Phase 3B.2 integration: multi-pass provenance (add, then re
     return sliced;
   };
   const mpHash = (id: string): string => createHash("sha256").update(mpTexts.get(id)!).digest("hex");
-  const mpHeaderLen = (id: string, path: string, startLine: number, endLine: number): number =>
-    `--- File: ${path} (lines ${startLine}-${endLine}) [hash: ${mpHash(id)}] ---\n`.length + 2;
+  const mpWindow = (id: string, path: string, startLine: number, endLine: number): RetrievedWindow =>
+    mkWindow({ fileId: id, path, contentHash: mpHash(id), startLine, endLine, text: mpText(id, startLine, endLine) });
   const mpAppendix = (id: string): string => {
     const spec = mpSpecs.find((s) => s.id === id)!;
     const exported = spec.symbols.filter(([, , exported]) => exported);
@@ -1745,12 +1743,11 @@ console.log("=== 11. Phase 3B.2 integration: multi-pass provenance (add, then re
   const mpCostR = (id: string, path: string, startLine: number, endLine: number): number => {
     const text = mpText(id, startLine, endLine);
     const appendix = startLine === 1 ? mpAppendix(id) : "";
-    return text.length + mpHeaderLen(id, path, startLine, endLine) + appendix.length;
+    return text.length + servingHeaderLen(mpWindow(id, path, startLine, endLine)) + appendix.length;
   };
   const mpCostT = (id: string, path: string, startLine: number, endLine: number): number => {
-    const text = mpText(id, startLine, endLine);
     const appendix = startLine === 1 ? mpAppendix(id) : "";
-    return estimateCodeTokens(text) + estimateProseTokens(path) + 15 + (appendix ? estimateCodeTokens(appendix) : 0);
+    return servingTokens(mpWindow(id, path, startLine, endLine)) + (appendix ? estimateCodeTokens(appendix) : 0);
   };
 
   const multi = buildMock("loop_multi",
@@ -1763,11 +1760,15 @@ console.log("=== 11. Phase 3B.2 integration: multi-pass provenance (add, then re
       text: (n: number) => (n === spec.customLine ? spec.customText : null),
     })));
 
+  // This synthetic cap fits either three-window package, but not all four.
+  // Production's 2048-token cap stays unchanged.
+  const mpCosts = mpSpecs.map(spec => mpCostR(spec.id, spec.path, 1, 50));
+  const mpCap = Math.max(mpCosts[0]! + mpCosts[1]! + mpCosts[2]!, mpCosts[0]! + mpCosts[2]! + mpCosts[3]!) + 150;
   const loop = await retrieveWithCoverageLoop(
     multi.db as unknown as Db,
     "loop_multi",
     "How does the upload SDK work in this repo?",
-    { adaptive: false, maxCharacters: 2800, maxTokens: 4000 },
+    { adaptive: false, maxCharacters: mpCap, maxTokens: 4000 },
   );
 
   const keyOf = (w: { fileId: string; startLine: number; endLine: number }): string =>
@@ -1921,7 +1922,7 @@ console.log("=== 11. Phase 3B.2 integration: multi-pass provenance (add, then re
       "the ledger chain holds across consecutive passes (before_k = after_(k-1))",
     );
     check(
-      pass3.remainingCharacters === 2800 - (rA + rB + rC) && pass3.remainingTokens === 4000 - (tA + tB + tC),
+      pass3.remainingCharacters === mpCap - (rA + rB + rC) && pass3.remainingTokens === 4000 - (tA + tB + tC),
       "remaining budget figures are limits minus the after-ledger",
       `remaining: ${pass3.remainingCharacters}/${pass3.remainingTokens}`,
     );

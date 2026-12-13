@@ -11,6 +11,7 @@ import type { EligibleFiles } from './retrieval-model.ts';
 import { type CandidateTrace, type Db, formatApiSurfaceFor, mapSymbolCandidateRow, type RetrievalBudget, type RetrievalQuery, type RetrievalResult, type RetrievalSource, type TargetWindow } from './retrieval-model.ts';
 import { ENTRY_POINT_PATTERNS, EXPLICIT_HTTP_METHODS, FRONTEND_ROLES, GENERIC_PENALTY, identifierSubtokens, isOnboardingQuery, KIND_PENALTY, MAX_ENTRY_SEEDS, queryAsksForEntryPoints, ROLE_HINTS, ROUTE_METHOD_MISMATCH_PENALTY, sameFamily, STOP_WORDS, type TokenVariant, tokenVariants } from './retrieval-query.ts';
 import { effectiveScore } from './retrieval-windows.ts';
+import { resolveExecutableOwner } from './retrieval-owner.ts';
 /** Discover eligible lexical/declaration/semantic seeds; never select served evidence. */
 export async function discoverCandidates(db: Db, query: RetrievalQuery, budget: RetrievalBudget, source: RetrievalSource, semantics: SemanticFactsV1 | undefined, observer: QAObserver, trace: CandidateTrace, semantic?: SemanticRequest) {
   const { analysisId, rawQuery, tokens, plan } = query;
@@ -548,15 +549,19 @@ async function discoverSymbolSeeds(db: Db, query: RetrievalQuery, matching: Disc
       if (!tokens.some(token => domainTokens.has(token) && (name === token || parts.includes(token))))
         continue;
       for (const site of declaration.origin.sites) {
-        const source = sources.get(site.extent.source);
-        const file = source && byPath.get(source.path);
+        const semanticSource = sources.get(site.extent.source);
+        const file = semanticSource && byPath.get(semanticSource.path);
         const line = (site.name ?? site.extent).start.line;
         const key = JSON.stringify([file?.id, declaration.name, line]);
-        if (!file || file.hash !== source?.sha256 || line < 1 || line > file.lines || seen.has(key))
+        if (!file || file.hash !== semanticSource?.sha256 || line < 1 || line > file.lines || seen.has(key))
           continue;
+        const owner = declaration.kind === 'parameter' && source.readContent ? resolveExecutableOwner(semantics, declaration, site.extent,
+          await source.readMetadata(`owner-source:${file.id}:${file.hash}`, async () =>
+            await source.readContent!({ fileId: file.id, path: file.path, contentHash: file.hash }) ?? '').catch(() => '') ) : undefined;
         declarationRows.push({
           file_id: file.id, name: declaration.name, kind: declaration.kind, line,
           exported: declaration.exported === true, semantic: true,
+          ...(owner ? { executableOwner: owner } : {}),
         });
         seen.add(key);
         if (declarationRows.length >= 32)
@@ -660,14 +665,15 @@ async function discoverSymbolSeeds(db: Db, query: RetrievalQuery, matching: Disc
         const isCliFile = plan.intent === "cli-execution" && (file.path.startsWith("cli/") || file.path.includes("/cli/") || file.role === "cli" || file.path.includes("/bin/"));
         const padBefore = isCliFile ? 5 : 15;
         const padAfter = isCliFile ? 20 : 25;
-        const startLine = Math.max(1, sym.line - padBefore);
+        const owner = row.executableOwner as TargetWindow['executableOwner'];
+        const startLine = Math.max(1, (owner?.startLine ?? sym.line) - padBefore);
         // The matched evidence core: the symbol's own span, clamped to the
         // file. Whole-span conservation is a serving invariant — a window
         // can compact toward the core but never split or omit it.
         const coreEnd = typeof sym.end_line === "number" && sym.end_line > sym.line
           ? Math.min(sym.end_line, file.lines)
           : Math.min(file.lines, sym.line);
-        const endLine = Math.min(file.lines, Math.max(sym.line + padAfter, coreEnd));
+        const endLine = Math.min(file.lines, Math.max(sym.line + padAfter, coreEnd, owner?.endLine ?? 0));
         seedWindows.push({
           fileId: file.id,
           path: file.path,
@@ -679,8 +685,9 @@ async function discoverSymbolSeeds(db: Db, query: RetrievalQuery, matching: Disc
           strategies: ["symbol"],
           ...(semantic && tokens.includes(sym.name.toLowerCase()) && explicitSymbolAnchor(rawQuery, sym.name) ? { exactAnchor: true } : {}),
           reason: `${row.semantic ? "indexed declaration" : "symbol"} "${sym.name}" (${sym.kind}) matches token "${matchedToken}"${genericOnly ? " (generic verb only, demoted)" : ""}`,
-          coreStart: sym.line,
-          coreEnd,
+          coreStart: owner?.startLine ?? sym.line,
+          coreEnd: owner?.endLine ?? coreEnd,
+          ...(owner ? { executableOwner: owner } : {}),
         });
       }
     }

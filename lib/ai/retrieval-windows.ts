@@ -15,7 +15,7 @@ export function supportFilePenalty(path: string): number {
   let penalty = 0;
   if (segments.some((s) => s === "test" || s === "tests" || s === "__tests__" || s === "spec" || s === "specs" || s === "docs" || s === "doc"))
     penalty += 15;
-  if (/\.(test|spec)\.[a-z]+$/.test(filename))
+  if (/\.(test|spec)\.[a-z]+$/.test(filename) || /^(test|spec)\.[cm]?[jt]sx?$/.test(filename) || /(?:^|\.)test-d\.[cm]?tsx?$/.test(filename))
     penalty += 15;
   if (/\.(config|conf)\.[a-z]+$/.test(filename))
     penalty += 10;
@@ -87,6 +87,7 @@ export function mergeCandidateWindows(windows: TargetWindow[]): TargetWindow[] {
           strategies,
           ...((current.fusionRank !== undefined || next.fusionRank !== undefined) ? { fusionRank: Math.min(current.fusionRank ?? Infinity, next.fusionRank ?? Infinity) } : {}),
           ...((current.semanticCore || next.semanticCore) ? { semanticCore: [current.semanticCore, next.semanticCore].filter(c => c !== undefined).sort((a, b) => a.rank - b.rank)[0] } : {}),
+          ...((current.executableOwner || next.executableOwner) ? { executableOwner: current.executableOwner ?? next.executableOwner } : {}),
           ...((current.semanticOccurrences || next.semanticOccurrences) ? { semanticOccurrences: [...new Map([...(current.semanticOccurrences ?? []), ...(next.semanticOccurrences ?? [])].map(o => [o.chunkId, o])).values()] } : {}),
           provenance,
           ...core,
@@ -107,3 +108,9 @@ export function mergeCandidateWindows(windows: TargetWindow[]): TargetWindow[] {
 /** Existing serving order; discovery and rescue retain their distinct comparisons. */
 export const servingPriority = (a: TargetWindow, b: TargetWindow): number => Number(b.strategies?.includes('explicit-path') ?? false) - Number(a.strategies?.includes('explicit-path') ?? false)
   || fusionPriority(a, b) || effectiveScore(b) - effectiveScore(a) || a.path.localeCompare(b.path);
+
+/** Final overflow recovery must use retained priority, never serving position. */
+export function evictLowestPriorityWindow<T extends TargetWindow>(windows: T[]): T {
+  const weakest = windows.reduce((worst, w, i, all) => servingPriority(w, all[worst]!) >= 0 ? i : worst, 0);
+  return windows.splice(weakest, 1)[0]!;
+}

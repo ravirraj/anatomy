@@ -1,5 +1,25 @@
 # Decisions ledger
 
+Real evidence recovery (2026-12-13): use existing indexed parameter ownership plus
+verified physical source to retain a bounded implementation prefix (80 lines/2400
+characters, complete child boundary where possible). Ambiguity falls back; no
+parser/IR/schema/index or R2-policy adoption. Soft breadth cannot demote a stronger
+verified owner core behind weaker support. Reserve actual enriched appendices before
+admission and share numbered source/header/package costs across the existing caps;
+evict by retained priority. Bump the existing retrieval cache identity for this packing
+change so the old insufficient answer cannot mask it; no data deletion. Optional appendices may be omitted atomically while a
+verified core survives, and that choice persists through symbol reload. Coverage
+remains vocabulary-based; do not claim behavioral proof. Its synthesis mapping
+requires separate review under section F. [Evidence and tradeoffs](RETRIEVAL_EVIDENCE_RECOVERY.md).
+
+Provider follow-up (2026-12-13): after a configured-model Windows native timeout,
+four bounded, individually approved controls establish Flash Lite generation on
+host/Docker/native/compatible paths. User separately approved only the local Q&A
+model change to gemini-3.5-flash-lite. Keep other task models, R3 budgets, provider
+ownership and deadline unchanged. Peak quota warnings do not prove a timeout cause;
+successful controls do not establish full-answer quality. Stop probes; authenticated
+Q&A is next, without starting Stage 4. [Evidence and scope](RUNTIME_RECOVERY.md).
+
 Runtime recovery (2026-12-13): keep Docker's dedicated `.env.docker.local` explicit;
 wire optional R3 target/semantic keys through Compose instead of loading host secrets
 into images or adding another configuration system. Recreate only the app for this

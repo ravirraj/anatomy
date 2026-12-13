@@ -1,5 +1,15 @@
 # Feature catalogue
 
+### Real retrieval evidence recovery — implemented, uncommitted (2026-12-13)
+
+The real sealed p-limit scheduling implementation survives the complete R1 retrieval
+and numbered packaging pipeline at the unchanged R3 evidence target. Bounded
+verified executable owners, implementation priority, enriched appendix reservation,
+priority eviction and standalone/type-test classification have focused regressions.
+Explicit tests and cross-file questions remain retrievable. Behavioral coverage
+verification is still deferred; frozen evidence breadth changes are documented.
+No authenticated generation acceptance is claimed. [Results](RETRIEVAL_EVIDENCE_RECOVERY.md).
+
 ### Stage R3 — explicit model/evidence budgets (2026-12-13)
 
 Implemented optional `AI_EVIDENCE_TARGET_TOKENS`, independent of configured model
