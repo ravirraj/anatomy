@@ -15,6 +15,11 @@ if(!command||command==='--help'){
  const [dataDirectory,questionFile,directory]=argv.slice(1,4);assert(dataDirectory&&questionFile&&directory);assert(!existsSync(path.join(directory,'plan.json')),'Use a new evaluation directory');mkdirSync(directory,{recursive:true});
  const configuration=read(option('--configuration','')),manifest=read(path.join(dataDirectory,'manifest.json')),spec=read(questionFile),root=path.resolve(option('--root',process.cwd()));
  const sourceFiles=['lib/analysis/answer-question.ts','lib/ai/retrieval.ts','lib/ai/retrieval-loop.ts','lib/ai/hybrid-fusion.ts','lib/ai/planner.ts','lib/ai/deterministic.ts','lib/ai/prompts.ts','lib/ai/tasks.ts','lib/ai/client.ts','lib/ai/budget.ts','lib/embeddings/query.ts','lib/embeddings/query-owner.ts','lib/embeddings/model-manifest.ts','lib/analysis/question-publication.ts','lib/content/read.ts'];
+ // Refactoring must not leave stage implementations outside a new policy freeze.
+ sourceFiles.push('lib/ai/retrieval-model.ts','lib/ai/retrieval-query.ts','lib/ai/retrieval-windows.ts',
+  'lib/ai/retrieval-source.ts','lib/ai/retrieval-discovery.ts','lib/ai/retrieval-expansion.ts',
+  'lib/ai/retrieval-evidence.ts','lib/ai/retrieval-coverage.ts','lib/analysis/qa-request.ts',
+  'lib/ai/packaging.ts','lib/ai/concepts/discovery.ts','lib/ai/concepts/mapping.ts','lib/qa/retrieval-trace.ts');
  const instrumentation=['scripts/qa-performance-harness.mjs','scripts/embedding-lexical-evaluation.mjs','scripts/hybrid-quality-answer-worker.mjs','scripts/hybrid-quality-answers.mjs'];
  const freeze={baseline:execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'}).trim(),evaluationRevision:option('--revision','r0'),generation:configuration.generation,embedding:configuration.embedding,embeddingSpace:manifest.spaceId,hashes:Object.fromEntries(sourceFiles.map(f=>[f,sha(path.join(root,f))])),instrumentationHashes:Object.fromEntries(instrumentation.map(f=>[f,sha(path.join(root,f))])),createdAt:new Date().toISOString()};
  const freezeFile=path.resolve(directory,'policy-freeze.json');write(freezeFile,freeze);

@@ -1,5 +1,46 @@
 # Project state
 
+## Active work — Stage R1 architecture refactor (2026-12-13, uncommitted)
+
+Git reverified `feat/hybrid-graph-rag` at `a7ac98e`, committed R0; its older
+uncommitted/next-task notes below are historical. Initial tree clean. Approved
+Stage R1 request: behavior-preserving refactoring only. Gravitas deep / dependency /
+impact / no delegation. No commit/push, API calls, dependencies, schema, model,
+budget, prompt, ranking/core, graph, allocator-policy or activation-default changes.
+
+Retrieval is now a 52-line orchestration function over explicit discovery,
+expansion, source-access and evidence-selection boundaries, with shared contracts,
+query vocabulary and window comparisons. Coverage separates pure atomic merge,
+coverage/affiliation policy and focused collection; it retains ordered loop state.
+Q&A separates request/cache policy, early cache verification, deterministic source
+lookup and grounded prompt input while retaining caller/publication/error/generation
+boundaries. Prior public entry points and the single early cache remain available.
+Typed diagnostic stages/candidates replace arbitrary record payloads. Lexical and
+semantic cores, fusion ranks, tie breaks and thresholds remain distinct/unchanged.
+
+Ten frozen Stage 3D observations match baseline exactly: ordered candidates,
+source windows, full selected prompts, pass/replacement decisions, events and
+DB/provider/route counts. Timings only are excluded. Twenty-five helper ASTs and
+public retrieval exports match. Full 60-command suite, typecheck, lint (0 errors /
+53 existing warnings), 330 budgets and build (3 existing tracing warnings) pass.
+Final isolation: 13 traces without optional model/native assets, quality files or
+the two formerly leaked shared harnesses; relocated parser assets pass. Details,
+failures corrected and final checks: [R1 report](STAGER1_ARCHITECTURE_REFACTOR.md).
+
+Two explicit tooling/packaging corrections accompany extraction: new evaluation
+freezes include extracted modules, and narrow trace exclusions remove known offline
+helpers. Both have red/green evidence. No historical artifacts/commands are deleted.
+Structured fallback notes remain final-only rather than provisional deltas; the
+new characterization passes against old and new source. RPC casts/shallow external
+validation are documented unchanged, not silently tightened.
+
+External `stager1` artifacts contain baseline archive, exact captures, validation
+logs, contract/structure/ledger and complete review patch. Local settings preserved.
+Merge/commit-ready for user review within this refactor's engineering scope; no
+answer-quality promotion or authenticated app/SQL acceptance claim. Exact next
+task: user review/explicit commit decision. Stage R2, RPC correction, streaming
+correction and budget/profile changes require separate scope. Stop here.
+
 ## Active work — Stage R0 context budget audit (2026-12-13)
 
 Git verified `feat/hybrid-graph-rag` at `55ed672`, committed Stage 3D; its earlier

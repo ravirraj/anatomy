@@ -1,5 +1,14 @@
 # Feature catalogue
 
+### Stage R1 — behavior-preserving architecture refactor (2026-12-13)
+
+Internal retrieval, coverage and Q&A responsibilities have explicit boundaries,
+with precise diagnostic types and existing public entry points. Exact frozen
+service outputs and full local gates pass; new evaluation freezes cover stages
+and known offline harness leaks are excluded from deployment traces. No feature,
+ranking, prompt, budget, model or default change and no quality promotion.
+[Architecture and validation](STAGER1_ARCHITECTURE_REFACTOR.md).
+
 ### Stage 3D — actual generation evaluation, experimental quality (2026-12-12)
 
 Opt-in frozen, paired evaluation uses the existing Q&A service with actual Gemini

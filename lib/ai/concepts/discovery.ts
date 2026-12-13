@@ -25,7 +25,7 @@
  */
 
 import { createHash } from "node:crypto";
-import { identifierSubtokens } from "../retrieval.ts";
+import { identifierSubtokens } from "../retrieval-query.ts";
 import type {
   ConceptEvidence,
   ConceptEvidenceKind,

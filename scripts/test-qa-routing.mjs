@@ -192,5 +192,22 @@ try {
     const stop = new AbortController(); stop.abort();
     await assert.rejects(answerIndexedQuestion({ kind: "symbol", name: "compute" }, facts, read, stop.signal));
   });
+  await check("structured fallback keeps its existing final-only note and cached event behavior", async () => {
+    const question = "What is the resolved version of dependency AuthService?";
+    const deltas = [];
+    const fresh = await h.ask(question, { onDelta: text => deltas.push(text) });
+    assert.equal(fresh.result.ok, true);
+    assert.equal(fresh.result.cached, false);
+    assert.equal(fresh.providerCalls, 1);
+    assert.ok(deltas.length > 0);
+    const note = "Resolved dependency versions are not indexed. Declared ranges do not establish locked or installed versions.";
+    assert.equal(fresh.result.body, `${note}\n\n${deltas.join("")}`);
+    const cachedDeltas = [];
+    const cached = await h.ask(question, { onDelta: text => cachedDeltas.push(text) });
+    assert.equal(cached.result.cached, true);
+    assert.equal(cached.result.body, fresh.result.body);
+    assert.equal(cached.providerCalls, 0);
+    assert.deepEqual(cachedDeltas, []);
+  });
   h.log(`Stage 2 routing: ${passed} checks passed`);
 } finally { h.close(); }

@@ -1,5 +1,15 @@
 # Roadmap
 
+Stage R1 (2026-12-13): behavior-preserving architecture refactor over committed
+R0 `a7ac98e`, reviewable/uncommitted. Explicit retrieval stages, coverage policy/
+merge/focused collection and Q&A cache/lookup/input phases replace intertwined
+orchestration. Ten frozen service observations, 25 unchanged helper ASTs and all
+required gates pass; build isolation also removes two known offline helper leaks.
+New evaluation freezes cover extracted code. Ranking, cores, budgets, prompts,
+source/auth/cache/default contracts remain unchanged. Keep hybrid experimental;
+review before any commit or separately approved Stage R2.
+[Architecture, equivalence and readiness](STAGER1_ARCHITECTURE_REFACTOR.md).
+
 Stage R0 (2026-12-13): one diagnostic context-budget comparison completed over
 the committed Stage 3D checkpoint `55ed672`. Fallback/long-prompt accounting
 explains the small evidence cap; larger context partially improves overlap,

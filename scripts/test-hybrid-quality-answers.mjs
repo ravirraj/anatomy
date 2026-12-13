@@ -26,9 +26,11 @@ test('evaluation plans balance order, strip labels and block unauthorized or sta
   assert.deepEqual(plan.jobs.map(j=>j.mode),['lexical','hybrid','hybrid','lexical']);assert.equal(plan.maxGenerationRequests,12);
   for(const job of plan.jobs){const raw=await readFile(job.jobFile,'utf8');assert(!raw.includes('NEVER_FORWARD'));assert.deepEqual(Object.keys(JSON.parse(raw).question).sort(),['id','q']);}
   assert.notEqual(spawnSync(process.execPath,[cli,'run',out,'--execute-live'],{env}).status,0);
-  const freeze=JSON.parse(await readFile(plan.freezeFile)),original=freeze.hashes['lib/ai/retrieval.ts'];freeze.hashes['lib/ai/retrieval.ts']='0'.repeat(64);await writeFile(plan.freezeFile,JSON.stringify(freeze));
+  const freeze=JSON.parse(await readFile(plan.freezeFile)),stage='lib/ai/retrieval-evidence.ts';
+  assert.match(freeze.hashes[stage]??'',/^[a-f0-9]{64}$/,'Extracted evidence selection must be frozen');
+  const original=freeze.hashes[stage];freeze.hashes[stage]='0'.repeat(64);await writeFile(plan.freezeFile,JSON.stringify(freeze));
   assert.notEqual(spawnSync(process.execPath,[cli,'run',out,'--execute-live'],{env:{...env,STAGE3D_LIVE_GENERATION:'free-tier-authorized'}}).status,0);
-  freeze.hashes['lib/ai/retrieval.ts']=original;await writeFile(plan.freezeFile,JSON.stringify(freeze));
+  freeze.hashes[stage]=original;await writeFile(plan.freezeFile,JSON.stringify(freeze));
   // Synthetic records exercise judging mechanics only; no answer is generated.
   for(const job of plan.jobs)await writeFile(job.output,JSON.stringify({question:'Unscored plumbing record',outcome:{ok:true,body:'Synthetic input to rubric validation',citations:[]},finalSourceWindows:[]}));
   execFileSync(process.execPath,[cli,'judge',out],{env});const mapping=JSON.parse(await readFile(path.join(out,'judge-map.json')));

@@ -1,5 +1,20 @@
 # Decisions ledger
 
+Stage R1 (2026-12-13): keep one production retrieval entry point, but separate
+query vocabulary/contracts, scoped source access, discovery, expansion, evidence
+allocation/enrichment and coverage policy/merge by responsibility. Allocation's
+mutable transaction state remains private; do not introduce a giant shared request
+context. Preserve lexical/semantic core distinctions, score/fusion ranks and every
+existing ordering/threshold/cap. Keep public compatibility exports and one early
+cache singleton. Centralize request cache-mode policy without changing identity.
+
+Require exact stable before/after captures and unchanged algorithm AST evidence.
+New policy freezes must include extracted modules. Exclude confirmed offline
+harness leaks from deployment traces with red/green checks. Preserve the confirmed
+final-only fallback note and existing shallow RPC acceptance until separately
+approved correctness fixes; no covert validation or streaming changes.
+[R1 evidence and remaining debt](STAGER1_ARCHITECTURE_REFACTOR.md).
+
 Stage R0 (2026-12-13): preserve production limits and unknown-model safety.
 One offline budget comparison identifies fallback plus long instructions and
 framing/numbering margins; conditional packaging double reservation is inactive

@@ -16,7 +16,7 @@ import {
   identifierSubtokens,
   isOnboardingQuery,
   tokenVariants,
-} from "./retrieval.ts";
+} from "./retrieval-query.ts";
 import type { ConceptIndex } from "./concepts/types.ts";
 
 export const INTENTS = [

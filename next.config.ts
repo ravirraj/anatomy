@@ -8,7 +8,10 @@ const nextConfig: NextConfig = {
   // Parser path discovery can over-trace repository files. Quality labels and
   // offline evaluation helpers are never serving inputs.
   outputFileTracingExcludes: {
-    "/*": ["./scripts/*hybrid-quality*.mjs", "./scripts/fixtures/hybrid-quality-*.json"],
+    "/*": [
+      "./scripts/*hybrid-quality*.mjs", "./scripts/fixtures/hybrid-quality-*.json",
+      "./scripts/qa-performance-harness.mjs", "./scripts/embedding-lexical-evaluation.mjs",
+    ],
   },
   // Future Node parser workers use module-relative assets. Keep this scope
   // literal and bounded: manifest-derived directory scans over-trace in Turbopack.

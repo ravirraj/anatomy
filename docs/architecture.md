@@ -1,5 +1,24 @@
 # Architecture
 
+Stage R1 (2026-12-13): the existing `retrieveGroundedContext` entry point now
+orchestrates internal discovery, indexed/derived expansion and bounded evidence
+selection. Query vocabulary is independent of the engine and shared directly with
+planner, packaging and concept consumers. Model/result contracts and rendering,
+scoped metadata/source access and existing window comparisons have explicit seams.
+Selection owns its allocation/compaction/rescue maps; only its selected ledger and
+windows reach enrichment/final assembly. No second retrieval engine or allocator.
+
+Coverage keeps request snapshot/provenance/pass state, calling extracted coverage
+policy, focused collection and pure atomic merge. Q&A keeps caller/publication,
+generation/verification and error/metric boundaries, with request/cache policy,
+early-cache verification, factual source lookup and input projection in `qa-request`.
+The early cache is one singleton re-exported at the existing service entry point.
+Diagnostic event types are precise and server opt-in; their payloads are unchanged.
+Public entry points, ranking/cores, source/citation/auth/cache and budget behavior
+are preserved. New evaluation freezes include stages; narrow build exclusions keep
+known shared offline harnesses out of ordinary traces.
+[Dependency diagram, exact equivalence and limits](STAGER1_ARCHITECTURE_REFACTOR.md).
+
 Stage 3D (2026-12-12): production architecture unchanged. Opt-in offline workers
 exercise the existing Q&A service, prompt packing, actual configured generation
 and citation verifier with explicit mock auth/DB and cached verified semantic

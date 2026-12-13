@@ -1,5 +1,16 @@
 # TODO
 
+## Current approved addition — Stage R1 architecture refactor
+
+Implemented and verified the behavior-preserving [R1 refactor](docs/STAGER1_ARCHITECTURE_REFACTOR.md).
+Committed baseline `a7ac98e`; current changes are reviewable/uncommitted. Exact
+frozen outputs and required gates pass. No retrieval quality improvement, ranking,
+core, budget, prompt or semantic default change. New evaluation freezes include
+stages; confirmed offline trace leaks are removed. Preserve final-only structured
+fallback notes and current RPC acceptance; any correction needs separate scope.
+Next: user review/explicit commit decision. Do not begin Stage R2 or budget/profile
+optimization, make external API calls, commit or push automatically.
+
 ## Current approved addition — Stage R0 context budget audit
 
 Completed the single offline comparison and [audit](docs/STAGER0_CONTEXT_BUDGET_AUDIT.md).

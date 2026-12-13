@@ -22,7 +22,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../supabase/database.types.ts";
 import { isManifestFileGrounded, type ManifestFile, type ManifestStatus } from "./citations.ts";
 import { matchWorkspaceGlobs } from "../parser/manifests.ts";
-import { extractQueryTokens, identifierSubtokens, tokenVariants } from "./retrieval.ts";
+import { extractQueryTokens, identifierSubtokens, tokenVariants } from "./retrieval-query.ts";
 
 type Db = SupabaseClient<Database>;
 
