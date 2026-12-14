@@ -64,6 +64,7 @@ type FileRecord = {
   hash: string | null;
   content_status: string;
   organization_id: string;
+  publication_id?: string | null;
   lines: number | null;
   analysis: {
     commit_sha: string | null;
@@ -71,18 +72,11 @@ type FileRecord = {
   } | null;
 };
 
-/**
- * The file's record, under the caller's policies: another organization's
- * file simply isn't there, and nothing undertakes to read it. The record
- * carries the analysed commit and the repository it lives in, for the
- * backfill — with both in hand, content is fetchable from exactly the
- * checkout this analysis parsed, never from a branch someone points at.
- */
 async function resolveFile(db: Db, fileId: string, pin?: QuestionPublication): Promise<FileRecord | null> {
   const query = db
     .from("files")
     .select(
-      "id, path, hash, lines, content_status, organization_id, analysis:analyses(commit_sha, project:projects(repo_owner, repo_name))",
+      "id, path, hash, lines, content_status, organization_id, publication_id, analysis:analyses(commit_sha, project:projects(repo_owner, repo_name))",
     )
     .eq("id", fileId);
   const { data, error } = await (pin
@@ -93,13 +87,6 @@ async function resolveFile(db: Db, fileId: string, pin?: QuestionPublication): P
   return data ?? null;
 }
 
-/**
- * Everything both read functions share, including the backfill. Returns null
- * when there is genuinely no content to serve — a file that isn't in the
- * caller's organization, a file the parser skipped (no hash), a path that
- * GitHub doesn't have at the analysed commit, or (never silently, see
- * below) null when the row's own identity moved while this was working.
- */
 async function loadSource(db: Db, fileId: string, deps: BackfillDeps): Promise<FileSource | null> {
   const file = await resolveFile(db, fileId, deps.publication);
   if (!file) return null;
@@ -111,11 +98,6 @@ async function loadSource(db: Db, fileId: string, deps: BackfillDeps): Promise<F
 
   const text = await sourceOfCheckedRows(db, { ...file, hash }, deps);
   if (text === null) return null;
-  if (deps.publication?.publicationId) {
-    const current = await resolveFile(db, fileId, deps.publication);
-    if (current?.hash !== hash || current.path !== file.path
-      || (current.content_status !== "stored" && current.content_status !== "absent")) return null;
-  }
   // The decode is the parser's own (bytes → utf8), so line N here is the
   // line N the parser recorded, without inventing a second convention.
   return {
@@ -162,19 +144,17 @@ async function sourceOfCheckedRows(db: Db, file: FileRecord & { hash: string }, 
   // The member content policy requires a stored reference, while a managed
   // reference can remain absent after ingestion. This backend read is only
   // reached after resolving the exact pinned file under the member's RLS.
-  const contentDb = deps.publication?.publicationId ? writerFor(deps) : db;
-  const bytes = await getContent(contentDb, file.organization_id, file.hash);
+  const isManaged = Boolean(deps.preserveFileStatus || deps.publication?.publicationId || file.publication_id);
+  const contentDb = isManaged ? writerFor(deps) : db;
+  const bytes = isManaged
+    ? await getCachedOrDb(contentDb, file.organization_id, file.hash, deps)
+    : await getContent(contentDb, file.organization_id, file.hash);
   if (bytes !== null) {
-    // Content is there and verified; the status is bookkeeping. A failure
-    // of bookkeeping would not make the read worse, so a failed update is
-    // warned about — the next read flips it again — never a reason to
-    // reject what was already verified.
-    const outcome = deps.preserveFileStatus || deps.publication?.publicationId ? { state: "done" as const }
+    // Content is there and verified; the status is bookkeeping. Managed
+    // publications never mutate `files.content_status` via legacy writes.
+    const outcome = isManaged ? { state: "done" as const }
       : await flagStored(deps, { id: file.id, organizationId: file.organization_id, hash: file.hash });
     if (outcome.state === "blocked" || outcome.state === "stale" || outcome.state === "vanished") return null;
-    if (deps.cache !== null) {
-      (deps.cache ?? fromCacheSingleton()).set(file.organization_id, file.hash, bytes);
-    }
     return bytesToText(bytes);
   }
   return backfillFromGitHub(db, file, deps);
@@ -217,8 +197,14 @@ async function backfillFromGitHub(db: Db, file: FileRecord & { hash: string }, d
     throw new Error(`putContents reported success but ${file.hash}'s content row is not there`);
   }
 
-  const outcome = deps.preserveFileStatus || deps.publication?.publicationId ? { state: "done" as const }
+  const isManaged = Boolean(deps.preserveFileStatus || deps.publication?.publicationId || file.publication_id);
+  const outcome = isManaged ? { state: "done" as const }
     : await flagStored(deps, { id: file.id, organizationId: file.organization_id, hash: file.hash });
+  if (deps.publication?.publicationId) {
+    const current = await resolveFile(db, file.id, deps.publication);
+    if (current?.hash !== file.hash || current.path !== file.path
+      || (current.content_status !== "stored" && current.content_status !== "absent")) return null;
+  }
   switch (outcome.state) {
     case "done":
     case "failed":
