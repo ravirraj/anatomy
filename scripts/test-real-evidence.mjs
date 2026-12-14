@@ -107,11 +107,39 @@ try {
   const hits=coverage.concepts.flatMap(c=>c.categories).filter(c=>c.status==='found');
   assert(hits.length>0,'negative control still has superficial vocabulary hits');
   for(const c of hits){assert.match(c.reason,/matches vocabulary/);assert.match(c.reason,/implementation behavior is unverified/);assert(!c.reason.includes('establishes'));}
-  // Known separate limitation: synthesis still calls lexical hits "verified".
-  // Capture it explicitly rather than claiming a behavioral coverage redesign.
+  // Test-only vocabulary hits must enter partial, never verified.
+  const testOnly={...result,windows:[['test.js',184,215]].map(([path,startLine,endLine])=>({...shape,path,startLine,endLine,text:fixture.corpus.find(c=>c.path===path).text.split('\n').slice(startLine-1,endLine).join('\n')}))};
+  const testOnlyCov=evaluateCoverage(planQuestion(fixture.question),testOnly);
   const {groundedQuestionInput}=await h.importModule('lib/analysis/qa-request.ts');
-  assert(groundedQuestionInput(fixture.question,'',negative,coverage).coverage.verified.length>0);
-  h.log('Known coverage limitation reproduced: vocabulary hits still enter synthesis verified layers; behavioral coverage redesign deferred.');
+  const testOnlyInput=groundedQuestionInput(fixture.question,'',testOnly,testOnlyCov);
+  assert.equal(testOnlyInput.coverage.verified.length,0,'test-only hits never enter verified');
+  assert(testOnlyInput.coverage.partial.length>0,'test-only hits enter partial');
+  // Packaging overhead (~1500 chars) must not drop the primary implementation file in favor of tests.
+  {
+    const { selectEvidence: selectEv } = await h.importModule('lib/ai/retrieval-evidence.ts');
+    const { createRetrievalSource } = await h.importModule('lib/ai/retrieval-source.ts');
+    const { planQuestion: planQ } = await h.importModule('lib/ai/planner.ts');
+    const pkgQuery = 'How does p-limit schedule queued tasks, enforce the concurrency limit, and continue processing when a task rejects?';
+    const pkgBudget = resolveQuestionEvidenceBudget('gemini-3.5-flash-lite', pkgQuery, {
+      AI_CONTEXT_WINDOW_TOKENS: '32768', AI_MAX_OUTPUT_TOKENS: '1500', AI_EVIDENCE_TARGET_TOKENS: '2048', EMBEDDING_QUERY_ENABLED: 'false',
+    });
+    const { data: dbFiles } = await h.state.db.from('files').select('id, path, hash, lines').eq('analysis_id', 'analysis-a');
+    const byPath = new Map((dbFiles || []).map(f => [f.path, f]));
+    const fImpl = byPath.get('index.js'), fTest = byPath.get('test.js'), fType = byPath.get('index.test-d.ts');
+    const pkgText = Array.from({ length: 20 }, (_, i) => `- dependency-${i}: declared in package.json for p-limit runtime/dev tooling`).join('\n');
+    const src = createRetrievalSource(h.state.db, 'analysis-a', { publication: { organizationId: h.state.orgId, analysisId: 'analysis-a', publicationId: h.state.publication, revision: fixture.revision } }, {});
+    const pkgEvidence = await selectEv(h.state.db, { analysisId: 'analysis-a', rawQuery: pkgQuery, tokens: ['limit', 'schedule', 'queued', 'tasks', 'concurrency', 'rejects'], plan: planQ(pkgQuery) }, { ...pkgBudget, isIterativePass: false }, { ...src, readMetadata: async (k, fn) => k.startsWith('packaging:') ? { relevant: true, blocks: [pkgText], counts: { manifests: 1, dependencies: 7, config: 0, entries: 2 }, manifests: [] } : fn() }, {
+      mergedWindows: [
+        { fileId: fImpl.id, path: 'index.js', contentHash: fImpl.hash, totalLines: fImpl.lines, startLine: 1, endLine: 148, coreStart: 3, coreEnd: 148, score: 140, reason: 'symbol "default" matches' },
+        { fileId: fTest.id, path: 'test.js', contentHash: fTest.hash, totalLines: fTest.lines, startLine: 182, endLine: 222, coreStart: 197, coreEnd: 197, score: 107, reason: 'symbol "testClearQueueRejects" matches' },
+        { fileId: fType.id, path: 'index.test-d.ts', contentHash: fType.hash, totalLines: fType.lines, startLine: 1, endLine: 30, coreStart: 4, coreEnd: 5, score: 97, reason: 'symbol "limit" matches' },
+      ],
+      apiBlockByPath: new Map([['index.js', 'API index.js: export default function pLimit(concurrency)']]),
+      hasExplicitFileMatch: false,
+    }, () => {});
+    const implWin = pkgEvidence.windows.find(w => w.path === 'index.js');
+    assert(implWin && implWin.endLine - implWin.startLine + 1 >= 120, 'primary implementation file retains bounded subregion under packaging pressure');
+  }
   assert.equal(externalRequests,0);assert.equal(h.state.providerCalls,0);
   h.log('VERDICT: PASS — real evidence, bounded owners, priority eviction, cross-file, explicit tests and coverage limitation captured');
 } finally {globalThis.fetch=originalFetch;h.close();}

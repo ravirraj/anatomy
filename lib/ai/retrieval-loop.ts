@@ -296,8 +296,6 @@ export async function retrieveWithCoverageLoop(db: Db, analysisId: string, rawQu
   let symbolsStale = false;
   // Single unified evidence budget: Pass 0, iterative passes, packaging, and API surface share one allocation.
   const retrievalLimits = computeEvidenceLimits(retrievalBudget, rawQuery, base.packaging ?? "");
-  const pkgChars = base.packaging ? base.packaging.length : 0;
-  const pkgTokens = base.packaging ? estimateCodeTokens(base.packaging) : 0;
   const availableCodeChars = retrievalLimits.maxCharacters;
   const availableCodeTokens = retrievalLimits.maxTokens;
   const limits = {

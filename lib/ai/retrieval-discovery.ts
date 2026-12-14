@@ -11,7 +11,7 @@ import type { EligibleFiles } from './retrieval-model.ts';
 import { type CandidateTrace, type Db, formatApiSurfaceFor, mapSymbolCandidateRow, type RetrievalBudget, type RetrievalQuery, type RetrievalResult, type RetrievalSource, type TargetWindow } from './retrieval-model.ts';
 import { ENTRY_POINT_PATTERNS, EXPLICIT_HTTP_METHODS, FRONTEND_ROLES, GENERIC_PENALTY, identifierSubtokens, isOnboardingQuery, KIND_PENALTY, MAX_ENTRY_SEEDS, queryAsksForEntryPoints, ROLE_HINTS, ROUTE_METHOD_MISMATCH_PENALTY, sameFamily, STOP_WORDS, type TokenVariant, tokenVariants } from './retrieval-query.ts';
 import { effectiveScore } from './retrieval-windows.ts';
-import { resolveExecutableOwner } from './retrieval-owner.ts';
+import { resolveQuestionOwnerRegion } from './retrieval-owner.ts';
 /** Discover eligible lexical/declaration/semantic seeds; never select served evidence. */
 export async function discoverCandidates(db: Db, query: RetrievalQuery, budget: RetrievalBudget, source: RetrievalSource, semantics: SemanticFactsV1 | undefined, observer: QAObserver, trace: CandidateTrace, semantic?: SemanticRequest) {
   const { analysisId, rawQuery, tokens, plan } = query;
@@ -85,11 +85,14 @@ export async function discoverCandidates(db: Db, query: RetrievalQuery, budget: 
   ]);
   const repoTokens = new Set<string>();
   try {
-    const { data: analysisData } = await db
-      .from("analyses")
-      .select("projects(repo_name, repo_owner)")
-      .eq("id", analysisId)
-      .single();
+    const analysisData = await readMetadata("analysis-project", async () => {
+      const { data } = await db
+        .from("analyses")
+        .select("projects(repo_name, repo_owner)")
+        .eq("id", analysisId)
+        .single();
+      return data ?? null;
+    });
     if (analysisData?.projects) {
       const p = analysisData.projects as {
         repo_name?: string;
@@ -110,7 +113,10 @@ export async function discoverCandidates(db: Db, query: RetrievalQuery, budget: 
   }
   const domainTokens = new Set(tokens.filter((t) => !GENERIC_QUERY_WORDS.has(t) && !STOP_WORDS.has(t) && !repoTokens.has(t) && t.length >= 3));
   const matchedDomainTokens = new Set<string>();
-  const symbolDiscovery = await discoverSymbolSeeds(db, query, { genericTokens, repoTokens, domainTokens }, fileMap, source, semantics, semantic);
+  const [symbolDiscovery, routeDiscovery] = await Promise.all([
+    discoverSymbolSeeds(db, query, { genericTokens, repoTokens, domainTokens }, fileMap, source, semantics, semantic),
+    discoverRouteSeeds(db, query, { genericTokens, repoTokens, domainTokens }, fileMap, source),
+  ]);
   const { symbolRows } = symbolDiscovery;
   seedWindows.push(...symbolDiscovery.seedWindows);
   for (const token of symbolDiscovery.matchedDomainTokens)
@@ -135,7 +141,6 @@ export async function discoverCandidates(db: Db, query: RetrievalQuery, budget: 
       apiBlockByPath.set(path, formatApiSurfaceFor(syms));
     }
   }
-  const routeDiscovery = await discoverRouteSeeds(db, query, { genericTokens, repoTokens, domainTokens }, fileMap, source);
   seedWindows.push(...routeDiscovery.seedWindows);
   for (const token of routeDiscovery.matchedDomainTokens)
     matchedDomainTokens.add(token);
@@ -291,13 +296,16 @@ export async function discoverCandidates(db: Db, query: RetrievalQuery, budget: 
       resolved: boolean;
     }[] = [];
     try {
-      const { data, error } = await withinQuestionPublication(db
-        .from("entry_points")
-        .select("path, kind, source, manifest_path, detail, resolved")
-        .eq("analysis_id", analysisId), publication);
-      if (!error && Array.isArray(data)) {
-        entryRows = data as typeof entryRows;
-      }
+      entryRows = await readMetadata("entry_points", async () => {
+        const { data, error } = await withinQuestionPublication(db
+          .from("entry_points")
+          .select("path, kind, source, manifest_path, detail, resolved")
+          .eq("analysis_id", analysisId), publication);
+        if (!error && Array.isArray(data)) {
+          return data as typeof entryRows;
+        }
+        return [] as typeof entryRows;
+      });
     }
     catch {
       // Mock or legacy schemas may not serve entry_points; absence seeds
@@ -555,9 +563,12 @@ async function discoverSymbolSeeds(db: Db, query: RetrievalQuery, matching: Disc
         const key = JSON.stringify([file?.id, declaration.name, line]);
         if (!file || file.hash !== semanticSource?.sha256 || line < 1 || line > file.lines || seen.has(key))
           continue;
-        const owner = declaration.kind === 'parameter' && source.readContent ? resolveExecutableOwner(semantics, declaration, site.extent,
-          await source.readMetadata(`owner-source:${file.id}:${file.hash}`, async () =>
-            await source.readContent!({ fileId: file.id, path: file.path, contentHash: file.hash }) ?? '').catch(() => '') ) : undefined;
+        const needsOwner = (declaration.kind === 'parameter' || declaration.kind === 'variable' || declaration.kind === 'constant' || declaration.kind === 'property' || declaration.kind === 'field') && declaration.owner;
+        const owner = (needsOwner || declaration.kind === 'function' || declaration.kind === 'method') && source.readContent
+          ? resolveQuestionOwnerRegion(semantics, declaration, site.extent,
+              await source.readMetadata(`owner-source:${file.id}:${file.hash}`, async () =>
+                await source.readContent!({ fileId: file.id, path: file.path, contentHash: file.hash }) ?? '').catch(() => ''), tokens)
+          : undefined;
         declarationRows.push({
           file_id: file.id, name: declaration.name, kind: declaration.kind, line,
           exported: declaration.exported === true, semantic: true,

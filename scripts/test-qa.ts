@@ -335,7 +335,7 @@ Database client initialization is in \`lib/db/client.ts#L5-L25\`.
     if (
       answer.citations.length === 1 &&
       seenUser.includes("Evidence coverage of the final retrieved package") &&
-      seenUser.includes("Verified layers (source text establishes them): controllers, frontend") &&
+      seenUser.includes("Observed implementation layers (relevant implementation source retrieved; verify control flow in snippets): controllers, frontend") &&
       seenUser.includes("Partial layers") &&
       seenUser.includes("Unknown layers (no affiliated evidence was retrieved; NOT proof the feature is absent): models") &&
       seenUser.includes("never proof that a feature does not exist")
@@ -394,7 +394,7 @@ Database client initialization is in \`lib/db/client.ts#L5-L25\`.
     if (
       answer.citations.length === 2 &&
       seenUser.includes("Evidence coverage of the final retrieved package") &&
-      seenUser.includes("Verified layers (source text establishes them): controllers, frontend") &&
+      seenUser.includes("Observed implementation layers (relevant implementation source retrieved; verify control flow in snippets): controllers, frontend") &&
       seenSystem.includes("SDK and Client/Server Separation") &&
       seenSystem.includes("distinguish the two explicitly")
     ) {

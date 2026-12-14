@@ -1,5 +1,7 @@
 # Roadmap
 
+Q&A quality and performance recovery (2026-12-13), over `6bec5fa`: implemented `resolveQuestionOwnerRegion` (complete blocks <= 160 lines/4800 chars, query-scored subregions for larger declarations), benchmark/support penalties and expansion filtering, adaptive complete-file retention and bounded subregion fallback in `selectEvidence`, honest `coverage.verified` filtering (`qa-request.ts`), `PROMPT_VERSION=6`, `RETRIEVAL_VERSION=verified-executable-evidence-3`, and request-local DB metadata reuse (`analyses`, `entry_points`, `edges`, iterative packaging skip). `p-limit` retains `index.js` on all direct questions lexically (verified in authenticated Docker Q&A) and all 5 questions (including held-out `clearQueue`) with local CodeRankEmbed FP32. Full `pnpm test`, `pnpm typecheck`, `pnpm lint`, `pnpm test:budget`, `pnpm test:qa-eval`, and `pnpm build` pass. Docker dev workflow optimized for image reuse, bind-mounted Webpack polling hot reload, and persistent `node_modules`/pnpm-store/`.next` caching. Next: local CodeRankEmbed indexing for `p-limit` and hybrid authenticated testing.
+
 Focused runtime-quality recovery (2026-12-13), baseline 76d1721: real p-limit
 evidence loss is corrected and replayed through final numbered packaging at the
 unchanged R3 target. R1 remains production; R2 stays offline. Full gates pass;

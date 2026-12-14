@@ -1,4 +1,3 @@
-import { estimateCodeTokens } from './budget.ts';
 import { windowEvidenceCost } from './retrieval-model.ts';
 import { matchConceptsForQuery } from './concepts/mapping.ts';
 import type { ConceptIndex } from './concepts/types.ts';

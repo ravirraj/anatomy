@@ -1,5 +1,9 @@
 # Architecture
 
+## Q&A quality and performance recovery (2026-12-13)
+
+`discoverCandidates` resolves `resolveQuestionOwnerRegion` for `parameter`, `variable`, `constant`, `property`, `field`, `function`, and `method` declarations, retaining complete executable blocks (<= 160 lines, <= 4800 chars) or query-scored subregions for larger declarations, while running symbol and route discovery concurrently and caching `analyses`, `entry_points`, and `edges` in `readMetadata`. `expandCandidates` skips support/benchmark neighbors unless explicitly requested. `selectEvidence` skips redundant packaging loads on iterative passes and adaptively expands fragmented/matched implementation files (<= 220 lines) to complete source when they fit the rendered budget. `groundedQuestionInput` filters test/support-only hits out of `coverage.verified` (`PROMPT_VERSION = 6`, `RETRIEVAL_VERSION = "verified-executable-evidence-3"`).
+
 ## Verified retrieval evidence recovery (2026-12-13)
 
 The existing R1 discovery path resolves admitted parameter matches through

@@ -17,6 +17,7 @@ import { resolveSymbols } from "../ir/convert.ts";
 import { QaAnswerCache, digestQaInput, earlyAnswerKey } from "./qa-cache.ts";
 import type { CoverageEvaluation } from '../ai/coverage.ts';
 import type { Db, RetrievalResult } from '../ai/retrieval.ts';
+import { supportFilePenalty } from '../ai/retrieval-windows.ts';
 import type { QuestionPublication } from './question-publication.ts';
 const stableLookupFallbacks = new Set(["no-unique-match", "incomplete-index", "unsupported-resolved-version", "unsafe-fact", "lookup-too-large"]);
 type EarlyAnswer = {
@@ -154,12 +155,17 @@ export async function lookupIndexedQuestion(scope: QuestionScope, structured: No
 }
 export function groundedQuestionInput(question: string, contextText: string, retrieved: RetrievalResult, coverage: CoverageEvaluation): QuestionInput {
   // Coverage -> synthesis-friendly layer lists (concept-agnostic union).
+  // Distinguish implementation evidence from test/support-only vocabulary hits.
   const coverageLayers = { verified: new Set<string>(), partial: new Set<string>(), unknown: new Set<string>() };
+  const hasImplEvidence = (evidence: { path: string }[]) =>
+    evidence.length > 0
+      ? evidence.some((ev) => supportFilePenalty(ev.path) === 0)
+      : retrieved.windows.some((w) => supportFilePenalty(w.path) === 0);
   for (const concept of coverage.concepts) {
     for (const cat of concept.categories) {
-      if (cat.status === "found")
+      if (cat.status === "found" && hasImplEvidence(cat.evidence))
         coverageLayers.verified.add(cat.category);
-      else if (cat.status === "partial")
+      else if (cat.status === "found" || cat.status === "partial")
         coverageLayers.partial.add(cat.category);
       else
         coverageLayers.unknown.add(cat.category);

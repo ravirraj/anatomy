@@ -2,6 +2,7 @@ import { withinQuestionPublication } from '../analysis/question-publication.ts';
 import { supportedSourceExtensions } from '../ir/languages.ts';
 import type { QAObserver } from '../qa/progress.ts';
 import { type CoreRetrievalBudget, type Db, type EligibleFiles, type RetrievalQuery, type RetrievalSource, type TargetWindow } from './retrieval-model.ts';
+import { isExplicitSupportQuery, supportFilePenalty } from './retrieval-windows.ts';
 // Phase 4 relationship-expansion bounds. No ingestion and no schema
 // involvement: expansion stays over the analysis's existing edges, and
 // derivation only reads source that the pipeline has already verified.
@@ -84,6 +85,7 @@ export function specifierCandidates(specifier: string, sourcePath: string): stri
 export async function expandCandidates(db: Db, query: RetrievalQuery, seedWindows: TargetWindow[], fileMap: EligibleFiles, config: CoreRetrievalBudget, source: RetrievalSource, observer: QAObserver) {
   const { analysisId, plan } = query;
   const { publication, readWindow } = source;
+  const asksSupport = isExplicitSupportQuery(query.rawQuery);
   // Stage 3: Dependency Graph Expansion (indexed relationships only)
   // Expand the top seed files to their 1-hop neighbours over the analysis's
   // existing import/re-export/dynamic-import/require edges, plus a bounded
@@ -98,14 +100,17 @@ export async function expandCandidates(db: Db, query: RetrievalQuery, seedWindow
   const loadEdgeRows = async (focus: string[]) => {
     if (focus.length === 0)
       return [];
-    const { data, error } = await withinQuestionPublication(db
-      .from("edges")
-      .select("source_file_id, target_file_id, kind")
-      .eq("analysis_id", analysisId), publication)
-      .or(`source_file_id.in.(${focus.join(",")}),target_file_id.in.(${focus.join(",")})`);
-    if (error)
-      return [];
-    return data ?? [];
+    const key = `edges:${[...focus].sort().join(",")}`;
+    return source.readMetadata(key, async () => {
+      const { data, error } = await withinQuestionPublication(db
+        .from("edges")
+        .select("source_file_id, target_file_id, kind")
+        .eq("analysis_id", analysisId), publication)
+        .or(`source_file_id.in.(${focus.join(",")}),target_file_id.in.(${focus.join(",")})`);
+      if (error)
+        return [];
+      return data ?? [];
+    });
   };
   const expandedWindows: TargetWindow[] = [];
   const seenIds = new Set(topSeedFiles);
@@ -129,6 +134,8 @@ export async function expandCandidates(db: Db, query: RetrievalQuery, seedWindow
       const neighbour = fileMap.get(neighbourId);
       const seedFile = fileMap.get(seedId);
       if (!neighbour || !seedFile)
+        continue;
+      if (!asksSupport && supportFilePenalty(neighbour.path) > 0)
         continue;
       observer.signal?.throwIfAborted();
       observer.onActivity?.({ type: "traversal", source: fileMap.get(edge.source_file_id)!.path, target: fileMap.get(edge.target_file_id)!.path });
@@ -186,6 +193,8 @@ export async function expandCandidates(db: Db, query: RetrievalQuery, seedWindow
         const neighbour = seedIsLeft ? right : left;
         const seedFile = seedIsLeft ? left : right;
         if (seedId === neighbour.id || hop2IdSeen.has(neighbour.id))
+          continue;
+        if (!asksSupport && supportFilePenalty(neighbour.path) > 0)
           continue;
         const lower = neighbour.path.toLowerCase();
         hop2Candidates.push({

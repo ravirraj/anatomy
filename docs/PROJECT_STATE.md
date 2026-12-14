@@ -1,5 +1,21 @@
 # Project state
 
+## Current — Q&A quality and performance recovery (2026-12-13)
+
+Verified `feat/hybrid-graph-rag` at `6bec5fa` plus preserved working-tree cleanup in `lib/ai/retrieval-coverage.ts` and `lib/ai/retrieval-loop.ts`. All changes remain uncommitted; no commits or pushes.
+
+Implemented and verified:
+- **Question-relevant structural region & complete-block retrieval** (`lib/ai/retrieval-owner.ts`, `lib/ai/retrieval-discovery.ts`): `resolveQuestionOwnerRegion` retains complete executable declarations when affordable (<= 160 lines, <= 4800 chars) and scores 60-line subregions against query tokens for larger declarations, supporting `parameter`, `variable`, `constant`, `property`, `field`, `function`, and `method` declarations.
+- **Adaptive complete-file retention, bounded subregion fallback & support/benchmark deprioritization** (`lib/ai/retrieval-windows.ts`, `lib/ai/retrieval-expansion.ts`, `lib/ai/retrieval-evidence.ts`): `supportFilePenalty` now penalizes benchmark/example/fixture files; `expandCandidates` skips support-file neighbors unless explicitly asked; `selectEvidence` upgrades fragmented/declaration-matched implementation files (<= 220 lines) to complete source when they fit the rendered budget, and retains the highest-scoring contiguous subregion when a primary implementation block slightly exceeds remaining budget alongside packaging.
+- **Coverage honesty & answer prompt** (`lib/analysis/qa-request.ts`, `lib/ai/prompts.ts`, `lib/analysis/qa-cache.ts`): test/support-only lexical hits no longer enter `coverage.verified` (mapped to `partial`); `PROMPT_VERSION` bumped to `6` and `RETRIEVAL_VERSION` bumped to `verified-executable-evidence-3` with explicit implementation-vs-test grounding guidance.
+- **Request-path DB optimization** (`lib/ai/retrieval-discovery.ts`, `lib/ai/retrieval-evidence.ts`, `lib/ai/retrieval-expansion.ts`): cached `analyses`, `entry_points`, and `edges` via `readMetadata`, skipped redundant iterative `loadPackagingEvidence`, and ran symbol/route discovery concurrently.
+
+Verification:
+- `p-limit` lexical (3/3 direct questions retain 100% of `index.js:1-148`; held-out `clearQueue` without keywords requires semantic index) and local CodeRankEmbed FP32 hybrid (5/5 questions retain 100% of required `index.js` spans).
+- Real local Postgres DB (`semantic_indexing.indexes` has 0 rows; `EMBEDDING_QUERY_ENABLED=false`): `p-limit` retrieval 72–174 ms / 25–34 DB ops; `express` (142 files) `analyses`/`manifests`/`dependencies`/`config_references`/`entry_points` each reduced to 1 query per request.
+- `pnpm typecheck`, `pnpm lint` (0 errors, 51 warnings), `pnpm test:budget`, `pnpm test` (all commands exit 0), `pnpm test:qa-eval` (16/16 pass, 0 failures), and `pnpm build` pass.
+- Authenticated lexical Q&A tests on `p-limit` (`anatomy-docker-anatomy-1` with bind-mounted `--webpack` dev server and `EMBEDDING_QUERY_ENABLED=false`) pass; Docker dev workflow optimized for image reuse and persistent `node_modules`/pnpm-store/`.next` caching. Next: local CodeRankEmbed indexing for `p-limit` and hybrid authenticated testing.
+
 ## Current — real retrieval evidence recovery (2026-12-13)
 
 Verified feat/hybrid-graph-rag at 76d1721. Five existing provider-recovery document

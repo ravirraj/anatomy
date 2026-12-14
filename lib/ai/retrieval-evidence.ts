@@ -8,7 +8,7 @@ import { formatPackagingEvidence, loadPackagingEvidence } from './packaging.ts';
 import type { QuestionPlan } from './planner.ts';
 import { QUESTION_SYSTEM } from './prompts.ts';
 import { windowEvidenceCost, computeEvidenceLimits, DEFAULT_BUDGET, formatApiSurfaceFor, mapSymbolCandidateRow, type CandidateTrace, type Db, type RetrievalBudget, type RetrievalQuery, type RetrievalResult, type RetrievalSource, type RetrievedWindow, type TargetWindow } from './retrieval-model.ts';
-import { effectiveScore, evictLowestPriorityWindow, servingPriority } from './retrieval-windows.ts';
+import { effectiveScore, evictLowestPriorityWindow, isExplicitSupportQuery, servingPriority, supportFilePenalty } from './retrieval-windows.ts';
 /**
  * Serving-layer displacement margin. Within-margin score differences are
  * dominated by corroboration bonuses (+4/+8 per corroborating strategy,
@@ -31,9 +31,13 @@ export async function selectEvidence(db: Db, query: RetrievalQuery, budget: Retr
   const { mergedWindows, apiBlockByPath, hasExplicitFileMatch } = candidates;
   const config = { ...DEFAULT_BUDGET, ...budget };
   const orderedForBudget = orderEvidenceWindows(mergedWindows, plan, config.maxFilesPerDirectory, trace);
-  // Packaging facts ride alongside the code windows. Loaded upfront so the evidence
-  // budget accounts for packaging text before candidate window selection.
-  const packagingEvidence = await loadPackagingEvidence(db, analysisId, rawQuery, publication);
+  // Packaging facts ride alongside the code windows on Pass 0; iterative
+  // refinement passes reuse Pass 0 packaging in retrieval-loop.ts.
+  const packagingEvidence = budget.isIterativePass
+    ? { relevant: false, blocks: [] as string[], counts: { manifests: 0, dependencies: 0, config: 0, entries: 0 }, manifests: undefined }
+    : await readMetadata(`packaging:${rawQuery}`, () =>
+        loadPackagingEvidence(db, analysisId, rawQuery, publication),
+      );
   let packagingText = formatPackagingEvidence(packagingEvidence);
   const hasExplicitCodeTarget = /[a-zA-Z0-9_\-./]+\.(?:tsx?|jsx?|mjs|cjs|py|rs|go)\b/i.test(rawQuery) || hasExplicitFileMatch;
   const profile = budget.profile ?? (budget.model ? resolveModelProfile(budget.model, resolveBaseUrl()) : undefined);
@@ -86,7 +90,7 @@ export async function selectEvidence(db: Db, query: RetrievalQuery, budget: Retr
   for (const file of candidateFiles.values())
     apiBlockByPath.set(file.path, formatApiSurfaceFor(candidateSymbols.filter(s => s.fileId === file.fileId)));
   const omittedApiPaths = new Set<string>();
-  const { retrievedWindows, includedFilesMap, currentCharacters, currentTokens, rawCodeCharacters: allocatedCodeCharacters } = await allocateEvidence(orderedForBudget, plan, readWindow, { limits, apiBlockByPath, omittedApiPaths, effectivePackagingText, pkgChars, pkgTokens }, trace);
+  const { retrievedWindows, includedFilesMap, currentCharacters, currentTokens, rawCodeCharacters: allocatedCodeCharacters } = await allocateEvidence(orderedForBudget, plan, readWindow, { limits, apiBlockByPath, omittedApiPaths, effectivePackagingText, pkgChars, pkgTokens, queryTokens: tokens }, trace);
   let rawCodeCharacters = allocatedCodeCharacters;
   let retrievedSymbols = candidateSymbols.filter(s => includedFilesMap.has(s.fileId) && !omittedApiPaths.has(s.path));
   // Calculate API surface footprint and verify total evidence bounds.
@@ -133,6 +137,91 @@ export async function selectEvidence(db: Db, query: RetrievalQuery, budget: Retr
         includedFilesMap.delete(dropped.fileId);
         apiBlockByPath.delete(dropped.path);
         retrievedSymbols = retrievedSymbols.filter((s) => s.fileId !== dropped.fileId);
+      }
+    }
+  }
+  // Adaptive complete-file retention: when a selected primary implementation file
+  // fits completely in the rendered evidence envelope, prefer the complete file
+  // over fragmented windows (evicting weaker support/benchmark windows if needed).
+  if (!budget.isIterativePass && retrievedWindows.length > 0 && limits.maxTokens >= 1200) {
+    const asksSupport = isExplicitSupportQuery(rawQuery);
+    const seenExpand = new Set<string>();
+    const orderedReps = [...retrievedWindows].sort(servingPriority);
+    for (const rep of orderedReps) {
+      if (seenExpand.has(rep.fileId)) continue;
+      seenExpand.add(rep.fileId);
+      if (supportFilePenalty(rep.path) > 0 || rep.totalLines > 220) continue;
+      const fileWins = retrievedWindows.filter(w => w.fileId === rep.fileId);
+      if (fileWins.length === 1 && fileWins[0]!.startLine === 1 && fileWins[0]!.endLine === rep.totalLines) continue;
+      if (fileWins.length === 1 && !fileWins[0]!.executableOwner && !fileWins[0]!.semanticCore) continue;
+      const fullText = await readWindow(rep, 1, rep.totalLines).catch(() => null);
+      if (!fullText) continue;
+      const fullWin: RetrievedWindow = {
+        ...rep,
+        startLine: 1,
+        endLine: rep.totalLines,
+        text: fullText,
+        score: Math.max(...fileWins.map(w => w.score)),
+      };
+      const fullCost = windowEvidenceCost(fullWin);
+      const block = rep.omitApiSurface ? "" : getApiSurfaceBlock(rep.path);
+      const blockChars = block ? block.length : 0;
+      const blockTokens = block ? estimateCodeTokens(block) : 0;
+      const hadLine1 = fileWins.some(w => w.startLine === 1 && !w.omitApiSurface);
+      let oldChars = 0, oldTokens = 0, oldRawChars = 0;
+      for (const w of fileWins) {
+        const c = windowEvidenceCost(w);
+        oldChars += c.chars;
+        oldTokens += c.tokens;
+        oldRawChars += w.text.length;
+      }
+      const deltaChars = fullCost.chars + (hadLine1 ? 0 : blockChars) - oldChars;
+      const deltaTokens = fullCost.tokens + (hadLine1 ? 0 : blockTokens) - oldTokens;
+      let nextChars = totalEvidenceChars + deltaChars;
+      let nextTokens = totalEvidenceTokens + deltaTokens;
+      const evictCandidates = !asksSupport
+        ? retrievedWindows
+            .filter(w => w.fileId !== rep.fileId && supportFilePenalty(w.path) > 0 && servingPriority(rep, w) < 0)
+            .sort((a, b) => servingPriority(b, a))
+        : [];
+      const toEvict: RetrievedWindow[] = [];
+      for (const cand of evictCandidates) {
+        if (nextChars <= limits.maxCharacters && nextTokens <= limits.maxTokens) break;
+        const c = windowEvidenceCost(cand);
+        let cChars = c.chars, cTokens = c.tokens;
+        if (cand.startLine === 1 && !cand.omitApiSurface) {
+          const cb = getApiSurfaceBlock(cand.path);
+          if (cb) { cChars += cb.length; cTokens += estimateCodeTokens(cb); }
+        }
+        nextChars -= cChars;
+        nextTokens -= cTokens;
+        toEvict.push(cand);
+      }
+      if (nextChars <= limits.maxCharacters && nextTokens <= limits.maxTokens) {
+        for (const ev of toEvict) {
+          const idx = retrievedWindows.indexOf(ev);
+          if (idx !== -1) retrievedWindows.splice(idx, 1);
+          rawCodeCharacters -= ev.text.length;
+          const rec = includedFilesMap.get(ev.fileId);
+          if (rec) {
+            rec.windows = rec.windows.filter(w => !(w.startLine === ev.startLine && w.endLine === ev.endLine));
+            if (rec.windows.length === 0) {
+              includedFilesMap.delete(ev.fileId);
+              apiBlockByPath.delete(ev.path);
+              retrievedSymbols = retrievedSymbols.filter(s => s.fileId !== ev.fileId);
+            }
+          }
+        }
+        for (const old of fileWins) {
+          const idx = retrievedWindows.indexOf(old);
+          if (idx !== -1) retrievedWindows.splice(idx, 1);
+        }
+        retrievedWindows.push(fullWin);
+        totalEvidenceChars = nextChars;
+        totalEvidenceTokens = nextTokens;
+        rawCodeCharacters += fullText.length - oldRawChars;
+        const rec = includedFilesMap.get(rep.fileId);
+        if (rec) rec.windows = [{ startLine: 1, endLine: rep.totalLines }];
       }
     }
   }
@@ -259,8 +348,9 @@ async function allocateEvidence(orderedForBudget: TargetWindow[], plan: Question
   effectivePackagingText: string;
   pkgChars: number;
   pkgTokens: number;
+  queryTokens: readonly string[];
 }, trace: CandidateTrace) {
-  const { limits, apiBlockByPath, omittedApiPaths, effectivePackagingText, pkgChars, pkgTokens } = bounds;
+  const { limits, apiBlockByPath, omittedApiPaths, effectivePackagingText, pkgChars, pkgTokens, queryTokens } = bounds;
   const retrievedWindows: RetrievedWindow[] = [];
   const includedFilesMap = new Map<string, {
     fileId: string;
@@ -474,6 +564,76 @@ async function allocateEvidence(orderedForBudget: TargetWindow[], plan: Question
           coreCost.tokens + blockOverhead.tokens <= remainingTokens) {
           serveWindow(win, core.startLine, core.endLine, core.text, text);
           continue;
+        }
+      }
+      // When a primary implementation declaration slightly exceeds the remaining
+      // budget (e.g. due to packaging overhead), retain the highest-scoring
+      // contiguous subregion that fits instead of dropping the file completely.
+      if ((win.executableOwner || win.semanticCore || (win.coreStart !== undefined && win.coreEnd !== undefined)) && supportFilePenalty(win.path) === 0
+        && (includedFilesMap.size === 0 || (remainingChars >= 1200 && remainingTokens >= 400))) {
+        const range = core ?? { startLine: win.startLine, endLine: win.endLine, text };
+        const rangeLines = range.text.split("\n");
+        const appBefore = servedAppendices();
+        const prevApiBlock = apiBlockByPath.get(win.path);
+        const block = apiBlockCostOf(win.path, range.startLine);
+        if (block.chars > 0) {
+          apiBlockByPath.set(win.path, '');
+          omittedApiPaths.add(win.path);
+        }
+        const availChars = limits.maxCharacters - currentCharacters - appBefore.chars;
+        const availTokens = limits.maxTokens - currentTokens - appBefore.tokens;
+        const qTokens = queryTokens.map(t => t.toLowerCase()).filter(t => t.length >= 3);
+        const prefixHits = new Array<number>(rangeLines.length + 1).fill(0);
+        for (let i = 0; i < rangeLines.length; i++) {
+          const lower = rangeLines[i]!.toLowerCase();
+          let h = 0;
+          for (const tok of qTokens) {
+            if (lower.includes(tok)) h++;
+          }
+          prefixHits[i + 1] = prefixHits[i]! + h;
+        }
+        let best: { startLine: number; endLine: number; text: string; score: number; lines: number } | null = null;
+        for (let sIdx = 0; sIdx < rangeLines.length; sIdx += 5) {
+          let lo = sIdx;
+          let hi = rangeLines.length - 1;
+          let fitEnd = -1;
+          while (lo <= hi) {
+            const mid = (lo + hi) >> 1;
+            const candText = rangeLines.slice(sIdx, mid + 1).join("\n");
+            const sLine = range.startLine + sIdx;
+            const eLine = range.startLine + mid;
+            const c = windowCostOf(win.path, win.contentHash, sLine, eLine, candText);
+            const b = apiBlockCostOf(win.path, sLine);
+            if (c.chars + b.chars <= availChars && c.tokens + b.tokens <= availTokens) {
+              fitEnd = mid;
+              lo = mid + 1;
+            } else {
+              hi = mid - 1;
+            }
+          }
+          if (fitEnd >= sIdx) {
+            const lineCount = fitEnd - sIdx + 1;
+            const hitScore = prefixHits[fitEnd + 1]! - prefixHits[sIdx]!;
+            if (!best || hitScore > best.score || (hitScore === best.score && lineCount > best.lines)) {
+              best = {
+                startLine: range.startLine + sIdx,
+                endLine: range.startLine + fitEnd,
+                text: rangeLines.slice(sIdx, fitEnd + 1).join("\n"),
+                score: hitScore,
+                lines: lineCount,
+              };
+            }
+          }
+          if (fitEnd === rangeLines.length - 1) break;
+        }
+        if (best && best.lines >= Math.min(15, rangeLines.length)) {
+          if (block.chars > 0) trace('costed', [win], 'optional-api-surface-omitted');
+          serveWindow(win, best.startLine, best.endLine, best.text, text);
+          continue;
+        }
+        if (prevApiBlock !== undefined) {
+          apiBlockByPath.set(win.path, prevApiBlock);
+          omittedApiPaths.delete(win.path);
         }
       }
       noteMiss(win, text);

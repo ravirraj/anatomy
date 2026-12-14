@@ -8,14 +8,18 @@ import { type TargetWindow } from './retrieval-model.ts';
  * scored source file. Repository-adaptive: the patterns are file kinds, not
  * repository-specific words.
  */
+export function isExplicitSupportQuery(rawQuery: string): boolean {
+  return /\b(tests?|specs?|testing|type-?tests?|bench(mark(er)?s?)?|examples?|fixtures?)\b/i.test(rawQuery);
+}
+
 export function supportFilePenalty(path: string): number {
   const lower = path.toLowerCase();
   const segments = lower.split("/");
   const filename = segments[segments.length - 1] ?? lower;
   let penalty = 0;
-  if (segments.some((s) => s === "test" || s === "tests" || s === "__tests__" || s === "spec" || s === "specs" || s === "docs" || s === "doc"))
+  if (segments.some((s) => s === "test" || s === "tests" || s === "__tests__" || s === "spec" || s === "specs" || s === "docs" || s === "doc" || s === "benchmark" || s === "benchmarks" || s === "bench" || s === "examples" || s === "example" || s === "fixtures" || s === "fixture"))
     penalty += 15;
-  if (/\.(test|spec)\.[a-z]+$/.test(filename) || /^(test|spec)\.[cm]?[jt]sx?$/.test(filename) || /(?:^|\.)test-d\.[cm]?tsx?$/.test(filename))
+  if (/\.(test|spec|bench|benchmark|benchmarker)\.[a-z]+$/.test(filename) || /^(test|spec|bench|benchmark|benchmarker)\.[cm]?[jt]sx?$/.test(filename) || /(?:^|\.)test-d\.[cm]?tsx?$/.test(filename) || /benchmarker\.[cm]?[jt]sx?$/.test(filename))
     penalty += 15;
   if (/\.(config|conf)\.[a-z]+$/.test(filename))
     penalty += 10;

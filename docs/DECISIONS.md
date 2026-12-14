@@ -1,5 +1,12 @@
 # Decisions ledger
 
+Q&A quality and performance recovery (2026-12-13):
+- Retain complete executable declarations (<= 160 lines, <= 4800 chars) and query-scored subregions for larger declarations via `resolveQuestionOwnerRegion` (`lib/ai/retrieval-owner.ts`), keeping `resolveExecutableOwner` for existing unit contract.
+- Penalize benchmark/example/fixture files in `supportFilePenalty` (`lib/ai/retrieval-windows.ts`) and skip support-file neighbors in `expandCandidates` unless the query explicitly asks for tests/benchmarks.
+- Expand fragmented or declaration/semantic-matched primary implementation files (<= 220 lines) to complete source when they fit the rendered evidence envelope (`lib/ai/retrieval-evidence.ts`), evicting lower-priority support windows if needed.
+- Never place test/support-only lexical hits into `coverage.verified` (`lib/analysis/qa-request.ts`); bump `PROMPT_VERSION` to `6` and `RETRIEVAL_VERSION` to `verified-executable-evidence-3`.
+- Reuse `analyses`, `entry_points`, and `edges` via `readMetadata`, run symbol/route discovery concurrently, and skip redundant `loadPackagingEvidence` on iterative passes.
+
 Real evidence recovery (2026-12-13): use existing indexed parameter ownership plus
 verified physical source to retain a bounded implementation prefix (80 lines/2400
 characters, complete child boundary where possible). Ambiguity falls back; no

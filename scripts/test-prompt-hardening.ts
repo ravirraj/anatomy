@@ -47,7 +47,7 @@ const TRUST_MESSAGES = [
 
 function run() {
   // ---- Prompt version -----------------------------------------------------
-  check(PROMPT_VERSION === 5, "PROMPT_VERSION is 5 after concise-answer guidance");
+  check(PROMPT_VERSION === 6, "PROMPT_VERSION is 6 after coverage honesty and implementation-vs-test guidance");
   check(QUESTION_SYSTEM.includes("120-200 words") && QUESTION_SYSTEM.includes("Unless the user explicitly requests more detail"),
     "Q&A defaults to concise complete answers while allowing explicitly requested detail");
 
