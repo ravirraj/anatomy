@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { readFileSync } from "node:fs";
-import { prepareNativeDevelopment, prepareDockerDevelopment } from "./dev-startup.mjs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { ensureLocalBackendCredentials, prepareNativeDevelopment, prepareDockerDevelopment } from "./dev-startup.mjs";
 
 const env = { NEXT_PUBLIC_SUPABASE_URL: "http://localhost:54321" };
 const quiet = () => {};
@@ -127,4 +129,35 @@ test("Docker bootstrap failure blocks app, successful retry reruns bootstrap", a
   await prepareDockerDevelopment(async args => { calls.push(args); }, [], { imagesExist: async () => true });
   assert.equal(calls.filter(args => args.includes("run")).length, 2);
   assert.equal(calls.filter(args => args.includes("up")).length, 1);
+});
+
+test("ensureLocalBackendCredentials provisions missing credentials once and preserves them on subsequent runs", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "anatomy-creds-"));
+  try {
+    writeFileSync(path.join(dir, ".env.local"), "NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:55421\n", "utf8");
+    writeFileSync(path.join(dir, ".env.docker.local"), "AI_MODEL_QUESTION=gemini-2.5-flash-lite\n", "utf8");
+    const sqlRuns = [];
+    const first = await ensureLocalBackendCredentials({
+      cwd: dir,
+      runSql: async (sql) => { sqlRuns.push(sql); },
+    });
+    assert.equal(first.updated, true);
+    assert.equal(sqlRuns.length, 1);
+    const localAfterFirst = readFileSync(path.join(dir, ".env.local"), "utf8");
+    const dockerAfterFirst = readFileSync(path.join(dir, ".env.docker.local"), "utf8");
+    assert(localAfterFirst.includes("ANATOMY_PUBLICATION_VALIDATOR_DATABASE_URL=postgres://anatomy_publication_validator_login:"));
+    assert(localAfterFirst.includes("ANATOMY_EMBEDDING_DATABASE_URL=postgres://anatomy_embedding_worker_login:"));
+    assert(dockerAfterFirst.includes("ANATOMY_EMBEDDING_DATABASE_URL=postgres://anatomy_embedding_worker_login:"));
+
+    const second = await ensureLocalBackendCredentials({
+      cwd: dir,
+      runSql: async (sql) => { sqlRuns.push(sql); },
+    });
+    assert.equal(second.updated, false);
+    assert.equal(sqlRuns.length, 1, "existing credentials must not be rotated");
+    assert.equal(readFileSync(path.join(dir, ".env.local"), "utf8"), localAfterFirst);
+    assert.equal(readFileSync(path.join(dir, ".env.docker.local"), "utf8"), dockerAfterFirst);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

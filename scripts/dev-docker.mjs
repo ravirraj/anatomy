@@ -1,6 +1,6 @@
 import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
-import { prepareDockerDevelopment } from "./dev-startup.mjs";
+import { ensureLocalBackendCredentials, prepareDockerDevelopment } from "./dev-startup.mjs";
 
 const exec = promisify(execFile);
 
@@ -38,6 +38,7 @@ const imagesExist = async () => {
 
 try {
   await prepareDockerDevelopment(run, composeArgs, { rebuild, refreshDeps, imagesExist });
+  await ensureLocalBackendCredentials();
 } catch (error) {
   console.error(error.message);
   process.exitCode = 1;

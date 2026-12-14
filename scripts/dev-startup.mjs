@@ -1,4 +1,7 @@
 import { execFile } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
 import { promisify } from "node:util";
 
 const exec = promisify(execFile);
@@ -92,4 +95,101 @@ export async function prepareDockerDevelopment(run, composeArgs = [], options = 
   }
 
   await run([...compose, "up", "--no-deps", "--wait", "-d", "anatomy"]);
+}
+
+function parseEnvEntries(content) {
+  const map = new Map();
+  for (const line of content.split(/\r?\n/)) {
+    const idx = line.indexOf("=");
+    if (idx <= 0) continue;
+    const key = line.slice(0, idx).trim();
+    const value = line.slice(idx + 1).trim();
+    if (/^[A-Z0-9_]+$/.test(key) && value.length > 0) map.set(key, value);
+  }
+  return map;
+}
+
+function upsertEnvEntries(filePath, entries) {
+  const existing = existsSync(filePath) ? readFileSync(filePath, "utf8") : "";
+  const lines = existing.split(/\r?\n/);
+  const keys = new Set(Object.keys(entries));
+  const filtered = lines.filter((line) => !keys.has(line.split("=")[0]?.trim()));
+  while (filtered.length > 0 && filtered[filtered.length - 1] === "") filtered.pop();
+  for (const [k, v] of Object.entries(entries)) filtered.push(`${k}=${v}`);
+  writeFileSync(filePath, filtered.join("\n") + "\n", "utf8");
+}
+
+function defaultRunLocalSql(container, sql) {
+  return new Promise((resolve, reject) => {
+    const child = execFile("docker", ["exec", "-i", container, "psql", "-U", "postgres", "-d", "postgres", "-v", "ON_ERROR_STOP=1"], { windowsHide: true }, (error) => {
+      if (error) reject(new Error("Failed to provision local PostgreSQL backend roles."));
+      else resolve();
+    });
+    child.stdin?.end(sql);
+  });
+}
+
+/**
+ * Ensures local least-privilege PostgreSQL login credentials exist in gitignored
+ * `.env.local` and `.env.docker.local` without rotating existing credentials.
+ */
+export async function ensureLocalBackendCredentials(options = {}) {
+  const {
+    cwd = process.cwd(),
+    dbPort = process.env.ANATOMY_DATABASE_PORT || "55422",
+    dbContainer = process.env.ANATOMY_SUPABASE_DB_CONTAINER || "supabase_db_supabase-anatomy-docker",
+    runSql = (sql) => defaultRunLocalSql(dbContainer, sql),
+  } = options;
+
+  const envLocalPath = path.join(cwd, ".env.local");
+  const envDockerPath = path.join(cwd, ".env.docker.local");
+  const localMap = existsSync(envLocalPath) ? parseEnvEntries(readFileSync(envLocalPath, "utf8")) : new Map();
+  const dockerMap = existsSync(envDockerPath) ? parseEnvEntries(readFileSync(envDockerPath, "utf8")) : new Map();
+
+  const needValidator = !localMap.has("ANATOMY_PUBLICATION_VALIDATOR_DATABASE_URL");
+  const needLocalEmbedding = !localMap.has("ANATOMY_EMBEDDING_DATABASE_URL");
+  const needDockerEmbedding = !dockerMap.has("ANATOMY_EMBEDDING_DATABASE_URL");
+
+  if (!needValidator && !needLocalEmbedding && !needDockerEmbedding) {
+    return { updated: false };
+  }
+
+  const sqlParts = [];
+  const localUpdates = {};
+  const dockerUpdates = {};
+
+  if (needValidator) {
+    const valPw = randomBytes(24).toString("hex");
+    sqlParts.push(`ALTER ROLE anatomy_publication_validator_login WITH PASSWORD '${valPw}';`);
+    localUpdates.ANATOMY_PUBLICATION_VALIDATOR_DATABASE_URL = `postgres://anatomy_publication_validator_login:${valPw}@127.0.0.1:${dbPort}/postgres`;
+  }
+
+  if (needLocalEmbedding || needDockerEmbedding) {
+    let embPw;
+    const existingEmb = localMap.get("ANATOMY_EMBEDDING_DATABASE_URL") || dockerMap.get("ANATOMY_EMBEDDING_DATABASE_URL");
+    if (existingEmb) {
+      try { embPw = decodeURIComponent(new URL(existingEmb).password); } catch { embPw = ""; }
+    }
+    if (!embPw) {
+      embPw = randomBytes(24).toString("hex");
+      sqlParts.push(
+        `DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anatomy_embedding_worker_login') THEN CREATE ROLE anatomy_embedding_worker_login LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS; END IF; END $$;`,
+        `ALTER ROLE anatomy_embedding_worker_login WITH PASSWORD '${embPw}';`,
+        `GRANT anatomy_embedding_worker TO anatomy_embedding_worker_login;`,
+      );
+    }
+    if (needLocalEmbedding) {
+      localUpdates.ANATOMY_EMBEDDING_DATABASE_URL = `postgres://anatomy_embedding_worker_login:${embPw}@127.0.0.1:${dbPort}/postgres`;
+    }
+    if (needDockerEmbedding) {
+      dockerUpdates.ANATOMY_EMBEDDING_DATABASE_URL = `postgres://anatomy_embedding_worker_login:${embPw}@host.docker.internal:${dbPort}/postgres`;
+    }
+  }
+
+  if (sqlParts.length > 0) {
+    await runSql(sqlParts.join("\n"));
+  }
+  if (Object.keys(localUpdates).length > 0) upsertEnvEntries(envLocalPath, localUpdates);
+  if (Object.keys(dockerUpdates).length > 0) upsertEnvEntries(envDockerPath, dockerUpdates);
+  return { updated: true };
 }
