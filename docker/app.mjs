@@ -1,6 +1,46 @@
 import { spawn } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { forwardPort } from "./forward-port.mjs";
+
+function depsHash() {
+  return createHash("sha256")
+    .update(readFileSync("/app/package.json"))
+    .update(readFileSync("/app/pnpm-lock.yaml"))
+    .digest("hex");
+}
+
+function runSyncLike(command, args) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(command, args, { stdio: "inherit" });
+    child.on("error", reject);
+    child.on("exit", (code) =>
+      code === 0 ? resolve() : reject(new Error(`${command} ${args.join(" ")} exited with ${code}`)),
+    );
+  });
+}
+
+async function ensureDependencies() {
+  const hashFile = "/app/node_modules/.anatomy-deps-hash";
+  const expected = depsHash();
+  const current = existsSync(hashFile) ? readFileSync(hashFile, "utf8").trim() : "";
+  const modulesReady = existsSync("/app/node_modules/.modules.yaml");
+  if (process.env.ANATOMY_REFRESH_DEPS === "1" || !modulesReady || current !== expected) {
+    console.log("Installing/syncing Linux node_modules via pnpm...");
+    await runSyncLike("pnpm", [
+      "install",
+      "--frozen-lockfile",
+      "--store-dir",
+      process.env.PNPM_STORE_DIR || "/pnpm-store",
+    ]);
+    writeFileSync(hashFile, expected);
+  }
+}
+
+await ensureDependencies();
+if (process.argv[2] === "--deps-only") {
+  process.exit(0);
+}
 
 const runtime = JSON.parse(readFileSync("/runtime/app.json", "utf8"));
 const [command, ...args] = process.argv.slice(2);

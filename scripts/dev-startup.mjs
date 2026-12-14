@@ -56,12 +56,40 @@ export async function prepareNativeDevelopment(env, cli = runSupabase, log = con
   log("Local migrations are up to date. Starting Anatomy…");
 }
 
-export async function prepareDockerDevelopment(run, composeArgs = []) {
+export async function prepareDockerDevelopment(run, composeArgs = [], options = {}) {
+  const {
+    rebuild = false,
+    refreshDeps = false,
+    imagesExist = async () => false,
+  } = options;
   const compose = ["compose", "--env-file", ".env.docker.local", ...composeArgs];
-  // Stop the old app before schema changes. Reuse the existing isolated
-  // bootstrap, including readiness and restricted-validator checks.
-  await run([...compose, "stop", "anatomy"]);
-  await run([...compose, "build"]);
+
+  if (rebuild) {
+    // Explicit rebuild: stop old app, rebuild images, run bootstrap, and recreate app.
+    await run([...compose, "stop", "anatomy"]);
+    await run([...compose, "build"]);
+    await run([...compose, "run", "--rm", "--no-deps", "bootstrap"]);
+    await run([...compose, "up", "--no-deps", "--force-recreate", "--wait", "-d", "anatomy"]);
+    return;
+  }
+
+  if (!(await imagesExist())) {
+    await run([...compose, "build"]);
+  }
+
+  // Always run bootstrap without rebuilding so Supabase and migrations stay current.
   await run([...compose, "run", "--rm", "--no-deps", "bootstrap"]);
-  await run([...compose, "up", "--no-deps", "--force-recreate", "--wait", "-d", "anatomy"]);
+
+  if (refreshDeps) {
+    await run([
+      ...compose, "run", "--rm", "--no-deps",
+      "-e", "ANATOMY_REFRESH_DEPS=1",
+      "anatomy",
+      "--deps-only",
+    ]);
+    await run([...compose, "up", "--no-deps", "--force-recreate", "--wait", "-d", "anatomy"]);
+    return;
+  }
+
+  await run([...compose, "up", "--no-deps", "--wait", "-d", "anatomy"]);
 }

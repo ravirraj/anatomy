@@ -5,6 +5,8 @@
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "dev:docker": "node scripts/dev-docker.mjs",
+    "dev:docker:rebuild": "node scripts/dev-docker.mjs --rebuild",
+    "dev:docker:refresh": "node scripts/dev-docker.mjs --refresh-deps",
     "test:dev-startup": "node --test scripts/test-dev-startup.mjs",
     "build": "next build",
     "start": "next start",

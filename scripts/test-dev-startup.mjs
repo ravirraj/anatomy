@@ -67,14 +67,54 @@ test("production and malformed endpoints never run migrations", async () => {
   await assert.rejects(prepareNativeDevelopment({ ...env, NODE_ENV: "production" }, () => assert.fail("CLI must not run"), quiet));
 });
 
-test("Docker stops old app and always runs the existing bootstrap before starting app", async () => {
+test("Docker reuses existing images and container on normal startup", async () => {
   const calls = [];
-  await prepareDockerDevelopment(async args => { calls.push(args); }, ["-p", "test-stack"]);
+  await prepareDockerDevelopment(async args => { calls.push(args); }, ["-p", "test-stack"], {
+    imagesExist: async () => true,
+  });
+  assert.deepEqual(calls.map(args => args.slice(5)), [
+    ["run", "--rm", "--no-deps", "bootstrap"],
+    ["up", "--no-deps", "--wait", "-d", "anatomy"],
+  ]);
+  assert(calls.every(args => !args.includes("down") && !args.includes("reset") && !args.includes("build")));
+});
+
+test("Docker builds only when images are missing on normal startup", async () => {
+  const calls = [];
+  await prepareDockerDevelopment(async args => { calls.push(args); }, ["-p", "test-stack"], {
+    imagesExist: async () => false,
+  });
+  assert.deepEqual(calls.map(args => args.slice(5)), [
+    ["build"],
+    ["run", "--rm", "--no-deps", "bootstrap"],
+    ["up", "--no-deps", "--wait", "-d", "anatomy"],
+  ]);
+});
+
+test("Docker explicit rebuild stops old app, rebuilds, runs bootstrap and recreates app", async () => {
+  const calls = [];
+  await prepareDockerDevelopment(async args => { calls.push(args); }, ["-p", "test-stack"], {
+    rebuild: true,
+    imagesExist: async () => true,
+  });
   assert.deepEqual(calls.map(args => args.slice(5)), [
     ["stop", "anatomy"], ["build"], ["run", "--rm", "--no-deps", "bootstrap"],
     ["up", "--no-deps", "--force-recreate", "--wait", "-d", "anatomy"],
   ]);
   assert(calls.every(args => !args.includes("down") && !args.includes("reset")));
+});
+
+test("Docker refresh-deps syncs dependencies and recreates app without rebuilding image", async () => {
+  const calls = [];
+  await prepareDockerDevelopment(async args => { calls.push(args); }, ["-p", "test-stack"], {
+    refreshDeps: true,
+    imagesExist: async () => true,
+  });
+  assert.deepEqual(calls.map(args => args.slice(5)), [
+    ["run", "--rm", "--no-deps", "bootstrap"],
+    ["run", "--rm", "--no-deps", "-e", "ANATOMY_REFRESH_DEPS=1", "anatomy", "--deps-only"],
+    ["up", "--no-deps", "--force-recreate", "--wait", "-d", "anatomy"],
+  ]);
 });
 
 test("Docker bootstrap failure blocks app, successful retry reruns bootstrap", async () => {
@@ -84,7 +124,7 @@ test("Docker bootstrap failure blocks app, successful retry reruns bootstrap", a
     if (args.includes("run")) throw Error("migration failure");
   }), /migration failure/);
   assert(!calls.some(args => args.includes("up")));
-  await prepareDockerDevelopment(async args => { calls.push(args); });
+  await prepareDockerDevelopment(async args => { calls.push(args); }, [], { imagesExist: async () => true });
   assert.equal(calls.filter(args => args.includes("run")).length, 2);
   assert.equal(calls.filter(args => args.includes("up")).length, 1);
 });
