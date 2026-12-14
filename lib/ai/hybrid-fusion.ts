@@ -19,7 +19,7 @@ const protectedAnchor = (w: TargetWindow) => w.exactAnchor || w.strategies?.incl
 export function explicitSymbolAnchor(query:string,name:string):boolean {
   if(query.trim()===name||query.includes('`'+name+'`')||query.includes('"'+name+'"'))return true;
   const identifiers:readonly string[]=query.match(/[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*/g)??[];
-  return /[A-Z_$]/.test(name)&&identifiers.includes(name);
+  return (/[A-Z_$]/.test(name)||name.includes('.'))&&identifiers.includes(name);
 }
 
 /** Rank channels, never mix their unrelated raw scores. Connected overlapping

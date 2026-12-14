@@ -284,7 +284,8 @@ export async function loadPackagingEvidence(
   // or one of its identifier subtokens. Stem echoes ("expressed" ~ the
   // "express" package) and loose substrings ("dot" ~ "dotenv") earn nothing:
   // naming a fact is verbatim, not approximate.
-  if (!queryTouchesPackaging(rawQuery)) {
+  const touchesPackaging = queryTouchesPackaging(rawQuery);
+  if (!touchesPackaging) {
     const namesDeclared = [
       ...(dependencies ?? []).map((d) => d.name),
       ...(manifests ?? []).map((m) => m.name ?? ""),
@@ -359,47 +360,55 @@ export async function loadPackagingEvidence(
 
   // ---- Dependencies ----
   if (dependencies && dependencies.length > 0) {
-    const ranked = dependencies
+    const scoredDeps = dependencies
       .map((d) => ({
         d,
         score: scoreAgainst(tokens, [d.name, d.kind, d.dir, d.manifest_path]),
       }))
+      .filter((item) => touchesPackaging || item.score > 0);
+    const ranked = scoredDeps
       .sort((a, b) => b.score - a.score || b.d.imported_by - a.d.imported_by || a.d.name.localeCompare(b.d.name))
-      .slice(0, MAX_DEPENDENCIES);
-    const lines = ranked.map(({ d }) => {
-      const version = d.version === null ? "no version declared" : sanitizeEvidenceValue(d.version);
-      const reach =
-        d.imported_by > 0
-          ? `imported by ${d.imported_by} indexed file${d.imported_by === 1 ? "" : "s"}`
-          : "not imported by any indexed file (this does not prove it is unused)";
-      return `- ${sanitizeEvidenceValue(d.name)} ${version} [${sanitizeEvidenceValue(d.kind)}] declared in ${sanitizeEvidenceValue(d.manifest_path)}; ${reach}`;
-    });
-    blocks.push(
-      `[Dependencies — declared in manifests, not verified as installed]\n${lines.join("\n")}\n` +
-        `These are declarations. Nothing here was read from a lockfile or an installed package tree, ` +
-        `so "declared" never means "installed", and "not imported by any indexed file" never means "unused".`,
-    );
-    counts.dependencies = ranked.length;
+      .slice(0, touchesPackaging ? MAX_DEPENDENCIES : 8);
+    if (ranked.length > 0) {
+      const lines = ranked.map(({ d }) => {
+        const version = d.version === null ? "no version declared" : sanitizeEvidenceValue(d.version);
+        const reach =
+          d.imported_by > 0
+            ? `imported by ${d.imported_by} indexed file${d.imported_by === 1 ? "" : "s"}`
+            : "not imported by any indexed file (this does not prove it is unused)";
+        return `- ${sanitizeEvidenceValue(d.name)} ${version} [${sanitizeEvidenceValue(d.kind)}] declared in ${sanitizeEvidenceValue(d.manifest_path)}; ${reach}`;
+      });
+      blocks.push(
+        `[Dependencies — declared in manifests, not verified as installed]\n${lines.join("\n")}\n` +
+          `These are declarations. Nothing here was read from a lockfile or an installed package tree, ` +
+          `so "declared" never means "installed", and "not imported by any indexed file" never means "unused".`,
+      );
+      counts.dependencies = ranked.length;
+    }
   }
 
   // ---- Configuration ----
   if (config && config.length > 0) {
-    const ranked = config
+    const scoredConfig = config
       .map((c) => ({ c, score: scoreAgainst(tokens, [c.variable, c.kind, c.file_path, c.detail ?? ""]) }))
+      .filter((item) => touchesPackaging || item.score > 0);
+    const ranked = scoredConfig
       .sort((a, b) => b.score - a.score || a.c.variable.localeCompare(b.c.variable) || a.c.file_path.localeCompare(b.c.file_path))
-      .slice(0, MAX_CONFIG);
-    const lines = ranked.map(({ c }) => {
-      const where =
-        c.line > 0 ? `${sanitizeEvidenceValue(c.file_path)}#L${c.line}` : sanitizeEvidenceValue(c.file_path);
-      const detail = c.detail ? ` (${sanitizeEvidenceValue(c.detail)})` : "";
-      return `- ${sanitizeEvidenceValue(c.variable)} — ${sanitizeEvidenceValue(c.kind)}${detail} at ${where}`;
-    });
-    blocks.push(
-      `[Configuration references — variable NAMES only, never values]\n${lines.join("\n")}\n` +
-        `A reference means this file names this key. It does not mean the key is set, required or read at runtime. ` +
-        `No configuration value is stored or shown.`,
-    );
-    counts.config = ranked.length;
+      .slice(0, touchesPackaging ? MAX_CONFIG : 5);
+    if (ranked.length > 0) {
+      const lines = ranked.map(({ c }) => {
+        const where =
+          c.line > 0 ? `${sanitizeEvidenceValue(c.file_path)}#L${c.line}` : sanitizeEvidenceValue(c.file_path);
+        const detail = c.detail ? ` (${sanitizeEvidenceValue(c.detail)})` : "";
+        return `- ${sanitizeEvidenceValue(c.variable)} — ${sanitizeEvidenceValue(c.kind)}${detail} at ${where}`;
+      });
+      blocks.push(
+        `[Configuration references — variable NAMES only, never values]\n${lines.join("\n")}\n` +
+          `A reference means this file names this key. It does not mean the key is set, required or read at runtime. ` +
+          `No configuration value is stored or shown.`,
+      );
+      counts.config = ranked.length;
+    }
   }
 
   // ---- Entry points ----

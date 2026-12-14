@@ -1,6 +1,28 @@
 # Project state
 
-## Current — Q&A quality and performance recovery (2026-12-14)
+## Current — Express multi-symbol hybrid RAG, parser declarations & content read optimization (2026-12-14)
+
+Verified `feat/hybrid-graph-rag` from `3261bac` across four logical checkpoints (no push, no merge to `main`):
+
+1. **Executable JS/TS declaration extraction** (`lib/parser/extract.ts`, `lib/parser/semantic-js-ts.ts`, `scripts/test-symbols.ts`, `scripts/test-semantic-js-ts-producer.ts`):
+   - Generalized AST + `SemanticFacts` extraction for property-assigned functions/arrows, prototype methods, object-literal methods, `get`/`set` accessors, `Object.defineProperty` / `Object.defineProperties`, CommonJS exported functions/classes, and statically proven local property-definer helpers (with shadowed-helper and dynamic-key guards).
+   - Express (`expressjs/express`, `43fca52d28a422c8be48fd489cbd4f2d6152bab6`) re-analyzed and sealed into publication `8758e23b-1c9a-4d80-8055-170e7669d290` (`645` symbols, `1,098` `SemanticFacts` declarations; previous publication `995f7cb9-b950-4680-a9d2-0341ef93bb93` preserved), then incrementally indexed with CodeRankEmbed FP32 (`1,554` reused, `211` new embeddings, `1,767` occurrences in `63.0s`).
+2. **Multi-symbol & cross-file evidence preservation** (`lib/ai/hybrid-fusion.ts`, `lib/ai/retrieval-evidence.ts`, `lib/ai/packaging.ts`, `lib/analysis/qa-cache.ts`, `scripts/test-hybrid-retrieval.mjs`):
+   - `explicitSymbolAnchor` now protects dotted lowercase qualified identifiers (`req.ip`, `req.ips`, `req.protocol`, `res.cookie`, `res.format`).
+   - `coreWindowWithin` preserves union `coreStart..coreEnd` spans for merged `exactAnchor` symbols while keeping tight `semanticCore` compaction for generic oversized spans; `exactAnchor` windows allow `limits.maxWindowsPerFile + 2`, packaging is bounded against `limits.maxTokens * 0.3`, and Round 1 preserves fitting primary windows (`<= 45%` of `limits.maxTokens`). `RETRIEVAL_VERSION` bumped to `verified-executable-evidence-7`.
+3. **Managed publication content reads** (`lib/content/read.ts`):
+   - Guarded `flagStored` against `file.publication_id !== null` (eliminating `"legacy writes cannot mutate managed analysis"`), routed managed `absent` reads through `ContentCache` (`getCachedOrDb`), and moved the post-read `resolveFile` recheck to `backfillFromGitHub` only (`files` queries halved from `96` to `49`, latency `1,008ms` → `628ms`).
+4. **Local backend credential provisioning** (`scripts/dev-startup.mjs`, `scripts/dev-docker.mjs`, `scripts/test-dev-startup.mjs`):
+   - Added idempotent `ensureLocalBackendCredentials` for `anatomy_publication_validator_login` and `anatomy_embedding_worker_login` in gitignored `.env.local` / `.env.docker.local` without rotating existing passwords.
+
+Verification:
+- `test-symbols.ts` (54/54), `test-ir.ts` (87/87), `test-semantic-js-ts-producer.ts` (20/20), `test-embedding-chunks.mjs` (10/10) pass.
+- `test-hybrid-retrieval.mjs` + `test-hybrid-quality.mjs` (21/21), `test-real-evidence.mjs` (`PASS`), `test-retrieval.ts`, `test-qa.ts`, `pnpm test:budget` (95 + 11) pass.
+- `test-content-read.ts`, `test-content-cache.ts`, `test-content-pipeline.ts`, `test-dev-startup.mjs` (14/14) pass.
+- `pnpm typecheck` and `pnpm lint` (0 errors) pass.
+- Authenticated Express hybrid Q&A (6/6) and replay controls (`req.ip`/`req.ips`/`req.protocol`, `res.format`, `app.render`/`View`, `res.cookie`, `res.redirect`/`res.location`, `req.accepts*`) verified.
+
+## Previous — Q&A quality and performance recovery (2026-12-14)
 
 Verified `feat/hybrid-graph-rag` at `3d5d7a2` plus uncommitted hybrid CodeRankEmbed integration and outward adaptive expansion. No pushes.
 

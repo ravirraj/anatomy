@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {fuseSeedWindows} from '../lib/ai/hybrid-fusion.ts';
+import {explicitSymbolAnchor,fuseSeedWindows} from '../lib/ai/hybrid-fusion.ts';
 import {createSemanticRequest,SemanticAuthorizationError} from '../lib/embeddings/query.ts';
 import {codeRankFp32} from '../lib/embeddings/model-manifest.ts';
 import {vectorSpaceId} from '../lib/embeddings/provider.ts';
@@ -98,4 +98,21 @@ test('caller cancellation immediately escapes a noncooperative optional status t
   const {db,options}=fixture();db.rpc=()=>({abortSignal:()=>new Promise(()=>{})});
   const controller=new AbortController();const request=createSemanticRequest(db,pin,'question',{...options,signal:controller.signal});
   const work=request.discover();setTimeout(()=>controller.abort(),10);const start=performance.now();await assert.rejects(work);assert(performance.now()-start<500);
+});
+test('explicitSymbolAnchor protects dotted lowercase qualified symbols without matching bare prose',()=>{
+  assert.equal(explicitSymbolAnchor('How does Express resolve req.ip, req.ips, and req.protocol?','req.ip'),true);
+  assert.equal(explicitSymbolAnchor('How does Express resolve req.ip, req.ips, and req.protocol?','req.ips'),true);
+  assert.equal(explicitSymbolAnchor('How does Express resolve req.ip, req.ips, and req.protocol?','req.protocol'),true);
+  assert.equal(explicitSymbolAnchor('How does Express resolve req.ip, req.ips, and req.protocol?','trust'),false);
+  assert.equal(explicitSymbolAnchor('How does Express resolve req.ip, req.ips, and req.protocol?','resolve'),false);
+});
+test('fuseSeedWindows preserves union coreStart..coreEnd alongside a narrower semanticCore',()=>{
+  const lex1={...w('a',10,30),coreStart:12,coreEnd:22,exactAnchor:true};
+  const lex2={...w('a',25,45),coreStart:28,coreEnd:38,exactAnchor:true};
+  const sem={...w('a',20,27),semanticCore:{startLine:21,endLine:24,rank:1},strategies:['semantic']};
+  const fused=fuseSeedWindows([lex1,lex2],[sem]);
+  assert.equal(fused.length,1);
+  assert.equal(fused[0].coreStart,12);
+  assert.equal(fused[0].coreEnd,38);
+  assert.equal(fused[0].exactAnchor,true);
 });

@@ -30,7 +30,13 @@ export async function selectEvidence(db: Db, query: RetrievalQuery, budget: Retr
   const { publication, readMetadata, readWindow } = source;
   const { mergedWindows, apiBlockByPath, hasExplicitFileMatch } = candidates;
   const config = { ...DEFAULT_BUDGET, ...budget };
-  const orderedForBudget = orderEvidenceWindows(mergedWindows, plan, config.maxFilesPerDirectory, trace);
+  const rawOrdered = orderEvidenceWindows(mergedWindows, plan, config.maxFilesPerDirectory, trace);
+  const orderedForBudget = !isExplicitSupportQuery(rawQuery) && config.maxFiles > 1
+    ? [
+        ...rawOrdered.filter((w) => supportFilePenalty(w.path) === 0),
+        ...rawOrdered.filter((w) => supportFilePenalty(w.path) > 0),
+      ]
+    : rawOrdered;
   // Packaging facts ride alongside the code windows on Pass 0; iterative
   // refinement passes reuse Pass 0 packaging in retrieval-loop.ts.
   const packagingEvidence = budget.isIterativePass
@@ -60,6 +66,19 @@ export async function selectEvidence(db: Db, query: RetrievalQuery, budget: Retr
     }
   }
   const limits = computeEvidenceLimits(budget, rawQuery, packagingText);
+  // Ensure packaging metadata never crowds out executable code when `profile`
+  // is omitted or `limits.maxTokens` is tighter than `limits.maxCharacters`.
+  const maxPkgTokens = Math.floor(limits.maxTokens * 0.3);
+  const maxPkgChars = Math.floor(limits.maxCharacters * 0.35);
+  if (packagingText.length > maxPkgChars || estimateCodeTokens(packagingText) > maxPkgTokens) {
+    const blocks: string[] = [];
+    for (const block of packagingEvidence.blocks) {
+      const candidate = [...blocks, block].join("\n\n");
+      if (candidate.length > maxPkgChars || estimateCodeTokens(candidate) > maxPkgTokens) break;
+      blocks.push(block);
+    }
+    packagingText = blocks.join("\n\n");
+  }
   // Explicit handling of zero or insufficient remaining evidence budget:
   if (limits.maxCharacters <= 0 || limits.maxTokens <= 0) {
     return {
@@ -79,7 +98,11 @@ export async function selectEvidence(db: Db, query: RetrievalQuery, budget: Retr
   // Packaging only enters the package if it fits cleanly within the available evidence budget.
   const pkgChars = packagingText.length;
   const pkgTokens = estimateCodeTokens(packagingText ? packagingText + '\n\n' : '');
-  const includePackaging = packagingText !== "" && pkgChars + 2 <= limits.maxCharacters && pkgTokens <= limits.maxTokens && (profile ? limits.reservedCharacters <= profile.maxInputCharacters : true);
+  const includePackaging = packagingText !== ""
+    && pkgChars + 2 <= limits.maxCharacters
+    && pkgTokens <= limits.maxTokens
+    && (mergedWindows.length === 0 || pkgChars <= Math.floor(limits.maxCharacters * 0.45))
+    && (profile ? limits.reservedCharacters <= profile.maxInputCharacters : true);
   const effectivePackagingText = includePackaging ? packagingText : "";
   // Read the actual enriched rows before admission, using the same scoped,
   // request-cached query as before. Discovery rows omit appendix signatures.
@@ -296,6 +319,7 @@ function orderEvidenceWindows(mergedWindows: TargetWindow[], plan: QuestionPlan,
     windows: TargetWindow[];
     best: TargetWindow;
   }>();
+  const hasRichCore = (w: TargetWindow) => Boolean(w.executableOwner || w.semanticCore);
   for (const win of order) {
     const entry = grouped.get(win.fileId);
     if (!entry) {
@@ -304,6 +328,11 @@ function orderEvidenceWindows(mergedWindows: TargetWindow[], plan: QuestionPlan,
     }
     else {
       entry.windows.push(win);
+      if (!hasRichCore(entry.best) && hasRichCore(win)) {
+        entry.best = win;
+        const idx = rounds.findIndex((g) => g[0]?.fileId === win.fileId);
+        if (idx !== -1) rounds[idx] = [win];
+      }
     }
   }
   // Round 1: one window per file in best-score order.
@@ -515,8 +544,16 @@ async function allocateEvidence(orderedForBudget: TargetWindow[], plan: Question
     endLine: number;
     text: string;
   } | null => {
-    if (candidate.semanticCore)
-      candidate = { ...candidate, coreStart: candidate.semanticCore.startLine, coreEnd: candidate.semanticCore.endLine };
+    if (candidate.semanticCore) {
+      const semStart = candidate.semanticCore.startLine;
+      const semEnd = candidate.semanticCore.endLine;
+      // Preserve the union core when multiple explicitly requested symbols
+      // merged (`exactAnchor`); otherwise prefer the tight `semanticCore`
+      // so a late verified semantic hit survives an oversized lexical span.
+      candidate = candidate.exactAnchor && candidate.coreStart !== undefined && candidate.coreEnd !== undefined
+        ? { ...candidate, coreStart: Math.min(candidate.coreStart, semStart), coreEnd: Math.max(candidate.coreEnd, semEnd) }
+        : { ...candidate, coreStart: semStart, coreEnd: semEnd };
+    }
     if (candidate.coreStart === undefined ||
       candidate.coreEnd === undefined ||
       candidate.coreStart < candidate.startLine ||
@@ -557,7 +594,8 @@ async function allocateEvidence(orderedForBudget: TargetWindow[], plan: Question
       continue;
     }
     const currentWindowsForFile = fileWindowCounts.get(win.fileId) ?? 0;
-    if (currentWindowsForFile >= limits.maxWindowsPerFile) {
+    const fileWindowLimit = win.exactAnchor ? limits.maxWindowsPerFile + 2 : limits.maxWindowsPerFile;
+    if (currentWindowsForFile >= fileWindowLimit) {
       trace('rejected', [win], 'per-file-window-cap');
       continue;
     }
@@ -568,8 +606,20 @@ async function allocateEvidence(orderedForBudget: TargetWindow[], plan: Question
         continue;
       }
       trace('costed', [{ ...win, text }]);
-      // Allocate verified direct cores before spending remaining budget on
-      // surrounding context. Existing pad expansion runs after core admission.
+      const candidateCost = windowCostOf(win.path, win.contentHash, win.startLine, win.endLine, text);
+      const candidateBlock = apiBlockCostOf(win.path, win.startLine);
+      const fitsFullCandidate =
+        currentCharacters + servedAppendices().chars + candidateCost.chars + candidateBlock.chars <= limits.maxCharacters &&
+        currentTokens + servedAppendices().tokens + candidateCost.tokens + candidateBlock.tokens <= limits.maxTokens;
+      // Preserve fitting primary implementation windows whole instead of
+      // prematurely shrinking them to a small core, unless the window would
+      // consume most of the remaining budget on its own.
+      if (fitsFullCandidate && supportFilePenalty(win.path) === 0 && candidateCost.tokens <= Math.floor(limits.maxTokens * 0.45)) {
+        serveWindow(win, win.startLine, win.endLine, text, text);
+        continue;
+      }
+      // Allocate verified direct cores when the full window is oversized or
+      // does not fit; pad expansion runs after core admission.
       const preferred = win.semanticCore || win.executableOwner ? coreWindowWithin(win, text) : null;
       if (preferred) {
         const cost = windowCostOf(win.path, win.contentHash, preferred.startLine, preferred.endLine, preferred.text);
@@ -591,9 +641,7 @@ async function allocateEvidence(orderedForBudget: TargetWindow[], plan: Question
           continue;
         }
       }
-      const candidateCost = windowCostOf(win.path, win.contentHash, win.startLine, win.endLine, text);
-      if (currentCharacters + servedAppendices().chars + candidateCost.chars + apiBlockCostOf(win.path, win.startLine).chars <= limits.maxCharacters &&
-        currentTokens + servedAppendices().tokens + candidateCost.tokens + apiBlockCostOf(win.path, win.startLine).tokens <= limits.maxTokens) {
+      if (fitsFullCandidate) {
         serveWindow(win, win.startLine, win.endLine, text, text);
         continue;
       }
