@@ -1,6 +1,18 @@
 # Project state
 
-## Current — Q&A quality and performance recovery (2026-12-13)
+## Current — Q&A quality and performance recovery (2026-12-14)
+
+Verified `feat/hybrid-graph-rag` at `3d5d7a2` plus uncommitted hybrid CodeRankEmbed integration and outward adaptive expansion. No pushes.
+
+Implemented and verified:
+- **Hybrid CodeRankEmbed Docker & query wiring** (`compose.yaml`, `Dockerfile`, `docker/app.mjs`, `lib/embeddings/query.ts`): dedicated Linux `embedding_runtime_node_modules` volume, shared `inference.lock`, cold-start-safe local query timeouts (`20s`/`25s`, `4s`/`5s` for API), and `[Semantic retrieval]` latency/readiness/candidate-count logging.
+- **Outward adaptive implementation expansion** (`lib/ai/retrieval-evidence.ts`): when complete-file expansion (`1..totalLines`) exceeds the `2048`-token / `6144`-char envelope alongside packaging after evicting support windows, `selectEvidence` expands the served implementation region outward (`sLine--`/`eLine++`) to the largest contiguous subregion that fits (`> 10` line gain). `RETRIEVAL_VERSION` bumped to `verified-executable-evidence-4`.
+
+Verification:
+- `p-limit` (`8513dbf2-c61a-4ab7-a5cc-33e5a78ae755` / `5d7323dd-fc69-463c-b094-61bd73da70f8`) indexed locally with CodeRankEmbed FP32 (`62` units across `5` files, `768` dims, `status = ready`, `17.7 s`), and all 3 authenticated hybrid Q&A retests (including natural-language cancellation without `clearQueue`) passed.
+- Larger-repository candidate ready for indexing: `expressjs/express` (`200874b6-5e81-46c9-b1db-cd2af4c2e5c8` / `995f7cb9-b950-4680-a9d2-0341ef93bb93`, `142` eligible files, `564,484` bytes, `0` rows in `semantic_indexing.indexes`).
+
+## Previous — Q&A quality and performance recovery (2026-12-13)
 
 Verified `feat/hybrid-graph-rag` at `6bec5fa` plus preserved working-tree cleanup in `lib/ai/retrieval-coverage.ts` and `lib/ai/retrieval-loop.ts`. All changes remain uncommitted; no commits or pushes.
 

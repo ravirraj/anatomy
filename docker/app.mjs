@@ -35,6 +35,24 @@ async function ensureDependencies() {
     ]);
     writeFileSync(hashFile, expected);
   }
+  if (process.env.EMBEDDING_QUERY_ENABLED === "true" && process.env.EMBEDDING_MODE === "local") {
+    const rtDir = process.env.EMBEDDING_RUNTIME_DIR || "/app/tools/embeddings/runtime";
+    const rtReady = existsSync(`${rtDir}/node_modules/@huggingface/tokenizers`)
+      && existsSync(`${rtDir}/node_modules/onnxruntime-node`);
+    if (process.env.ANATOMY_REFRESH_DEPS === "1" || !rtReady) {
+      console.log("Installing/syncing Linux embedding runtime...");
+      await runSyncLike("pnpm", [
+        "--dir",
+        rtDir,
+        "install",
+        "--ignore-workspace",
+        "--frozen-lockfile",
+        "--ignore-scripts",
+        "--store-dir",
+        process.env.PNPM_STORE_DIR || "/pnpm-store",
+      ]);
+    }
+  }
 }
 
 await ensureDependencies();

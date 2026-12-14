@@ -197,7 +197,50 @@ export async function selectEvidence(db: Db, query: RetrievalQuery, budget: Retr
         nextTokens -= cTokens;
         toEvict.push(cand);
       }
-      if (nextChars <= limits.maxCharacters && nextTokens <= limits.maxTokens) {
+      let chosenWin = fullWin;
+      let chosenChars = nextChars;
+      let chosenTokens = nextTokens;
+      if (nextChars > limits.maxCharacters || nextTokens > limits.maxTokens) {
+        const fullLines = fullText.split("\n");
+        let sLine = Math.min(...fileWins.map(w => w.startLine));
+        let eLine = Math.max(...fileWins.map(w => w.endLine));
+        const baseChars = nextChars - fullCost.chars - (hadLine1 ? 0 : blockChars);
+        const baseTokens = nextTokens - fullCost.tokens - (hadLine1 ? 0 : blockTokens);
+        const fits = (s: number, e: number) => {
+          const t = fullLines.slice(s - 1, e).join("\n");
+          const c = windowEvidenceCost({ ...rep, startLine: s, endLine: e, text: t });
+          const apiC = s === 1 && !rep.omitApiSurface ? blockChars : 0;
+          const apiT = s === 1 && !rep.omitApiSurface ? blockTokens : 0;
+          return {
+            ok: baseChars + c.chars + apiC <= limits.maxCharacters && baseTokens + c.tokens + apiT <= limits.maxTokens,
+            chars: baseChars + c.chars + apiC,
+            tokens: baseTokens + c.tokens + apiT,
+            text: t,
+          };
+        };
+        let bestFit = fits(sLine, eLine);
+        if (bestFit.ok) {
+          while (sLine > 1 || eLine < rep.totalLines) {
+            let grew = false;
+            if (eLine < rep.totalLines) {
+              const cand = fits(sLine, eLine + 1);
+              if (cand.ok) { eLine++; bestFit = cand; grew = true; }
+            }
+            if (sLine > 1) {
+              const cand = fits(sLine - 1, eLine);
+              if (cand.ok) { sLine--; bestFit = cand; grew = true; }
+            }
+            if (!grew) break;
+          }
+          const prevLines = fileWins.reduce((sum, w) => sum + (w.endLine - w.startLine + 1), 0);
+          if (eLine - sLine + 1 > prevLines + 10) {
+            chosenWin = { ...fullWin, startLine: sLine, endLine: eLine, text: bestFit.text };
+            chosenChars = bestFit.chars;
+            chosenTokens = bestFit.tokens;
+          }
+        }
+      }
+      if (chosenChars <= limits.maxCharacters && chosenTokens <= limits.maxTokens) {
         for (const ev of toEvict) {
           const idx = retrievedWindows.indexOf(ev);
           if (idx !== -1) retrievedWindows.splice(idx, 1);
@@ -216,12 +259,12 @@ export async function selectEvidence(db: Db, query: RetrievalQuery, budget: Retr
           const idx = retrievedWindows.indexOf(old);
           if (idx !== -1) retrievedWindows.splice(idx, 1);
         }
-        retrievedWindows.push(fullWin);
-        totalEvidenceChars = nextChars;
-        totalEvidenceTokens = nextTokens;
-        rawCodeCharacters += fullText.length - oldRawChars;
+        retrievedWindows.push(chosenWin);
+        totalEvidenceChars = chosenChars;
+        totalEvidenceTokens = chosenTokens;
+        rawCodeCharacters += chosenWin.text.length - oldRawChars;
         const rec = includedFilesMap.get(rep.fileId);
-        if (rec) rec.windows = [{ startLine: 1, endLine: rep.totalLines }];
+        if (rec) rec.windows = [{ startLine: chosenWin.startLine, endLine: chosenWin.endLine }];
       }
     }
   }

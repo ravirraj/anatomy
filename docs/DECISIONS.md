@@ -1,5 +1,10 @@
 # Decisions ledger
 
+Hybrid CodeRankEmbed integration & adaptive expansion (2026-12-14):
+- Keep CodeRankEmbed weights and Linux inference runtime outside the default Docker image via a dedicated `embedding_runtime_node_modules` volume and bind-mounted `.cache/anatomy-embeddings` (`single-host-shared-lock`).
+- Allow `20s`/`25s` local query embedding/discovery timeouts in `lib/embeddings/query.ts` to accommodate ~13–15s Docker ONNX cold start while keeping `4s`/`5s` for API mode.
+- Expand served primary implementation windows outward (`sLine--`/`eLine++`) in `selectEvidence` when `1..totalLines` exceeds the `2048`-token envelope alongside packaging, preserving fused ranking and `semanticCore` invariants; bump `RETRIEVAL_VERSION` to `verified-executable-evidence-4`.
+
 Q&A quality and performance recovery (2026-12-13):
 - Retain complete executable declarations (<= 160 lines, <= 4800 chars) and query-scored subregions for larger declarations via `resolveQuestionOwnerRegion` (`lib/ai/retrieval-owner.ts`), keeping `resolveExecutableOwner` for existing unit contract.
 - Penalize benchmark/example/fixture files in `supportFilePenalty` (`lib/ai/retrieval-windows.ts`) and skip support-file neighbors in `expandCandidates` unless the query explicitly asks for tests/benchmarks.

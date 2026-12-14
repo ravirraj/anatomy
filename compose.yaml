@@ -39,6 +39,13 @@ services:
       AI_MAX_OUTPUT_TOKENS: "${AI_MAX_OUTPUT_TOKENS:-}"
       AI_EVIDENCE_TARGET_TOKENS: "${AI_EVIDENCE_TARGET_TOKENS:-}"
       EMBEDDING_QUERY_ENABLED: "${EMBEDDING_QUERY_ENABLED:-false}"
+      EMBEDDING_MODE: "${EMBEDDING_MODE:-disabled}"
+      EMBEDDING_MODEL: "${EMBEDDING_MODEL:-}"
+      EMBEDDING_MODEL_DIR: "${EMBEDDING_MODEL_DIR:-/app/.cache/anatomy-embeddings}"
+      EMBEDDING_RUNTIME_DIR: "${EMBEDDING_RUNTIME_DIR:-/app/tools/embeddings/runtime}"
+      EMBEDDING_RESOURCE_LOCK: "${EMBEDDING_RESOURCE_LOCK:-/app/.cache/anatomy-embeddings/inference.lock}"
+      EMBEDDING_QUERY_TOPOLOGY: "${EMBEDDING_QUERY_TOPOLOGY:-single-host-shared-lock}"
+      EMBEDDING_QUERY_MODULE: "${EMBEDDING_QUERY_MODULE:-/app/lib/embeddings/config.ts}"
       LANGSMITH_TRACING: "false"
       WATCHPACK_POLLING: "true"
       PNPM_STORE_DIR: "/pnpm-store"
@@ -48,6 +55,7 @@ services:
     volumes:
       - .:/app
       - node_modules:/app/node_modules
+      - embedding_runtime_node_modules:/app/tools/embeddings/runtime/node_modules
       - pnpm_store:/pnpm-store
       - next_cache:/app/.next
       - runtime:/runtime:ro
@@ -67,5 +75,6 @@ networks:
 volumes:
   runtime:
   node_modules:
+  embedding_runtime_node_modules:
   pnpm_store:
   next_cache:

@@ -18,7 +18,7 @@ WORKDIR /app
 RUN npm install --global pnpm@10.32.1
 ENV PNPM_STORE_DIR=/pnpm-store NEXT_TELEMETRY_DISABLED=1
 COPY package.json pnpm-lock.yaml ./
-RUN mkdir -p /app/node_modules /app/.next /pnpm-store \
+RUN mkdir -p /app/node_modules /app/.next /app/tools/embeddings/runtime/node_modules /pnpm-store \
   && pnpm install --frozen-lockfile --store-dir /pnpm-store \
   && node -e "const fs=require('fs'),c=require('crypto');fs.writeFileSync('/app/node_modules/.anatomy-deps-hash',c.createHash('sha256').update(fs.readFileSync('package.json')).update(fs.readFileSync('pnpm-lock.yaml')).digest('hex'))" \
   && chown -R node:node /app /pnpm-store

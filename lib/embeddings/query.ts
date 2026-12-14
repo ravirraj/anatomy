@@ -25,6 +25,7 @@ export function createSemanticRequest(db:Db, pin:QuestionPublication, query:stri
 }):SemanticRequest {
   const env=options.env??process.env;
   let pending:Promise<SemanticOutcome>|undefined;
+  let embedMs=0,searchMs=0,totalMs=0;
   const sources=new Map<string,Promise<SourceIndex|null>>();
   let sourceBytes=0,sourceBudgetExhausted=false;
   const fatalCheck=async()=>{
@@ -77,15 +78,18 @@ export function createSemanticRequest(db:Db, pin:QuestionPublication, query:stri
         if(mode==='api'&&(env.EMBEDDING_REMOTE_AUTHORIZED!=='true'
           ||vectorSpaceId(configuredEmbeddingIdentity(env)!)!==vectorSpaceId(identity)))return {status:'remote-unauthorized',candidates:[]};
         const embedAt=performance.now();options.metric?.('queryEmbeddingCalls',1);
-        const vector=await provider.embed({kind:'query',inputs:[query],signal:controller.signal,timeoutMs:4000});
-        options.metric?.('queryEmbeddingMs',performance.now()-embedAt);
+        const embedTimeoutMs=mode==='local'?20_000:4_000;
+        const vector=await provider.embed({kind:'query',inputs:[query],signal:controller.signal,timeoutMs:embedTimeoutMs});
+        embedMs=Math.round(performance.now()-embedAt);
+        options.metric?.('queryEmbeddingMs',embedMs);
         if(!vector.ok)return {status:vector.code,candidates:[]};
         if(vector.spaceId!==vectorSpaceId(identity))return {status:'invalid-vector',candidates:[]};
         await fatalCheck();controller.signal.throwIfAborted();
         const searchAt=performance.now();options.metric?.('semanticSearchCalls',1);
         failure='vector-search-failure';
         const result=await searchSemanticCandidates(db,scope,vector.vectors[0],40,controller.signal);
-        options.metric?.('semanticSearchMs',performance.now()-searchAt);
+        searchMs=Math.round(performance.now()-searchAt);
+        options.metric?.('semanticSearchMs',searchMs);
         await fatalCheck();controller.signal.throwIfAborted();
         if(result.status!=='ready'||result.indexId!==status.id||result.publicationId!==pin.publicationId
           ||result.spaceId!==vector.spaceId||!Array.isArray(result.candidates)||result.candidates.length>40)
@@ -95,8 +99,9 @@ export function createSemanticRequest(db:Db, pin:QuestionPublication, query:stri
       };
       const abort=()=>rejectCancellation?.(options.signal?.reason??new Error('Question cancelled'));
       controller.signal.addEventListener('abort',abort,{once:true});
+      const discoveryTimeoutMs=env.EMBEDDING_MODE==='local'?25_000:5_000;
       return await Promise.race([work(),new Promise<never>((_,reject)=>{rejectCancellation=reject;}),new Promise<SemanticOutcome>(resolve=>{
-        timer=setTimeout(()=>{controller.abort();resolve({status:'timeout',candidates:[]});},5000);
+        timer=setTimeout(()=>{controller.abort();resolve({status:'timeout',candidates:[]});},discoveryTimeoutMs);
       })]);
     } catch(error) {
       options.signal?.throwIfAborted();
@@ -104,7 +109,8 @@ export function createSemanticRequest(db:Db, pin:QuestionPublication, query:stri
       return {status:controller.signal.aborted?'timeout':failure,candidates:[]};
     } finally {
       clearTimeout(timer);options.signal?.removeEventListener('abort',cancel);
-      options.metric?.('semanticDiscoveryMs',performance.now()-started);
+      totalMs=Math.round(performance.now()-started);
+      options.metric?.('semanticDiscoveryMs',totalMs);
     }
   };
   return {
@@ -112,7 +118,7 @@ export function createSemanticRequest(db:Db, pin:QuestionPublication, query:stri
       if(pending)options.metric?.('semanticDiscoveryReuse',1);
       return pending??=discover().then(outcome=>{
         options.metric?.(outcome.status==='ready'?'semanticReady':'semanticFallback',1);
-        console.log('[Semantic retrieval]',JSON.stringify({status:outcome.status,candidates:outcome.candidates.length}));
+        console.log('[Semantic retrieval]',JSON.stringify({status:outcome.status,candidates:outcome.candidates.length,queryEmbeddingMs:embedMs,semanticSearchMs:searchMs,totalMs}));
         return outcome;
       });
     },
