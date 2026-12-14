@@ -1,9 +1,10 @@
 /** Bounded document-only scheduling. Every source index appears once; callers
  * scatter vectors to these indices. Sorting never crosses a fixed window, so
  * longer inputs cannot starve and memory does not grow with repository size. */
-export function* documentBatches<T>(items: Iterable<T>, tokenCount: (item: T) => number, options: {batchSize?: number; windowSize?: number; lengthAware?: boolean; signal?: AbortSignal} = {}) {
+export function* documentBatches<T>(items: Iterable<T>, tokenCount: (item: T) => number, options: {batchSize?: number; maxBatch?: number; windowSize?: number; lengthAware?: boolean; signal?: AbortSignal} = {}) {
+  const maxBatch = options.maxBatch ?? 4;
   const batch = options.batchSize ?? 2, window = options.windowSize ?? 64;
-  if (!Number.isSafeInteger(batch) || batch < 1 || batch > 4 || !Number.isSafeInteger(window) || window < batch || window > 256) throw Error('Invalid batch limits');
+  if (!Number.isSafeInteger(maxBatch) || maxBatch < 1 || maxBatch > 16 || !Number.isSafeInteger(batch) || batch < 1 || batch > maxBatch || !Number.isSafeInteger(window) || window < batch || window > 256) throw Error('Invalid batch limits');
   let buffer: {item: T; index: number; tokens: number}[] = [], index = 0;
   function* emit() {
     if (options.lengthAware) buffer.sort((a,b) => a.tokens-b.tokens || a.index-b.index);

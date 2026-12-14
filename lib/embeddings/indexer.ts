@@ -14,7 +14,7 @@ export async function executeIndexJob(store: SemanticIndexStore, job: IndexJob, 
   tokenCount:(text:string)=>number; batchSize?:number; signal?:AbortSignal; betweenBatches?:()=>Promise<void>;
 }): Promise<IndexingStats> {
   if (!provider.identity || vectorSpaceId(provider.identity) !== job.space_id || indexingPolicy(job.mode) !== job.policy) throw Error('Incompatible indexing provider');
-  if (!Number.isSafeInteger(options.batchSize??2) || (options.batchSize??2)<1 || (options.batchSize??2)>4) throw new EmbeddingError('configuration');
+  if (!Number.isSafeInteger(options.batchSize??2) || (options.batchSize??2)<1 || (options.batchSize??2)>provider.maxBatch) throw new EmbeddingError('configuration');
   const started = performance.now(), stats:IndexingStats = {files:0,reused:0,embedded:0,batches:0,milliseconds:0,
     loadMs:0,sourceReadMs:0,preparationMs:0,reuseLookupMs:0,providerMs:0,persistMs:0,progressMs:0};
   const measure = async <T>(phase:Phase,body:()=>Promise<T>) => {
@@ -52,7 +52,7 @@ export async function executeIndexJob(store: SemanticIndexStore, job: IndexJob, 
         const planned = planEmbeddingReuse(window,await measure('reuseLookupMs',()=>store.reuse(job,window)),job.organization_id,job.space_id,job.dimensions);
         // Reuse is still a fenced batch write: GC may collect an unreferenced
         // vector after lookup. Sending its validated value permits atomic reinsertion.
-        for (const batch of documentBatches(planned,u => u.unit.tokens,{batchSize:options.batchSize??2,lengthAware:true,signal:controller.signal})) {
+        for (const batch of documentBatches(planned,u => u.unit.tokens,{batchSize:options.batchSize??2,maxBatch:provider.maxBatch,lengthAware:true,signal:controller.signal})) {
           await measure('progressMs',()=>store.control(job,'heartbeat'));
           const missing = [...new Map(batch.filter(b => !b.item.vector).map(b => [b.item.unit.inputId,b.item.unit])).values()];
           let generated:number[][] = [];
@@ -64,7 +64,8 @@ export async function executeIndexJob(store: SemanticIndexStore, job: IndexJob, 
           }
           controller.signal.throwIfAborted();
           const vectors = new Map(missing.map((u,i) => [u.inputId,generated[i]]));
-          await measure('persistMs',()=>store.commit(job,batch.map(({item}) => ({unit:item.unit,vector:item.vector??vectors.get(item.unit.inputId)!,reused:!!item.vector}))));
+          const commits = batch.map(({item}) => ({unit:item.unit,vector:item.vector??vectors.get(item.unit.inputId)!,reused:!!item.vector}));
+          for (let i = 0; i < commits.length; i += 4) await measure('persistMs',()=>store.commit(job,commits.slice(i, i + 4)));
           stats.reused += batch.filter(b => b.item.vector).length;stats.embedded += missing.length;stats.batches++;
           for (const p of planned) if (!p.vector && vectors.has(p.unit.inputId)) p.vector = vectors.get(p.unit.inputId)!;
           await options.betweenBatches?.();await setImmediate();

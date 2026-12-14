@@ -42,6 +42,7 @@ export function createEmbeddingProvider(backend:EmbeddingBackend|null, limits:{c
   const drain=()=>{while(!closed && active<concurrency && queue.length)queue.shift()!.start();};
   return {
     identity,
+    maxBatch:backend?.maxBatch??4,
     async embed(request:EmbeddingRequest):Promise<EmbeddingResult>{
       if(closed)return {ok:false,code:"closed"};
       if(request.signal?.aborted)return {ok:false,code:"cancelled"};
