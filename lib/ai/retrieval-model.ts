@@ -403,6 +403,7 @@ export type RetrievalSource = {
   readWindow: (file: Pick<TargetWindow, 'fileId' | 'contentHash' | 'path'>, start: number, end: number) => Promise<string | null>;
   /** Verified original bytes for structural slicing; each call revalidates access. */
   readContent?: (file: Pick<TargetWindow, 'fileId' | 'contentHash' | 'path'>) => Promise<string | null>;
+  prefetch?: (files: readonly Pick<TargetWindow, 'fileId' | 'contentHash' | 'path'>[]) => Promise<void>;
 };
 export type CandidateTrace = (stage: RetrievalTraceStage, candidates: readonly (TargetWindow & {
   text?: string;

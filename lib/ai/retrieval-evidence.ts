@@ -113,6 +113,7 @@ export async function selectEvidence(db: Db, query: RetrievalQuery, budget: Retr
   for (const file of candidateFiles.values())
     apiBlockByPath.set(file.path, formatApiSurfaceFor(candidateSymbols.filter(s => s.fileId === file.fileId)));
   const omittedApiPaths = new Set<string>();
+  await source.prefetch?.(orderedForBudget.slice(0, 60));
   const { retrievedWindows, includedFilesMap, currentCharacters, currentTokens, rawCodeCharacters: allocatedCodeCharacters } = await allocateEvidence(orderedForBudget, plan, readWindow, { limits, apiBlockByPath, omittedApiPaths, effectivePackagingText, pkgChars, pkgTokens, queryTokens: tokens }, trace);
   let rawCodeCharacters = allocatedCodeCharacters;
   let retrievedSymbols = candidateSymbols.filter(s => includedFilesMap.has(s.fileId) && !omittedApiPaths.has(s.path));

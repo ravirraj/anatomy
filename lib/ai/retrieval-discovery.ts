@@ -474,11 +474,19 @@ export async function discoverCandidates(db: Db, query: RetrievalQuery, budget: 
       throw outcome.error;
     observer.signal?.throwIfAborted();
     const semanticWindows: TargetWindow[] = [];
+    const semanticFiles = outcome.value.candidates
+      .map((c) => fileMap.get(c?.file_id))
+      .filter((f): f is NonNullable<typeof f> => Boolean(f && f.hash));
+    await source.prefetch?.(semanticFiles.map((f) => ({ fileId: f.id, contentHash: f.hash!, path: f.path })));
     for (const [semanticRank, candidate] of outcome.value.candidates.entries()) {
       const file = fileMap.get(candidate?.file_id);
       if (!file)
         continue;
-      const admitted = await semantic!.admit(candidate, file);
+      const admitted = await semantic!.admit(candidate, file, async (f) => {
+        const text = await source.readMetadata(JSON.stringify(['file-text', f.id, f.hash]), async () =>
+          (await source.readContent?.({ fileId: f.id, path: f.path, contentHash: f.hash })) ?? undefined);
+        return text ?? null;
+      });
       if (admitted)
         semanticWindows.push({ ...admitted, ...(admitted.semanticCore ? { semanticCore: { ...admitted.semanticCore, rank: semanticRank } } : {}) });
       else
@@ -566,8 +574,8 @@ async function discoverSymbolSeeds(db: Db, query: RetrievalQuery, matching: Disc
         const needsOwner = (declaration.kind === 'parameter' || declaration.kind === 'variable' || declaration.kind === 'constant' || declaration.kind === 'property' || declaration.kind === 'field') && declaration.owner;
         const owner = (needsOwner || declaration.kind === 'function' || declaration.kind === 'method') && source.readContent
           ? resolveQuestionOwnerRegion(semantics, declaration, site.extent,
-              await source.readMetadata(`owner-source:${file.id}:${file.hash}`, async () =>
-                await source.readContent!({ fileId: file.id, path: file.path, contentHash: file.hash }) ?? '').catch(() => ''), tokens)
+              await source.readMetadata(JSON.stringify(['file-text', file.id, file.hash]), async () =>
+                await source.readContent!({ fileId: file.id, path: file.path, contentHash: file.hash }) ?? undefined).then(v => v ?? '').catch(() => ''), tokens)
           : undefined;
         declarationRows.push({
           file_id: file.id, name: declaration.name, kind: declaration.kind, line,

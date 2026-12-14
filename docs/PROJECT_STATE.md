@@ -1,6 +1,22 @@
 # Project state
 
-## Current — Express multi-symbol hybrid RAG, parser declarations & content read optimization (2026-12-14)
+## Current — Validator budget calibration, DirectML GPU indexing & request-scoped retrieval caching (2026-12-14)
+
+Verified `feat/hybrid-graph-rag` from `c3c6be1` across four logical checkpoints (no push, no merge to `main`):
+
+1. **`fix(publication): calibrate bounded validator resource budgets`** (`lib/semantic/publication-validation.ts`, `scripts/test-publication-readback.ts`):
+   - Calibrated `READBACK_LIMITS` coherently for up to `WRITER_LIMITS.planRows` (`100,000` rows): `indexBytes: 128 MiB`, `reconstructionBytes: 384 MiB`, `memoryBytes: 512 MiB` (isolated V8 `--max-old-space-size=384` / `--max-semi-space-size=16`).
+   - Recovered, independently validated, and sealed local Anatomy `c3c6be13206487ad33a43802f1d0ecf35cf9600f` (`analysisId = e3a5cbd2-4938-4ee8-bbff-58a34deec5b2`, `active_publication_id = 32525303-dba7-48d3-b699-917f141d6704` in `58.5s`).
+2. **`feat(embeddings): support optional DirectML acceleration`** (`lib/embeddings/config.ts`, `lib/embeddings/local-worker.mjs`, `lib/embeddings/local.ts`, `lib/embeddings/settings.ts`, `scripts/test-embedding-local.mjs`):
+   - Added optional `EMBEDDING_LOCAL_PROVIDER` (`cpu` | `dml` | `auto`, default `cpu`) and `EMBEDDING_DML_DEVICE_ID` using pinned `onnxruntime-node@1.23.2` on Windows (`deviceId: 1` -> NVIDIA RTX 4050, `885` nodes on `DmlExecutionProvider`, `minCos = 1.000000`, `15/15` top-5 parity vs CPU, automatic `dml-unavailable` CPU fallback, shared `inference.lock`).
+3. **`perf(embeddings): support GPU inference batching with bounded persistence`** (`lib/embeddings/batches.ts`, `lib/embeddings/indexer.ts`, `lib/embeddings/provider.ts`):
+   - Exposed `provider.maxBatch` (`16` for DML, `4` for CPU), passed `maxBatch: provider.maxBatch` into `documentBatches`, and chunked `store.commit` writes to `<= 4` items per `semantic_indexing.commit_batch` RPC.
+   - Completed full CodeRankEmbed FP32 GPU indexing of Anatomy `c3c6be1` (`EMBEDDING_LOCAL_PROVIDER=dml`, `EMBEDDING_DML_DEVICE_ID=1`, `EMBEDDING_BATCH_SIZE=8`, job `773c9e12-1ae2-45d8-add3-61c86971e56d`): `455` files, `8,495` new unique vectors (`2,224` reused, `10,845` occurrences), `status = ready`, `492.5s` (`23.99 units/s` provider throughput, `maxVramMiB = 1,867`, `+67.23 MiB` DB growth).
+4. **`perf(retrieval): reuse verified request-scoped source data and batch content reads`** (`lib/content/read.ts`, `lib/ai/retrieval-source.ts`, `lib/ai/retrieval-model.ts`, `lib/ai/retrieval-discovery.ts`, `lib/ai/retrieval-evidence.ts`, `lib/embeddings/query.ts`):
+   - Cached verified full-file text per `(fileId, contentHash)` in request-local `snapshot` across `readWindow`, `discoverSymbolSeeds`, and `admitSemanticCandidates`, and added bounded `prefetchFileContents` (`<= 50` files / `<= 32` hashes) preserving `withinQuestionPublication`, `commit_sha`, `expectedHash`, and SHA-256/size checks.
+   - Reduced Anatomy DB ops/question from `371` → `156` (`-58.0%`) and retrieval latency from `2,185ms` → `1,629ms` (`-25.4%`) with 100% identical selected evidence.
+
+## Previous — Express multi-symbol hybrid RAG, parser declarations & content read optimization (2026-12-14)
 
 Verified `feat/hybrid-graph-rag` from `3261bac` across four logical checkpoints (no push, no merge to `main`):
 

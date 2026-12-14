@@ -1,5 +1,5 @@
 import type { BackfillDeps } from '../content/read.ts';
-import { getFileContent, getFileLines } from '../content/read.ts';
+import { getFileContent, prefetchFileContents, sliceLines } from '../content/read.ts';
 import type { QAObserver } from '../qa/progress.ts';
 import { type Db, type TargetWindow } from './retrieval-model.ts';
 /** Request-local metadata and verified windows; never share across requests. */
@@ -38,16 +38,19 @@ export function createRetrievalSource(db: Db, analysisId: string, backfillDeps: 
     throw new Error("Retrieval publication does not belong to the analysis");
   const readWindow = async (file: Pick<TargetWindow, "fileId" | "contentHash" | "path">, start: number, end: number) => {
     observer.signal?.throwIfAborted();
-    const text = await readMetadata(JSON.stringify(["window", file.fileId, file.contentHash, start, end]), async () => {
+    if (!Number.isInteger(start) || !Number.isInteger(end) || start < 1 || end < 1 || start > end) {
+      throw new RangeError(`invalid line range ${start}..${end}`);
+    }
+    const content = await readMetadata(JSON.stringify(["file-text", file.fileId, file.contentHash]), async () => {
       observer.onActivity?.({ type: "reading", path: file.path });
-      const text = await getFileLines(db, file.fileId, start, end, publication ? { ...backfillDeps, expectedHash: file.contentHash } : backfillDeps);
+      const text = await getFileContent(db, file.fileId, publication ? { ...backfillDeps, expectedHash: file.contentHash } : backfillDeps);
       observer.signal?.throwIfAborted();
       if (text !== null)
         observer.onActivity?.({ type: "read", path: file.path });
       return text ?? undefined;
     });
     observer.signal?.throwIfAborted();
-    return text ?? null;
+    return content === undefined ? null : sliceLines(content, start, end);
   };
   const readContent = async (file: Pick<TargetWindow, 'fileId' | 'contentHash' | 'path'>) => {
     observer.signal?.throwIfAborted();
@@ -59,5 +62,24 @@ export function createRetrievalSource(db: Db, analysisId: string, backfillDeps: 
     if (text !== null) observer.onActivity?.({ type: 'read', path: file.path });
     return text;
   };
-  return { publication, readMetadata, readWindow, readContent };
+  const prefetched = new Set<string>();
+  const prefetch = async (files: readonly Pick<TargetWindow, "fileId" | "contentHash" | "path">[]) => {
+    observer.signal?.throwIfAborted();
+    if (!snapshot) return;
+    const missing = files.filter((f) => {
+      const k = `${f.fileId}:${f.contentHash}`;
+      if (prefetched.has(k)) return false;
+      prefetched.add(k);
+      return true;
+    });
+    if (missing.length === 0) return;
+    const loaded = await prefetchFileContents(db, missing, backfillDeps).catch(() => new Map<string, string>());
+    for (const f of missing) {
+      const text = loaded.get(f.fileId);
+      if (text !== undefined) {
+        void readMetadata(JSON.stringify(["file-text", f.fileId, f.contentHash]), async () => text);
+      }
+    }
+  };
+  return { publication, readMetadata, readWindow, readContent, prefetch };
 }

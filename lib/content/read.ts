@@ -18,7 +18,7 @@ import { fetchFileAt, type Repository } from "../pipeline/github.ts";
 import { createAdminSupabase } from "../supabase/admin.ts";
 import { cachedGetContent, getContentCache, type ContentCache } from "./cache.ts";
 import { ContentExcludedError, ConsistencyError, isBackfillEligible, type Db } from "./types.ts";
-import { existsContent, getContent, putContents, sha256 } from "./store.ts";
+import { existsContent, getContent, putContents, sha256, verifiedContent } from "./store.ts";
 
 export { ConsistencyError, IntegrityError } from "./types.ts";
 
@@ -282,6 +282,88 @@ async function flagStored(deps: BackfillDeps, file: { id: string; organizationId
 export async function getFileContent(db: Db, fileId: string, deps: BackfillDeps = {}): Promise<string | null> {
   const source = await loadSource(db, fileId, deps);
   return source === null ? null : source.text;
+}
+
+/**
+ * Bounded batch prefetch for request-scoped retrieval. Verifies the exact
+ * same publication pinning, commit_sha, content_status, expectedHash, and
+ * sha256/size invariants as loadSource, returning only verified files.
+ */
+export async function prefetchFileContents(
+  db: Db,
+  requested: readonly { fileId: string; contentHash: string }[],
+  deps: BackfillDeps = {},
+): Promise<Map<string, string>> {
+  const result = new Map<string, string>();
+  const unique = new Map<string, string>();
+  for (const item of requested) {
+    if (item.fileId && item.contentHash && !unique.has(item.fileId)) unique.set(item.fileId, item.contentHash);
+  }
+  const entries = [...unique.entries()];
+  const cache = deps.cache === null ? null : (deps.cache ?? getContentCache());
+  for (let i = 0; i < entries.length; i += 50) {
+    const chunk = entries.slice(i, i + 50);
+    const expectedById = new Map(chunk);
+    const query = db
+      .from("files")
+      .select("id, path, hash, lines, content_status, organization_id, publication_id, analysis:analyses(commit_sha)")
+      .in("id", chunk.map(([id]) => id));
+    const { data, error } = await (deps.publication
+      ? withinQuestionPublication(query.eq("analysis_id", deps.publication.analysisId), deps.publication)
+      : query);
+    if (error || !data) continue;
+
+    type ValidRow = { id: string; organization_id: string; hash: string; isManaged: boolean };
+    const pending: ValidRow[] = [];
+    for (const row of data as unknown as Array<FileRecord & { id: string }>) {
+      if (!row.hash || row.hash !== expectedById.get(row.id)) continue;
+      if (deps.publication && row.analysis?.commit_sha !== deps.publication.revision) continue;
+      if (row.content_status === "excluded" || row.content_status === "legacy_unclassified") continue;
+      if (row.content_status !== "stored" && !isBackfillEligible(row.content_status)) continue;
+      const isManaged = Boolean(deps.preserveFileStatus || deps.publication?.publicationId || row.publication_id);
+      if (row.content_status !== "stored" && !isManaged) continue;
+      const cached = cache?.get(row.organization_id, row.hash);
+      if (cached) {
+        result.set(row.id, bytesToText(cached));
+      } else {
+        pending.push({ id: row.id, organization_id: row.organization_id, hash: row.hash, isManaged });
+      }
+    }
+
+    const byOrgDb = new Map<string, { db: Db; orgId: string; rows: ValidRow[] }>();
+    for (const item of pending) {
+      const key = `${item.organization_id}:${item.isManaged ? "m" : "r"}`;
+      let group = byOrgDb.get(key);
+      if (!group) {
+        group = { db: item.isManaged ? writerFor(deps) : db, orgId: item.organization_id, rows: [] };
+        byOrgDb.set(key, group);
+      }
+      group.rows.push(item);
+    }
+    for (const group of byOrgDb.values()) {
+      const hashes = [...new Set(group.rows.map((r) => r.hash))];
+      for (let j = 0; j < hashes.length; j += 32) {
+        const hashSlice = hashes.slice(j, j + 32);
+        const { data: contentRows, error: contentErr } = await group.db
+          .from("file_contents")
+          .select("content_hash, payload, size")
+          .eq("organization_id", group.orgId)
+          .in("content_hash", hashSlice);
+        if (contentErr || !contentRows) continue;
+        const decodedByHash = new Map<string, string>();
+        for (const cr of contentRows as Array<{ content_hash: string; payload: unknown; size: number }>) {
+          const bytes = verifiedContent({ organizationId: group.orgId, contentHash: cr.content_hash }, cr);
+          cache?.set(group.orgId, cr.content_hash, bytes);
+          decodedByHash.set(cr.content_hash, bytesToText(bytes));
+        }
+        for (const r of group.rows) {
+          const text = decodedByHash.get(r.hash);
+          if (text !== undefined) result.set(r.id, text);
+        }
+      }
+    }
+  }
+  return result;
 }
 
 /**

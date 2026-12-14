@@ -10,7 +10,7 @@ import { semanticIndexStatus, searchSemanticCandidates, SemanticAccessError, typ
 import { vectorSpaceId, type createEmbeddingProvider } from './provider.ts';
 
 export type SemanticOutcome = {status:string; candidates:SemanticCandidate[]};
-export type SemanticRequest = { discover():Promise<SemanticOutcome>; admit(candidate:SemanticCandidate, file:{id:string;path:string;hash:string;lines:number}):Promise<TargetWindow|null> };
+export type SemanticRequest = { discover():Promise<SemanticOutcome>; admit(candidate:SemanticCandidate, file:{id:string;path:string;hash:string;lines:number}, readFile?:(file:{id:string;path:string;hash:string;lines:number})=>Promise<string|null>):Promise<TargetWindow|null> };
 type Env=Readonly<Record<string,string|undefined>>;
 type Provider=ReturnType<typeof createEmbeddingProvider>;
 export class SemanticAuthorizationError extends Error {}
@@ -122,7 +122,7 @@ export function createSemanticRequest(db:Db, pin:QuestionPublication, query:stri
         return outcome;
       });
     },
-    async admit(candidate,file){
+    async admit(candidate,file,readFile){
       options.signal?.throwIfAborted();
       try {
         const c=candidate,m=c.metadata,scope=m?.scope as Record<string,unknown>|undefined;
@@ -137,7 +137,7 @@ export function createSemanticRequest(db:Db, pin:QuestionPublication, query:stri
         if(!source){
           if(sourceBudgetExhausted||sources.size>=16)return null;
           source=(async()=>{
-            const content=await getFileContent(db,file.id,{...options.backfill,publication:pin,expectedHash:file.hash});
+            const content=readFile?await readFile(file):await getFileContent(db,file.id,{...options.backfill,publication:pin,expectedHash:file.hash});
             if(content===null)return null;
             const raw=Buffer.from(content,'utf8');sourceBytes+=raw.length;
             if(sourceBytes>8*1024*1024){sourceBudgetExhausted=true;return null;}
