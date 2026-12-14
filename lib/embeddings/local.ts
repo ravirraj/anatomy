@@ -5,21 +5,28 @@ import { EmbeddingError, type EmbeddingBackend } from "./provider.ts";
 import type { ModelManifest } from "./model-manifest.ts";
 
 export type LocalState = "idle" | "initializing" | "ready" | "failed" | "closing" | "closed";
+export type LocalProvider = "cpu" | "dml" | "auto";
 type WorkerPort = {on(event:"message"|"error"|"exit",handler:(value:unknown)=>void):unknown;postMessage(message:unknown):void;terminate():Promise<number>};
-type LocalOptions = { modelDirectory:string; runtimeDirectory:string; threads:number; batchSize:number; manifest:ModelManifest };
+type LocalOptions = { modelDirectory:string; runtimeDirectory:string; threads:number; batchSize:number; manifest:ModelManifest; provider?:LocalProvider; deviceId?:number };
 type Dependencies = { worker?:(data:LocalOptions)=>WorkerPort };
 type LocalMetrics = Partial<Record<"initializationMs"|"rssBytes"|"peakRssKb"|"cpuUserMicros"|"cpuSystemMicros"|"lastInferenceMs"|"artifactVerificationMs"|"tokenizationMs"|"tensorPreparationMs"|"executionMs"|"collectionMs"|"modelTokens"|"paddedTokens"|"roundTripMs",number>>;
 
 /** A process boundary contains native faults. Terminating an ORT worker thread
  * during native execution can crash the host on Windows; never do that here. */
-export function createLocalBackend(options:LocalOptions, dependencies:Dependencies={}):EmbeddingBackend & { state:()=>LocalState;diagnostics:()=>LocalMetrics } {
-  if(!Number.isSafeInteger(options.threads)||options.threads<1||options.threads>4||!Number.isSafeInteger(options.batchSize)||options.batchSize<1||options.batchSize>4)throw new EmbeddingError("configuration");
-  const data={...options,modelDirectory:path.resolve(options.modelDirectory),runtimeDirectory:path.resolve(options.runtimeDirectory),manifest:structuredClone(options.manifest)};
+export function createLocalBackend(options:LocalOptions, dependencies:Dependencies={}):EmbeddingBackend & { state:()=>LocalState;diagnostics:()=>LocalMetrics;providerState:()=>{executionProvider?:"cpu"|"dml";fallbackReason?:string} } {
+  const provider=options.provider??"cpu";
+  if(provider!=="cpu"&&provider!=="dml"&&provider!=="auto")throw new EmbeddingError("configuration");
+  if(options.deviceId!==undefined&&(!Number.isSafeInteger(options.deviceId)||options.deviceId<0))throw new EmbeddingError("configuration");
+  const maxBatch=provider==="dml"?16:4;
+  if(!Number.isSafeInteger(options.threads)||options.threads<1||options.threads>4||!Number.isSafeInteger(options.batchSize)||options.batchSize<1||options.batchSize>maxBatch)throw new EmbeddingError("configuration");
+  const data={...options,provider,modelDirectory:path.resolve(options.modelDirectory),runtimeDirectory:path.resolve(options.runtimeDirectory),manifest:structuredClone(options.manifest)};
   let state:LocalState="idle",worker:WorkerPort|null=null,sequence=0,requestActive=false;
   let pending:{id:number;resolve:(value:unknown)=>void;reject:(error:EmbeddingError)=>void}|null=null;
   let initialization:Promise<void>|null=null,ready:(()=>void)|null=null,initReject:((error:EmbeddingError)=>void)|null=null;
   let termination:Promise<unknown>=Promise.resolve();
   let metrics:LocalMetrics={};
+  let executionProvider:"cpu"|"dml"|undefined;
+  let fallbackReason:string|undefined;
   let sentAt=0;
   const spawn=():WorkerPort=>{
     const env:NodeJS.ProcessEnv={NODE_ENV:"production"};
@@ -56,9 +63,9 @@ export function createLocalBackend(options:LocalOptions, dependencies:Dependenci
       const current=dependencies.worker?.(data)??spawn();worker=current;
       current.on("message",(message:unknown)=>{
         if(worker!==current||message===null||typeof message!=="object")return;
-        const m=message as {type?:string;id?:number;vectors?:unknown;code?:string;metrics?:LocalMetrics};
+        const m=message as {type?:string;id?:number;vectors?:unknown;code?:string;executionProvider?:unknown;fallbackReason?:unknown;metrics?:LocalMetrics};
         if(m.metrics){const safe:LocalMetrics={};for(const key of ["initializationMs","rssBytes","peakRssKb","cpuUserMicros","cpuSystemMicros","lastInferenceMs","artifactVerificationMs","tokenizationMs","tensorPreparationMs","executionMs","collectionMs","modelTokens","paddedTokens"] as const){const value=m.metrics[key];if(typeof value==="number"&&Number.isFinite(value)&&value>=0)safe[key]=value;}metrics={...metrics,...safe};}
-        if(m.type==="ready"){state="ready";ready?.();ready=null;initReject=null;initialization=null;}
+        if(m.type==="ready"){executionProvider=m.executionProvider==="dml"?"dml":m.executionProvider==="cpu"?"cpu":undefined;fallbackReason=typeof m.fallbackReason==="string"?m.fallbackReason:undefined;state="ready";ready?.();ready=null;initReject=null;initialization=null;}
         else if(m.type==="result"&&pending&&pending.id===m.id){metrics.roundTripMs=performance.now()-sentAt;const p=pending;pending=null;p.resolve(m.vectors);}
         else if(m.type==="failure"){
           const code=m.code==="invalid-input"?"invalid-input":m.code==="missing-model"?"missing-model":m.code==="unverified-model"?"unverified-model":m.code==="configuration"?"configuration":state==="initializing"?"initialization":"provider";
@@ -73,7 +80,7 @@ export function createLocalBackend(options:LocalOptions, dependencies:Dependenci
     return flight;
   };
 
-  return {identity:data.manifest.identity,maxInputBytes:32768,maxBatch:data.batchSize,state:()=>state,diagnostics:()=>({...metrics}),
+  return {identity:data.manifest.identity,maxInputBytes:32768,maxBatch:data.batchSize,state:()=>state,diagnostics:()=>({...metrics}),providerState:()=>({executionProvider,fallbackReason}),
     async embed(kind,inputs,signal){
       if(state==="closing"||state==="closed")throw new EmbeddingError("closed");
       if(signal.aborted)throw new EmbeddingError("cancelled");

@@ -5,7 +5,8 @@ import { codeRankCandidate, codeRankFp32, type ModelManifest } from './model-man
 import { createRemoteBackend } from './remote.ts';
 
 type Env = Readonly<Record<string,string|undefined>>;
-type Settings = {mode:'disabled'} | {mode:'local';batch:number;threads:number;manifest:ModelManifest}
+type LocalProvider = 'cpu'|'dml'|'auto';
+type Settings = {mode:'disabled'} | {mode:'local';batch:number;threads:number;provider:LocalProvider;deviceId?:number;manifest:ModelManifest}
   | {mode:'api';remote:Parameters<typeof createRemoteBackend>[0]};
 const number = (env:Env,key:string,fallback:number) => {
   const n=env[key]===undefined?fallback:Number(env[key]);
@@ -17,9 +18,19 @@ export function embeddingSettings(env:Env=process.env):Settings {
   const batch=number(env,'EMBEDDING_BATCH_SIZE',mode==='local'?2:4),threads=number(env,'EMBEDDING_THREADS',2);
   if(batch>16||threads>4)throw new EmbeddingError('configuration');
   if(mode==='local') {
-    if(env.EMBEDDING_MODEL===codeRankCandidate.id)return {mode,batch,threads,manifest:codeRankCandidate};
-    if((env.EMBEDDING_MODEL??codeRankFp32.id)!==codeRankFp32.id||batch>4)throw new EmbeddingError('configuration');
-    return {mode,batch,threads,manifest:codeRankFp32};
+    const providerRaw=env.EMBEDDING_LOCAL_PROVIDER??'cpu';
+    if(providerRaw!=='cpu'&&providerRaw!=='dml'&&providerRaw!=='auto')throw new EmbeddingError('configuration');
+    const provider:LocalProvider=providerRaw;
+    let deviceId:number|undefined;
+    if(env.EMBEDDING_DML_DEVICE_ID!==undefined&&env.EMBEDDING_DML_DEVICE_ID.trim()!==''){
+      const parsed=Number(env.EMBEDDING_DML_DEVICE_ID);
+      if(!Number.isSafeInteger(parsed)||parsed<0)throw new EmbeddingError('configuration');
+      deviceId=parsed;
+    }
+    if(env.EMBEDDING_MODEL===codeRankCandidate.id)return {mode,batch,threads,provider,deviceId,manifest:codeRankCandidate};
+    const maxBatch=provider==='dml'?16:4;
+    if((env.EMBEDDING_MODEL??codeRankFp32.id)!==codeRankFp32.id||batch>maxBatch)throw new EmbeddingError('configuration');
+    return {mode,batch,threads,provider,deviceId,manifest:codeRankFp32};
   }
   if(mode!=='api')throw new EmbeddingError('configuration');
   const protocol=env.EMBEDDING_PROVIDER;

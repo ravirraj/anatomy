@@ -12,12 +12,12 @@ export function configuredEmbeddingProvider(env:Env=process.env){
   const settings=embeddingSettings(env);
   if(settings.mode==="disabled")return createEmbeddingProvider(null);
   if(settings.mode==="local"){
-    const {manifest,batch,threads}=settings;
+    const {manifest,batch,threads,provider,deviceId}=settings;
     if(manifest.status!=="reviewed")return createEmbeddingProvider({identity:manifest.identity,maxBatch:batch,maxInputBytes:4096,
       embed:async()=>{throw new EmbeddingError("unverified-model");}});
     const directory=path.join(env.EMBEDDING_MODEL_DIR??".cache/anatomy-embeddings",`${manifest.id}-${manifest.revision}`);
     const backend=createLocalBackend({modelDirectory:directory,runtimeDirectory:env.EMBEDDING_RUNTIME_DIR??"tools/embeddings/runtime",
-      threads,batchSize:batch,manifest});
+      threads,batchSize:batch,provider,deviceId,manifest});
     return createEmbeddingProvider(exclusivelyOwnedBackend(backend,path.resolve(env.EMBEDDING_RESOURCE_LOCK??'.cache/anatomy-embeddings/inference.lock')),{timeoutMs:30000});
   }
   return createEmbeddingProvider(createRemoteBackend({...settings.remote,retries:env.EMBEDDING_QUERY_INTERACTIVE==='true'?0:1}));

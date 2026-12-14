@@ -39,7 +39,23 @@ test("queue bounds and shutdown settle pending calls and refuse new work",async(
   await f.provider.close();assert.equal((await a).code,"closed");assert.equal((await b).code,"closed");assert.equal((await f.provider.embed({kind:"query",inputs:["q"]})).code,"closed");
 });
 test("resource settings reject unsupported values before spawning",()=>{
-  for(const change of [{threads:0},{threads:5},{batchSize:0},{batchSize:5}])assert.throws(()=>createLocalBackend({...options,...change}));
+  for(const change of [{threads:0},{threads:5},{batchSize:0},{batchSize:5},{provider:"invalid"},{deviceId:-1},{provider:"dml",batchSize:17}])assert.throws(()=>createLocalBackend({...options,...change}));
+  const dml=createLocalBackend({...options,provider:"dml",deviceId:1,batchSize:16},{worker:()=>({on(){},postMessage(){},terminate:async()=>0})});
+  assert.equal(dml.maxBatch,16);
+});
+
+test("providerState records execution provider and CPU fallback reason",async()=>{
+  const ports=[];
+  const backend=createLocalBackend({...options,provider:"dml",deviceId:1,batchSize:8},{worker:()=>{
+    const handlers={};
+    const port={on:(e,h)=>handlers[e]=h,postMessage:m=>{if(m.type==="embed")queueMicrotask(()=>handlers.message?.({type:"result",id:m.id,vectors:[Array(768).fill(.25)]}));},terminate:async()=>0};
+    ports.push({port,emit:(e,v)=>handlers[e]?.(v)});
+    queueMicrotask(()=>handlers.message?.({type:"ready",executionProvider:"cpu",fallbackReason:"dml-unavailable"}));
+    return port;
+  }});
+  await backend.embed("query",["hello"],new AbortController().signal);
+  assert.deepEqual(backend.providerState(),{executionProvider:"cpu",fallbackReason:"dml-unavailable"});
+  await backend.close();
 });
 
 test("profiling diagnostics admit only finite nonnegative numeric fields",async()=>{
