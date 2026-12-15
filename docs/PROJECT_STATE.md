@@ -1,6 +1,25 @@
 # Project state
 
-## Current — Validator budget calibration, DirectML GPU indexing & request-scoped retrieval caching (2026-12-14)
+## Current — ScopedAnalysisReader Phase 3 consumer migration (2026-12-15)
+
+Completed Phase 3 on `refactor/scoped-analysis-reader` (over approved Phase 2 checkpoint `b2eb1bd`, no push, no Phase 4):
+
+1. **`refactor(retrieval): migrate discovery, expansion, and evidence to ScopedAnalysisReader`** (`f7912f2`):
+   - Added domain-specific `ScopedAnalysisReader` operations (`listAllIndexedFiles`, `listAllEdges`, `listManifests`, `listDependencies`, `listConfigReferences`, `listDetailedEntryPoints`, `listManifestContentStatuses`, `ensureScopedAnalysisReader`) in `lib/ai/retrieval-source.ts` and `scripts/fixtures/in-memory-scoped-analysis-reader.ts`.
+   - Migrated `lib/ai/retrieval-discovery.ts`, `lib/ai/retrieval-expansion.ts`, and `lib/ai/retrieval-evidence.ts` (`loadSelectedSymbols`) off raw Supabase queries and duplicated `withinQuestionPublication`/`readComplete` logic.
+2. **`refactor(retrieval): migrate packaging, concept loader, and retrieval loop to ScopedAnalysisReader`** (`7127c4a`):
+   - Migrated `lib/ai/packaging.ts`, `lib/ai/concepts/loader.ts`, and `lib/ai/retrieval-loop.ts` (`symbolsStale` reload) to `ScopedAnalysisReader`.
+   - Updated `scripts/test-qa-performance.mjs` (`changed.counts.symbols >= 2`) to reflect shared request-scoped `'symbols'` reuse between concept loading and discovery.
+3. **`refactor(retrieval): share request-scoped ScopedAnalysisReader across retrieval passes`** (`53cce59`):
+   - Constructed one request-scoped `ScopedAnalysisReader` in `retrieveWithCoverageLoop` (`lib/ai/retrieval-loop.ts`) and threaded it through `buildConceptIndexForAnalysis`, Pass 0 `retrieveGroundedContext`, iterative `collectFocusedEvidence` passes, and `symbolsStale` symbol reload.
+
+Verification:
+- Before/after parity (`qaHarness`, 4 scenarios + 15 cold/warm iterations): 100% identical selected files, windows, hashes, total/rendered characters, and citation coordinates; `cold-auth` DB queries reduced `42 -> 39` (`files: 14 -> 13`, `symbols: 3 -> 2`, `routes: 2 -> 1`), `warm-packaging` `11 -> 10`; cold p50/p95 `55.93ms/69.33ms -> 52.53ms/65.52ms`, warm p50/p95 `17.12ms/20.07ms -> 16.11ms/18.68ms`; heap `83.84 MiB -> 86.82 MiB` (`rss: 191.5 -> 191.02 MiB`).
+- Full `pnpm test`, `pnpm typecheck`, `pnpm lint` (0 errors, 51 warnings), `pnpm test:budget`, and `pnpm build` pass.
+- `scripts/test-scoped-analysis-reader-db.ts` (6/6 checks using restricted member JWTs) and all 11 CI database integration suites (`test-content-rls`, `test-content-pipeline-db`, `test-content-read-db`, `test-content-gc-db`, `test-content-gc-concurrency`, `test-answer-gc-db`, `test-content-security-db`, `test-qa-integration`, `test-packaging-db`, `test-semantic-index-db`, `test-hybrid-db`) pass against disposable local Supabase.
+- Exact next task: Phase 4 (broad test-mock migration, obsolete compatibility-wrapper removal, and CI workflow integration for `test-scoped-analysis-reader-db.ts`).
+
+## Previous — Validator budget calibration, DirectML GPU indexing & request-scoped retrieval caching (2026-12-14)
 
 Verified `feat/hybrid-graph-rag` from `c3c6be1` across four logical checkpoints (no push, no merge to `main`):
 

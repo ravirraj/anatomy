@@ -1,5 +1,10 @@
 # Decisions ledger
 
+ScopedAnalysisReader Phase 3 consumer migration (2026-12-15):
+- Centralize all retrieval consumer reads (`retrieval-discovery.ts`, `retrieval-expansion.ts`, `retrieval-evidence.ts`, `packaging.ts`, `concepts/loader.ts`, `retrieval-loop.ts`, `retrieval.ts`) behind one request-scoped `ScopedAnalysisReader` (`lib/ai/retrieval-source.ts`).
+- Keep `ensureScopedAnalysisReader` and optional `readerArg` parameters as temporary Phase 3 compatibility seams for unmigrated unit-test mocks; production `createRetrievalSource` always constructs `ScopedAnalysisReader` directly.
+- Propagate `listSymbols` / `listRoutes` query errors rather than swallowing them into `[]` inside `ScopedAnalysisReader` so `buildConceptIndexForAnalysis` fails closed and `snapshot` evicts transient failures, while `discoverSymbolSeeds` / `discoverRouteSeeds` preserve lexical fallback on `.catch(() => [])`.
+
 Hybrid CodeRankEmbed integration & adaptive expansion (2026-12-14):
 - Keep CodeRankEmbed weights and Linux inference runtime outside the default Docker image via a dedicated `embedding_runtime_node_modules` volume and bind-mounted `.cache/anatomy-embeddings` (`single-host-shared-lock`).
 - Allow `20s`/`25s` local query embedding/discovery timeouts in `lib/embeddings/query.ts` to accommodate ~13–15s Docker ONNX cold start while keeping `4s`/`5s` for API mode.
