@@ -1,5 +1,9 @@
 # Decisions ledger
 
+ScopedAnalysisReader Phase 4 test migration & cleanup (2026-12-15):
+- Remove `ensureScopedAnalysisReader`/`isScopedAnalysisReader` and consumer `db`/optional `readerArg` parameters from `selectEvidence`, `loadPackagingEvidence`, and `buildConceptIndexForAnalysis`; all retrieval consumers now accept `ScopedAnalysisReader` directly.
+- Retain `buildSupabaseScopedAnalysisReader` legacy-unmanaged support inside `createRetrievalSource` only when `backfillDeps.publication` is omitted by legacy unit tests; malformed managed `publication` pointers still fail closed via `assertValidScopedPublication`.
+
 ScopedAnalysisReader Phase 3 consumer migration (2026-12-15):
 - Centralize all retrieval consumer reads (`retrieval-discovery.ts`, `retrieval-expansion.ts`, `retrieval-evidence.ts`, `packaging.ts`, `concepts/loader.ts`, `retrieval-loop.ts`, `retrieval.ts`) behind one request-scoped `ScopedAnalysisReader` (`lib/ai/retrieval-source.ts`).
 - Keep `ensureScopedAnalysisReader` and optional `readerArg` parameters as temporary Phase 3 compatibility seams for unmigrated unit-test mocks; production `createRetrievalSource` always constructs `ScopedAnalysisReader` directly.

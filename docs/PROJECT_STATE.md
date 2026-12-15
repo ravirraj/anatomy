@@ -1,6 +1,27 @@
 # Project state
 
-## Current — ScopedAnalysisReader Phase 3 consumer migration (2026-12-15)
+## Current — ScopedAnalysisReader Phase 4 test migration, cleanup & CI integration (2026-12-15)
+
+Completed Phase 4 on `refactor/scoped-analysis-reader` (over Phase 3 checkpoint `800babe`, no push, no PR):
+
+1. **Verification discrepancy resolution & isolated disposable DB:**
+   - Reconciled the 11 existing `ci.yml` DB suites: 8 isolated DB suites (`test-content-rls.ts --local`, `test-content-gc-concurrency.ts`, `test-content-pipeline-db.ts`, `test-content-gc-db.ts`, `test-answer-gc-db.ts`, `test-content-security-db.ts`, `test-qa-integration.ts`, `test-packaging-db.ts`) + 3 semantic/hybrid suites (`test-semantic-index-db.mjs`, `test-semantic-index-recovery-db.mjs`, `test-hybrid-db.mjs`). Confirmed `55421`/`55422` (`supabase_db_supabase-anatomy-docker`) was the development Docker DB and `54321`/`54322` (`supabase_db_cartograph` via `supabase start`) is the genuinely isolated disposable DB.
+2. **`refactor(retrieval): remove compatibility bridges and migrate unit mocks to ScopedAnalysisReader`** (`381d7dc`):
+   - Deduplicated `listSymbols`/`listEnrichedSymbols` fallback pagination in `lib/ai/retrieval-source.ts` via `readSymbolsWithFallback` and removed `ensureScopedAnalysisReader`/`isScopedAnalysisReader`.
+   - Removed `db`/optional `readerArg` compatibility parameters from `selectEvidence`, `loadPackagingEvidence`, and `buildConceptIndexForAnalysis`.
+   - Extended `scripts/fixtures/in-memory-scoped-analysis-reader.ts` with packaging/manifest-status support and migrated bespoke query-builder mocks in `test-packaging.ts`, `test-manifest-citations.ts`, `test-qa.ts` (Test 27), `test-model-evidence-budget.ts`, `test-hybrid-retrieval.mjs`, `test-real-evidence.mjs`, `hybrid-quality-selection.ts`, `test-qa-performance.mjs`, and `accept-hybrid-local.mjs`.
+3. **`ci: run test-scoped-analysis-reader-db in disposable Supabase job`** (`8eab46a`):
+   - Integrated `node --test scripts/test-scoped-analysis-reader-db.ts` into the existing `Disposable Supabase Database Integration` job in `.github/workflows/ci.yml`.
+
+Verification:
+- Cumulative `main@a0d11dc..HEAD`: `lib/` `13 files changed, 715 insertions(+), 395 deletions(-)`; `scripts/` `15 files changed, 1059 insertions(+), 270 deletions(-)`.
+- `qaHarness` parity vs `b2eb1bd`: 100% identical selected files, windows, hashes, char counts, and citations; `cold-auth` DB queries `42 -> 37` (`files: 14 -> 11`, `symbols: 3 -> 2`, `routes: 2 -> 1`), `warm-packaging` `11 -> 10`; cold p50/p95 `55.93ms/69.33ms -> 48.82ms/56.34ms`, warm p50/p95 `17.12ms/20.07ms -> 17.24ms/19.43ms`; `heapUsed: 83.84 -> 84.02 MiB`, `rss: 191.50 -> 192.46 MiB`.
+- Full `pnpm test`, `pnpm typecheck`, `pnpm lint` (0 errors, 51 warnings), `pnpm test:budget`, `pnpm build`, and `pnpm check-links` pass.
+- All 12 CI DB suites (all 11 existing `ci.yml` suites including `test-semantic-index-recovery-db.mjs` + `test-scoped-analysis-reader-db.ts`) pass against the isolated disposable `supabase_db_cartograph` (`54321`/`54322`), which was then stopped cleanly (`supabase stop --no-backup`).
+- Remaining limitation: legacy-unmanaged test callers (`publication === undefined`) retain `buildSupabaseScopedAnalysisReader` support inside `createRetrievalSource` so existing `test-retrieval.ts` / `test-manifest-retrieval.ts` legacy tests continue to function without a managed `publicationId`.
+- Exact next task: user review of `refactor/scoped-analysis-reader` for merge/push.
+
+## Previous — ScopedAnalysisReader Phase 3 consumer migration (2026-12-15)
 
 Completed Phase 3 on `refactor/scoped-analysis-reader` (over approved Phase 2 checkpoint `b2eb1bd`, no push, no Phase 4):
 
