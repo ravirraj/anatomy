@@ -55,10 +55,10 @@ export async function retrieveGroundedContext(db: Db, analysisId: string, rawQue
     };
   }
   const query = { analysisId, rawQuery, tokens, plan };
-  const { fileMap, seedWindows, apiBlockByPath, hasExplicitFileMatch } = await discoverCandidates(db, query, budget, source, semantics, observer, trace, semantic);
+  const { fileMap, seedWindows, apiBlockByPath, hasExplicitFileMatch } = await discoverCandidates(query, budget, source, semantics, observer, trace, semantic);
   if (fileMap.size === 0 || seedWindows.length === 0)
     return { analysisId, query: rawQuery, tokens, plan, windows: [], files: [], totalCharacters: 0, insufficientEvidence: true };
-  const allWindows = await expandCandidates(db, query, seedWindows, fileMap, { ...DEFAULT_BUDGET, ...budget }, source, observer);
+  const allWindows = await expandCandidates(query, seedWindows, fileMap, { ...DEFAULT_BUDGET, ...budget }, source, observer);
   trace('expanded', allWindows);
   const mergedWindows = mergeCandidateWindows(allWindows);
   trace('merged', mergedWindows);

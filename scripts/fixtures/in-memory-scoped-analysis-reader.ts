@@ -155,6 +155,13 @@ export function createInMemoryScopedAnalysisReader(options: InMemoryScopedReader
       await guardOp('files');
       return normalizeEligibleFiles(options.files.filter(matchesScope));
     }),
+    listAllIndexedFiles: () => readMetadata('all-files', async () => {
+      await guardOp('files');
+      return [...options.files]
+        .filter(f => matchesScope(f) && (f.skip_reason === undefined || f.skip_reason === null))
+        .sort((a, b) => a.id.localeCompare(b.id))
+        .map(f => ({ id: f.id, path: f.path, role: f.file_roles?.[0]?.role ?? f.role ?? null }));
+    }),
     readProjectTokens: () => readMetadata('analysis-project', async () => {
       await guardOp('analysis-project');
       return options.project ?? null;
@@ -186,5 +193,17 @@ export function createInMemoryScopedAnalysisReader(options: InMemoryScopedReader
           .map(row => normalizeEdgeRow(row as unknown as Record<string, unknown>));
       });
     },
+    listAllEdges: () => readMetadata('all-edges', async () => {
+      await guardOp('edges');
+      return sortDeterministic(options.edges ?? []).map(row => ({
+        source_file_id: row.source_file_id,
+        target_file_id: row.target_file_id,
+      }));
+    }),
+    listManifests: async () => [],
+    listDependencies: async () => [],
+    listConfigReferences: async () => [],
+    listDetailedEntryPoints: async () => [],
+    listManifestContentStatuses: async () => new Map(),
   };
 }

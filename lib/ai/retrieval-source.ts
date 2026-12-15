@@ -7,6 +7,7 @@ import { getFileContent, prefetchFileContents, sliceLines } from '../content/rea
 import { PRIMARY_MANIFEST_NAMES } from '../parser/screening.ts';
 import { isCodeFile } from '../parser/walk.ts';
 import type { QAObserver } from '../qa/progress.ts';
+import type { ManifestStatus } from './citations.ts';
 import { type Db, type EligibleFile, type EligibleFiles, type RetrievalSource, type TargetWindow } from './retrieval-model.ts';
 
 export type ScopedFileInput = Pick<TargetWindow, 'fileId' | 'contentHash' | 'path'>;
@@ -54,17 +55,62 @@ export type ScopedProjectMetadata = {
   repoOwner: string | null;
 };
 
+export type ScopedIndexedFile = {
+  id: string;
+  path: string;
+  role: string | null;
+};
+
+export type ScopedManifestRow = {
+  path: string;
+  dir: string;
+  ecosystem: string;
+  name: string | null;
+  workspaces: unknown;
+  scripts: unknown;
+  problems: unknown;
+};
+
+export type ScopedDependencyRow = {
+  name: string;
+  version: string | null;
+  kind: string;
+  manifest_path: string;
+  dir: string;
+  imported_by: number | null;
+};
+
+export type ScopedConfigReferenceRow = {
+  file_path: string | null;
+  variable: string;
+  line: number | null;
+  kind: string;
+  detail: string | null;
+};
+
+export type ScopedDetailedEntryPointRow = ScopedEntryPointRow & {
+  unresolved_reason: string | null;
+  via: string | null;
+};
+
 export type ScopedAnalysisReader = Omit<RetrievalSource, 'readContent' | 'prefetch'> & {
   readonly scope: PublicationScope;
   readContent: NonNullable<RetrievalSource['readContent']>;
   prefetch: NonNullable<RetrievalSource['prefetch']>;
   listEligibleFiles: () => Promise<EligibleFiles>;
+  listAllIndexedFiles: () => Promise<ScopedIndexedFile[]>;
   readProjectTokens: () => Promise<ScopedProjectMetadata | null>;
   listSymbols: () => Promise<ScopedSymbolRow[]>;
   listEnrichedSymbols: () => Promise<ScopedEnrichedSymbolRow[]>;
   listRoutes: () => Promise<ScopedRouteRow[]>;
   listEntryPoints: () => Promise<ScopedEntryPointRow[]>;
   listEdgesForFiles: (fileIds: readonly string[]) => Promise<ScopedEdgeRow[]>;
+  listAllEdges: () => Promise<{ source_file_id: string; target_file_id: string }[]>;
+  listManifests: () => Promise<ScopedManifestRow[] | null>;
+  listDependencies: () => Promise<ScopedDependencyRow[] | null>;
+  listConfigReferences: () => Promise<ScopedConfigReferenceRow[] | null>;
+  listDetailedEntryPoints: () => Promise<ScopedDetailedEntryPointRow[] | null>;
+  listManifestContentStatuses: (paths: readonly string[]) => Promise<Map<string, ManifestStatus>>;
 };
 
 export type RawScopedFileRow = {
@@ -193,29 +239,69 @@ export function createSupabaseScopedAnalysisReader(options: {
   observer: QAObserver;
   snapshot?: ReturnType<typeof createRetrievalSnapshot>;
 }): ScopedAnalysisReader {
-  const { db, analysisId, backfillDeps, observer } = options;
-  const pin = assertValidScopedPublication(analysisId, backfillDeps.publication);
+  const pin = assertValidScopedPublication(options.analysisId, options.backfillDeps.publication);
   const scope = toPublicationScope(pin);
-  const snapshot = options.snapshot ?? createRetrievalSnapshot(db, analysisId, pin);
+  return buildSupabaseScopedAnalysisReader(options.db, options.analysisId, options.backfillDeps, options.observer, scope, options.snapshot);
+}
+
+function buildSupabaseScopedAnalysisReader(
+  db: Db,
+  analysisId: string,
+  backfillDeps: BackfillDeps,
+  observer: QAObserver,
+  scope: PublicationScope,
+  providedSnapshot?: ReturnType<typeof createRetrievalSnapshot>,
+  overrideSource?: Pick<RetrievalSource, 'readMetadata' | 'readWindow'>,
+): ScopedAnalysisReader {
+  const pin = backfillDeps.publication;
+  const snapshot = providedSnapshot ?? createRetrievalSnapshot(db, analysisId, pin);
   if (!snapshot.matches(db, analysisId, pin)) {
     throw new Error('Retrieval snapshot scope mismatch');
   }
-  const source = buildCoreRetrievalSource(db, analysisId, backfillDeps, observer, snapshot);
+  const coreSource = buildCoreRetrievalSource(db, analysisId, backfillDeps, observer, snapshot);
+  const source = overrideSource
+    ? { ...coreSource, readMetadata: overrideSource.readMetadata, readWindow: overrideSource.readWindow }
+    : coreSource;
+
+  const readFileRows = async () => {
+    observer.signal?.throwIfAborted();
+    const fileQuery = () => withinQuestionPublication(db
+      .from('files')
+      .select('id, path, hash, lines, content_status, file_roles(role, source)', { count: 'exact' })
+      .eq('analysis_id', analysisId), pin)
+      .is('skip_reason', null);
+    const rows = await source.readMetadata('files', () => readComplete(fileQuery(), (from, to) => fileQuery().order('id').range(from, to)));
+    observer.signal?.throwIfAborted();
+    return (rows ?? []) as RawScopedFileRow[];
+  };
+
+  const readPackagingTable = async <T>(
+    table: 'manifests' | 'dependencies' | 'config_references' | 'entry_points',
+    columns: string,
+  ): Promise<T[] | null> => {
+    observer.signal?.throwIfAborted();
+    const rows = await source.readMetadata(`packaging:${table}`, async () => {
+      try {
+        const { data, error } = await withinQuestionPublication(db.from(table).select(columns).eq('analysis_id', analysisId), pin);
+        if (error) return undefined;
+        return (data ?? []) as T[];
+      } catch {
+        return undefined;
+      }
+    });
+    observer.signal?.throwIfAborted();
+    return rows ?? null;
+  };
 
   return {
     ...source,
     scope,
-    listEligibleFiles: async () => {
-      observer.signal?.throwIfAborted();
-      const fileQuery = () => withinQuestionPublication(db
-        .from('files')
-        .select('id, path, hash, lines, content_status, file_roles(role, source)', { count: 'exact' })
-        .eq('analysis_id', analysisId), pin)
-        .is('skip_reason', null);
-      const rows = await source.readMetadata('files', () => readComplete(fileQuery(), (from, to) => fileQuery().order('id').range(from, to)));
-      observer.signal?.throwIfAborted();
-      return normalizeEligibleFiles((rows ?? []) as RawScopedFileRow[]);
-    },
+    listEligibleFiles: async () => normalizeEligibleFiles(await readFileRows()),
+    listAllIndexedFiles: async () => (await readFileRows()).map(f => ({
+      id: f.id,
+      path: f.path,
+      role: f.file_roles?.[0]?.role ?? f.role ?? null,
+    })),
     readProjectTokens: async () => {
       observer.signal?.throwIfAborted();
       const row = await source.readMetadata('analysis-project', async () => {
@@ -324,6 +410,42 @@ export function createSupabaseScopedAnalysisReader(options: {
       observer.signal?.throwIfAborted();
       return rows.map(normalizeEdgeRow);
     },
+    listAllEdges: async () => {
+      observer.signal?.throwIfAborted();
+      const edgeQuery = () => withinQuestionPublication(db
+        .from('edges')
+        .select('source_file_id, target_file_id', { count: 'exact' })
+        .eq('analysis_id', analysisId), pin);
+      const rows = await source.readMetadata('all-edges', () =>
+        readComplete(edgeQuery(), (from, to) => edgeQuery().order('id').range(from, to)));
+      observer.signal?.throwIfAborted();
+      return (rows ?? []).map(r => ({
+        source_file_id: String((r as Record<string, unknown>).source_file_id),
+        target_file_id: String((r as Record<string, unknown>).target_file_id),
+      }));
+    },
+    listManifests: () => readPackagingTable<ScopedManifestRow>('manifests', 'path, dir, ecosystem, name, workspaces, scripts, problems'),
+    listDependencies: () => readPackagingTable<ScopedDependencyRow>('dependencies', 'name, version, kind, manifest_path, dir, imported_by'),
+    listConfigReferences: () => readPackagingTable<ScopedConfigReferenceRow>('config_references', 'file_path, variable, line, kind, detail'),
+    listDetailedEntryPoints: () => readPackagingTable<ScopedDetailedEntryPointRow>(
+      'entry_points',
+      'path, kind, source, manifest_path, detail, resolved, unresolved_reason, via',
+    ),
+    listManifestContentStatuses: async (paths: readonly string[]) => {
+      observer.signal?.throwIfAborted();
+      if (paths.length === 0) return new Map<string, ManifestStatus>();
+      const sortedPaths = [...new Set(paths)].sort();
+      const rows = await source.readMetadata(`manifest-status:${sortedPaths.join(',')}`, async () => {
+        const { data } = await withinQuestionPublication(db
+          .from('files')
+          .select('path, content_status')
+          .eq('analysis_id', analysisId), pin)
+          .in('path', sortedPaths);
+        return (data ?? []) as { path: string; content_status: ManifestStatus }[];
+      });
+      observer.signal?.throwIfAborted();
+      return new Map<string, ManifestStatus>(rows.map(f => [f.path, f.content_status]));
+    },
   };
 }
 
@@ -387,6 +509,24 @@ function buildCoreRetrievalSource(
   return { publication, readMetadata, readWindow, readContent, prefetch };
 }
 
+export function isScopedAnalysisReader(source: RetrievalSource | ScopedAnalysisReader): source is ScopedAnalysisReader {
+  return 'listEligibleFiles' in source && typeof source.listEligibleFiles === 'function';
+}
+
+export function ensureScopedAnalysisReader(
+  db: Db,
+  analysisId: string,
+  source: RetrievalSource | ScopedAnalysisReader,
+  observer: QAObserver = {},
+): ScopedAnalysisReader {
+  if (isScopedAnalysisReader(source)) return source;
+  const backfillDeps: BackfillDeps = { publication: source.publication };
+  const scope: PublicationScope = source.publication
+    ? toPublicationScope(assertValidScopedPublication(analysisId, source.publication))
+    : { kind: 'legacy-unmanaged', organizationId: '', analysisId, publicationId: null };
+  return buildSupabaseScopedAnalysisReader(db, analysisId, backfillDeps, observer, scope, undefined, source);
+}
+
 /** The request's scope-checked metadata and physical source access. */
 export function createRetrievalSource(
   db: Db,
@@ -394,6 +534,16 @@ export function createRetrievalSource(
   backfillDeps: BackfillDeps,
   observer: QAObserver,
   snapshot?: ReturnType<typeof createRetrievalSnapshot>,
-): RetrievalSource {
-  return buildCoreRetrievalSource(db, analysisId, backfillDeps, observer, snapshot);
+): ScopedAnalysisReader {
+  if (backfillDeps.publication) {
+    return createSupabaseScopedAnalysisReader({ db, analysisId, backfillDeps, observer, snapshot });
+  }
+  return buildSupabaseScopedAnalysisReader(
+    db,
+    analysisId,
+    backfillDeps,
+    observer,
+    { kind: 'legacy-unmanaged', organizationId: '', analysisId, publicationId: null },
+    snapshot,
+  );
 }

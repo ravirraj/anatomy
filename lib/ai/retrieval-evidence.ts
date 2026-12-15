@@ -1,6 +1,3 @@
-import { readComplete } from '../analysis/load.ts';
-import { withinQuestionPublication } from '../analysis/question-publication.ts';
-import type { BackfillDeps } from '../content/read.ts';
 import { estimateCodeTokens, resolveModelProfile } from './budget.ts';
 import { resolveBaseUrl } from './client.ts';
 import { fusionPriority } from './hybrid-fusion.ts';
@@ -8,6 +5,7 @@ import { formatPackagingEvidence, loadPackagingEvidence } from './packaging.ts';
 import type { QuestionPlan } from './planner.ts';
 import { QUESTION_SYSTEM } from './prompts.ts';
 import { windowEvidenceCost, computeEvidenceLimits, DEFAULT_BUDGET, formatApiSurfaceFor, mapSymbolCandidateRow, type CandidateTrace, type Db, type RetrievalBudget, type RetrievalQuery, type RetrievalResult, type RetrievalSource, type RetrievedWindow, type TargetWindow } from './retrieval-model.ts';
+import { ensureScopedAnalysisReader, type ScopedAnalysisReader } from './retrieval-source.ts';
 import { effectiveScore, evictLowestPriorityWindow, isExplicitSupportQuery, servingPriority, supportFilePenalty } from './retrieval-windows.ts';
 /**
  * Serving-layer displacement margin. Within-margin score differences are
@@ -21,11 +19,12 @@ import { effectiveScore, evictLowestPriorityWindow, isExplicitSupportQuery, serv
  */
 export const SERVING_DISPLACEMENT_MARGIN = 15;
 /** Own the allocation ledger, compaction and rescue; return one final package. */
-export async function selectEvidence(db: Db, query: RetrievalQuery, budget: RetrievalBudget, source: RetrievalSource, candidates: {
+export async function selectEvidence(db: Db, query: RetrievalQuery, budget: RetrievalBudget, source: ScopedAnalysisReader | RetrievalSource, candidates: {
   mergedWindows: TargetWindow[];
   apiBlockByPath: Map<string, string>;
   hasExplicitFileMatch: boolean;
 }, trace: CandidateTrace): Promise<RetrievalResult> {
+  const reader = ensureScopedAnalysisReader(db, query.analysisId, source);
   const { analysisId, rawQuery, tokens, plan } = query;
   const { publication, readMetadata, readWindow } = source;
   const { mergedWindows, apiBlockByPath, hasExplicitFileMatch } = candidates;
@@ -109,7 +108,7 @@ export async function selectEvidence(db: Db, query: RetrievalQuery, budget: Retr
   const candidateFiles = new Map(mergedWindows.map(w => [w.fileId, {
     fileId: w.fileId, path: w.path, contentHash: w.contentHash, totalLines: w.totalLines,
   }]));
-  const candidateSymbols = await loadSelectedSymbols(db, analysisId, publication, readMetadata, candidateFiles);
+  const candidateSymbols = await loadSelectedSymbols(reader, candidateFiles);
   for (const file of candidateFiles.values())
     apiBlockByPath.set(file.path, formatApiSurfaceFor(candidateSymbols.filter(s => s.fileId === file.fileId)));
   const omittedApiPaths = new Set<string>();
@@ -1053,44 +1052,19 @@ async function allocateEvidence(orderedForBudget: TargetWindow[], plan: Question
   expandServedPads();
   return { retrievedWindows, includedFilesMap, currentCharacters, currentTokens, rawCodeCharacters };
 }
-async function loadSelectedSymbols(db: Db, analysisId: string, publication: BackfillDeps['publication'], readMetadata: RetrievalSource['readMetadata'], includedFilesMap: Map<string, RetrievalResult['files'][number]>) {
+async function loadSelectedSymbols(reader: ScopedAnalysisReader, includedFilesMap: Map<string, RetrievalResult['files'][number]>) {
   // Enriched symbol/API surface for the retrieved files (Phase 2). Loaded
   // before budget selection so admission reserves the actual enriched appendix.
   let retrievedSymbols: RetrievalResult["symbols"] = [];
   const retrievedFileIds = [...includedFilesMap.keys()];
   if (retrievedFileIds.length > 0) {
-    const symData = await readMetadata("enrichedSymbols", async () => {
-      let symData: Record<string, unknown>[] = [];
-      try {
-        const query = () => withinQuestionPublication(db
-          .from("symbols")
-          .select("file_id, name, kind, line, end_line, exported, export_kind, signature, return_type, documentation", { count: "exact" })
-          .eq("analysis_id", analysisId), publication);
-        const initial = await query();
-        if (initial.error)
-          return undefined;
-        symData = await readComplete(Promise.resolve(initial), (from, to) => query().order("id").range(from, to));
-      }
-      catch {
-        const query = () => withinQuestionPublication(db
-          .from("symbols")
-          .select("file_id, name, kind, line, exported", { count: "exact" })
-          .eq("analysis_id", analysisId), publication);
-        const initial = await query();
-        if (initial.error)
-          return undefined;
-        symData = await readComplete(Promise.resolve(initial), (from, to) => query().order("id").range(from, to));
-      }
-      return symData;
-    });
-    if (symData) {
-      const retrievedSet = new Set(retrievedFileIds);
-      const pathById = new Map([...includedFilesMap.values()].map((f) => [f.fileId, f.path]));
-      retrievedSymbols = symData
-        .filter((s: Record<string, unknown>) => retrievedSet.has(s.file_id as string))
-        .map((s: Record<string, unknown>) => mapSymbolCandidateRow(s, pathById.get(s.file_id as string) ?? ""))
-        .sort((a, b) => a.path.localeCompare(b.path) || a.line - b.line || a.name.localeCompare(b.name));
-    }
+    const symData = await reader.listEnrichedSymbols();
+    const retrievedSet = new Set(retrievedFileIds);
+    const pathById = new Map([...includedFilesMap.values()].map((f) => [f.fileId, f.path]));
+    retrievedSymbols = symData
+      .filter((s) => retrievedSet.has(s.file_id))
+      .map((s) => mapSymbolCandidateRow(s, pathById.get(s.file_id) ?? ""))
+      .sort((a, b) => a.path.localeCompare(b.path) || a.line - b.line || a.name.localeCompare(b.name));
   }
   return retrievedSymbols;
 }
