@@ -3,7 +3,36 @@ import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {readFileSync,readdirSync} from 'node:fs';
 import pg from 'pg';
+async function connectExplicitLocalDisposableDb(name) {
+  assert.equal(name, 'anatomy-stage3b-db', 'Explicit local test DB only supports primary database target');
+  assert.notEqual(process.env.NODE_ENV, 'production', 'Refusing to run DB tests in production');
+  assert.equal(process.env.ANATOMY_TEST_DATABASE_DISPOSABLE, 'true', 'ANATOMY_TEST_DATABASE_DISPOSABLE=true is required for explicit local test DB');
+  const raw = process.env.ANATOMY_TEST_DATABASE_URL?.trim();
+  assert(raw, 'ANATOMY_TEST_DATABASE_URL is required when ANATOMY_USE_LOCAL_TEST_DB=1 or --local is set');
+  let url;
+  try {
+    url = new URL(raw);
+  } catch {
+    throw new Error('ANATOMY_TEST_DATABASE_URL must be a valid URL');
+  }
+  assert(url.protocol === 'postgres:' || url.protocol === 'postgresql:', 'ANATOMY_TEST_DATABASE_URL must use postgres://');
+  assert(['127.0.0.1', 'localhost', '::1', '[::1]'].includes(url.hostname), `Refusing non-loopback test DB host: ${url.hostname}`);
+  const dbName = (url.pathname || '/postgres').replace(/^\//, '') || 'postgres';
+  assert(dbName === 'postgres' || /^anatomy_(?:test|ci)_[a-z0-9_]+$/.test(dbName), `Unsafe test database name: ${dbName}`);
+  const client = new pg.Client({ connectionString: url.href });
+  await client.connect();
+  const { rows } = await client.query("select to_regclass('semantic_indexing.indexes') as idx");
+  if (!rows[0]?.idx) {
+    await client.end().catch(() => {});
+    throw new Error('Explicit local test DB does not have semantic_indexing migrations applied');
+  }
+  return client;
+}
+
 export async function isolatedDatabase(name='anatomy-stage3b-db') {
+  if (process.env.ANATOMY_USE_LOCAL_TEST_DB === '1' || process.argv.includes('--local')) {
+    return connectExplicitLocalDisposableDb(name);
+  }
   assert(['anatomy-stage3b-db','anatomy-stage3b-no-vector'].includes(name));
   const info=JSON.parse(execFileSync('docker',['inspect',name],{encoding:'utf8'}))[0];
   assert.equal(info.Config.Labels['anatomy.stage'],'3b');assert.equal(info.Config.Labels['anatomy.owner'],'codex');
