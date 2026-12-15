@@ -221,7 +221,7 @@ export async function retrieveWithCoverageLoop(db: Db, analysisId: string, rawQu
   }
   context?.observer?.onMetric?.("conceptMs", performance.now() - conceptStarted);
   // Pass 0: the unchanged deterministic pipeline, now concept-aware.
-  const base = await retrieveGroundedContext(db, analysisId, rawQuery, retrievalBudget, conceptIndex, backfill, context?.semantics, context?.observer, snapshot, context?.semantic);
+  const base = await retrieveGroundedContext(db, analysisId, rawQuery, retrievalBudget, conceptIndex, backfill, context?.semantics, context?.observer, snapshot, context?.semantic, reader);
   const traceCoverage = (stage: RetrievalTraceStage, list: readonly RetrievedWindow[], reason?: string) => {
     if (!context?.observer?.onRetrievalTrace)
       return;
@@ -379,7 +379,7 @@ export async function retrieveWithCoverageLoop(db: Db, analysisId: string, rawQu
     }
     const pairs = missing.slice(0, 2);
     const passStartedAt = performance.now();
-    const { queries, candidates, focusedSeenPaths, focusedWindowsSeen, affiliationRejected, intraPassDuplicates } = await collectFocusedEvidence(pairs, query => retrieveGroundedContext(db, analysisId, query, { ...retrievalBudget, isIterativePass: true }, conceptIndex, backfill, context?.semantics, context?.observer, snapshot, context?.semantic), symbolKnowledge, { useAdaptiveCoverage, affiliate });
+    const { queries, candidates, focusedSeenPaths, focusedWindowsSeen, affiliationRejected, intraPassDuplicates } = await collectFocusedEvidence(pairs, query => retrieveGroundedContext(db, analysisId, query, { ...retrievalBudget, isIterativePass: true }, conceptIndex, backfill, context?.semantics, context?.observer, snapshot, context?.semantic, reader), symbolKnowledge, { useAdaptiveCoverage, affiliate });
     // Protected files: source-text contributors to currently verified categories.
     const protectedFiles = new Set<string>();
     for (const concept of coverage.concepts) {
