@@ -80,12 +80,16 @@ try {
   const {planQuestion}=await h.importModule('lib/ai/planner.ts');
   const query={analysisId:'analysis-a',rawQuery:'How do the dispatcher and worker coordinate execution?',tokens:['dispatcher','worker'],plan:planQuestion('How do the dispatcher and worker coordinate execution?')};
   const cross=[{...shape,fileId:'dispatcher',path:'src/dispatcher.js',startLine:2,endLine:4,coreStart:2,coreEnd:4}, {...shape,fileId:'worker',path:'src/worker.js',startLine:2,endLine:4,coreStart:2,coreEnd:4,score:95}];
-  const source={publication:undefined,readMetadata:async(_k,load)=>load(),readWindow:async()=> 'function execute() {\n  dispatch();\n}'};
-  const selected=await selectEvidence(h.state.db,query,{maxCharacters:1400,maxTokens:500},source,{mergedWindows:cross,apiBlockByPath:new Map(),hasExplicitFileMatch:false},()=>{});
+  const {createRetrievalSource}=await h.importModule('lib/ai/retrieval-source.ts');
+  const source=createRetrievalSource(h.state.db,'analysis-a',{publication:undefined},{});
+  source.readWindow=async()=> 'function execute() {\n  dispatch();\n}';
+  const selected=await selectEvidence(query,{maxCharacters:1400,maxTokens:500},source,{mergedWindows:cross,apiBlockByPath:new Map(),hasExplicitFileMatch:false},()=>{});
   assert.deepEqual(selected.windows.map(w=>w.path).sort(),cross.map(w=>w.path).sort(),'legitimate cross-file implementation remains');
   // Oversized optional enrichment must lose to a verified line-1 owner core.
   h.state.tables.symbols.push({...h.state.tables.symbols[0],file_id:'dispatcher',name:'dispatch',kind:'function',line:1,exported:true,signature:'dispatch('+'argument,'.repeat(200)+')',documentation:'x'.repeat(10000)});
-  const withAppendix=await selectEvidence(h.state.db,query,{maxCharacters:440,maxTokens:150},source,{
+  const appendixSource=createRetrievalSource(h.state.db,'analysis-a',{publication:undefined},{});
+  appendixSource.readWindow=source.readWindow;
+  const withAppendix=await selectEvidence(query,{maxCharacters:440,maxTokens:150},appendixSource,{
     mergedWindows:[{...cross[0],startLine:1,endLine:3,coreStart:1,coreEnd:3,executableOwner:{...owner,startLine:1,endLine:3}}],apiBlockByPath:new Map(),hasExplicitFileMatch:false,
   },()=>{});
   assert.equal(withAppendix.windows.length,1);assert(!formatRetrievedContext(withAppendix).includes('[API surface]'));
@@ -126,9 +130,9 @@ try {
     const { data: dbFiles } = await h.state.db.from('files').select('id, path, hash, lines').eq('analysis_id', 'analysis-a');
     const byPath = new Map((dbFiles || []).map(f => [f.path, f]));
     const fImpl = byPath.get('index.js'), fTest = byPath.get('test.js'), fType = byPath.get('index.test-d.ts');
-    const pkgText = Array.from({ length: 20 }, (_, i) => `- dependency-${i}: declared in package.json for p-limit runtime/dev tooling`).join('\n');
+    const pkgDeps = Array.from({ length: 20 }, (_, i) => ({ name: `dependency-${i}`, version: '1.0.0', kind: 'runtime', manifest_path: 'package.json', dir: '.', imported_by: 1 }));
     const src = createRetrievalSource(h.state.db, 'analysis-a', { publication: { organizationId: h.state.orgId, analysisId: 'analysis-a', publicationId: h.state.publication, revision: fixture.revision } }, {});
-    const pkgEvidence = await selectEv(h.state.db, { analysisId: 'analysis-a', rawQuery: pkgQuery, tokens: ['limit', 'schedule', 'queued', 'tasks', 'concurrency', 'rejects'], plan: planQ(pkgQuery) }, { ...pkgBudget, isIterativePass: false }, { ...src, readMetadata: async (k, fn) => k.startsWith('packaging:') ? { relevant: true, blocks: [pkgText], counts: { manifests: 1, dependencies: 7, config: 0, entries: 2 }, manifests: [] } : fn() }, {
+    const pkgEvidence = await selectEv({ analysisId: 'analysis-a', rawQuery: pkgQuery, tokens: ['limit', 'schedule', 'queued', 'tasks', 'concurrency', 'rejects'], plan: planQ(pkgQuery) }, { ...pkgBudget, isIterativePass: false }, { ...src, listDependencies: async () => pkgDeps }, {
       mergedWindows: [
         { fileId: fImpl.id, path: 'index.js', contentHash: fImpl.hash, totalLines: fImpl.lines, startLine: 1, endLine: 148, coreStart: 3, coreEnd: 148, score: 140, reason: 'symbol "default" matches' },
         { fileId: fTest.id, path: 'test.js', contentHash: fTest.hash, totalLines: fTest.lines, startLine: 182, endLine: 222, coreStart: 197, coreEnd: 197, score: 107, reason: 'symbol "testClearQueueRejects" matches' },

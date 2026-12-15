@@ -1,5 +1,9 @@
 # Architecture
 
+## ScopedAnalysisReader retrieval boundary (2026-12-15)
+
+`retrieveWithCoverageLoop` (`lib/ai/retrieval-loop.ts`) constructs one request-scoped `ScopedAnalysisReader` via `createRetrievalSource` (`lib/ai/retrieval-source.ts`) and shares it across `buildConceptIndexForAnalysis` (`lib/ai/concepts/loader.ts`), Pass 0 and iterative `retrieveGroundedContext` (`lib/ai/retrieval.ts`), `discoverCandidates` (`lib/ai/retrieval-discovery.ts`), `expandCandidates` (`lib/ai/retrieval-expansion.ts`), `selectEvidence` (`lib/ai/retrieval-evidence.ts`), `loadPackagingEvidence` (`lib/ai/packaging.ts`), and `symbolsStale` reloads. All Supabase query-building, `withinQuestionPublication` scoping, `readComplete` pagination, CI-4 eligibility normalization, and request-local `snapshot` memoization live inside `lib/ai/retrieval-source.ts`, with zero `Db` or compatibility-bridge parameters in downstream retrieval consumers.
+
 ## Hybrid CodeRankEmbed integration & adaptive expansion (2026-12-14)
 
 Docker mounts a dedicated Linux `embedding_runtime_node_modules` volume and bind-mounts `.cache/anatomy-embeddings` with `EMBEDDING_QUERY_TOPOLOGY=single-host-shared-lock`. `createSemanticRequest` logs `{ status, candidates, queryEmbeddingMs, semanticSearchMs, totalMs }` and uses `20s`/`25s` timeouts in `local` mode (`4s`/`5s` in `api` mode). In `selectEvidence`, when `1..totalLines` exceeds the budget after evicting support windows, adaptive expansion grows the served implementation window outward to the largest fitting contiguous subregion (`RETRIEVAL_VERSION = "verified-executable-evidence-4"`).

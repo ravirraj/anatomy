@@ -1,7 +1,7 @@
-import { withinQuestionPublication } from '../analysis/question-publication.ts';
 import { supportedSourceExtensions } from '../ir/languages.ts';
 import type { QAObserver } from '../qa/progress.ts';
-import { type CoreRetrievalBudget, type Db, type EligibleFiles, type RetrievalQuery, type RetrievalSource, type TargetWindow } from './retrieval-model.ts';
+import { type CoreRetrievalBudget, type EligibleFiles, type RetrievalQuery, type TargetWindow } from './retrieval-model.ts';
+import type { ScopedAnalysisReader } from './retrieval-source.ts';
 import { isExplicitSupportQuery, supportFilePenalty } from './retrieval-windows.ts';
 // Phase 4 relationship-expansion bounds. No ingestion and no schema
 // involvement: expansion stays over the analysis's existing edges, and
@@ -82,9 +82,9 @@ export function specifierCandidates(specifier: string, sourcePath: string): stri
   ];
 }
 /** Expand only within the eligible file universe and verified source reads. */
-export async function expandCandidates(db: Db, query: RetrievalQuery, seedWindows: TargetWindow[], fileMap: EligibleFiles, config: CoreRetrievalBudget, source: RetrievalSource, observer: QAObserver) {
-  const { analysisId, plan } = query;
-  const { publication, readWindow } = source;
+export async function expandCandidates(query: RetrievalQuery, seedWindows: TargetWindow[], fileMap: EligibleFiles, config: CoreRetrievalBudget, source: ScopedAnalysisReader, observer: QAObserver) {
+  const { plan } = query;
+  const { readWindow } = source;
   const asksSupport = isExplicitSupportQuery(query.rawQuery);
   // Stage 3: Dependency Graph Expansion (indexed relationships only)
   // Expand the top seed files to their 1-hop neighbours over the analysis's
@@ -97,21 +97,7 @@ export async function expandCandidates(db: Db, query: RetrievalQuery, seedWindow
   const topSeedFiles = [
     ...new Set(seedWindows.slice(0, config.seedLimit).map((s) => s.fileId)),
   ];
-  const loadEdgeRows = async (focus: string[]) => {
-    if (focus.length === 0)
-      return [];
-    const key = `edges:${[...focus].sort().join(",")}`;
-    return source.readMetadata(key, async () => {
-      const { data, error } = await withinQuestionPublication(db
-        .from("edges")
-        .select("source_file_id, target_file_id, kind")
-        .eq("analysis_id", analysisId), publication)
-        .or(`source_file_id.in.(${focus.join(",")}),target_file_id.in.(${focus.join(",")})`);
-      if (error)
-        return [];
-      return data ?? [];
-    });
-  };
+  const loadEdgeRows = async (focus: string[]) => source.listEdgesForFiles(focus);
   const expandedWindows: TargetWindow[] = [];
   const seenIds = new Set(topSeedFiles);
   if (process.env.RETRIEVAL_DEBUG) {

@@ -1,4 +1,3 @@
-import { withinQuestionPublication, type QuestionPublication } from "../analysis/question-publication.ts";
 // Packaging, configuration and entry-point evidence for retrieval.
 //
 // This module answers one question: given a query and an analysis, which of
@@ -18,13 +17,10 @@ import { withinQuestionPublication, type QuestionPublication } from "../analysis
 // that does gets the facts, ranked by how well they match, not by which
 // question was asked.
 
-import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Database } from "../supabase/database.types.ts";
 import { isManifestFileGrounded, type ManifestFile, type ManifestStatus } from "./citations.ts";
 import { matchWorkspaceGlobs } from "../parser/manifests.ts";
 import { extractQueryTokens, identifierSubtokens, tokenVariants } from "./retrieval-query.ts";
-
-type Db = SupabaseClient<Database>;
+import type { ScopedAnalysisReader } from "./retrieval-source.ts";
 
 /**
  * Vocabulary that makes packaging facts relevant to a question. These are
@@ -196,46 +192,8 @@ export function scoreAgainst(tokens: readonly string[], fields: readonly string[
 }
 
 /**
- * Loads the packaging evidence for one query. Reads with the caller's client,
- * so the analysis's organization policy decides what comes back.
- *
- * Every query filters by analysis_id, so nothing from another organization's
- * analysis can be reached even if an id were guessed.
- *
- * The reads happen for every query: relevance is decided from what comes
- * back (the vocabulary gate, or a declared fact the query names by name),
- * and neither signal can be known before reading. A read that fails — a
- * mock or schema without the table — omits that block rather than throwing,
- * the same treatment an error row gets.
+ * Loads the packaging evidence for one query through ScopedAnalysisReader.
  */
-type ManifestRow = {
-  path: string;
-  dir: string;
-  ecosystem: string;
-  name: string | null;
-  workspaces: unknown;
-  scripts: unknown;
-  problems: unknown;
-};
-type DependencyRow = {
-  name: string;
-  version: string | null;
-  kind: string;
-  manifest_path: string;
-  dir: string;
-  imported_by: number;
-};
-type ConfigRow = { file_path: string; variable: string; line: number; kind: string; detail: string | null };
-type EntryRow = {
-  path: string;
-  kind: string;
-  source: string;
-  manifest_path: string | null;
-  detail: string | null;
-  resolved: boolean;
-  unresolved_reason: string | null;
-  via: unknown;
-};
 
 /**
  * Whether the query's own words name a declared fact verbatim: the word (as
@@ -251,32 +209,21 @@ function queryNamesDeclaredFact(tokens: readonly string[], field: string): boole
 }
 
 export async function loadPackagingEvidence(
-  db: Db,
-  analysisId: string,
+  reader: ScopedAnalysisReader,
   rawQuery: string,
-  publication?: QuestionPublication,
 ): Promise<PackagingEvidence> {
+  const analysisId = reader.scope.analysisId;
   const tokens = extractQueryTokens(rawQuery);
   if (tokens.length === 0) return NOT_RELEVANT;
 
   // A failed read is not an empty repository. Each block is omitted rather
   // than rendered as "none", so an answer can never claim absence from a
   // query that did not run.
-  type PackagingTable = "manifests" | "dependencies" | "config_references" | "entry_points";
-  const read = async <T>(table: PackagingTable, columns: string): Promise<T[] | null> => {
-    try {
-      const { data, error } = await withinQuestionPublication(db.from(table).select(columns).eq("analysis_id", analysisId), publication);
-      if (error) return null;
-      return (data ?? []) as T[];
-    } catch {
-      return null;
-    }
-  };
   const [manifests, dependencies, config, entries] = await Promise.all([
-    read<ManifestRow>("manifests", "path, dir, ecosystem, name, workspaces, scripts, problems"),
-    read<DependencyRow>("dependencies", "name, version, kind, manifest_path, dir, imported_by"),
-    read<ConfigRow>("config_references", "file_path, variable, line, kind, detail"),
-    read<EntryRow>("entry_points", "path, kind, source, manifest_path, detail, resolved, unresolved_reason, via"),
+    reader.listManifests(),
+    reader.listDependencies(),
+    reader.listConfigReferences(),
+    reader.listDetailedEntryPoints(),
   ]);
 
   // Relevance: packaging vocabulary in the query, or a declared fact the
@@ -307,14 +254,7 @@ export async function loadPackagingEvidence(
       .slice(0, MAX_MANIFESTS);
 
     const manifestPaths = ranked.map(({ m }) => m.path);
-    const { data: fileRows } = await withinQuestionPublication(db
-      .from("files")
-      .select("path, content_status")
-      .eq("analysis_id", analysisId), publication)
-      .in("path", manifestPaths);
-    const statusByPath = new Map<string, ManifestStatus>(
-      (fileRows ?? []).map((f) => [f.path, f.content_status as ManifestStatus]),
-    );
+    const statusByPath: Map<string, ManifestStatus> = await reader.listManifestContentStatuses(manifestPaths);
     for (const { m } of ranked) {
       renderedManifests.push({
         path: m.path,
@@ -367,14 +307,15 @@ export async function loadPackagingEvidence(
       }))
       .filter((item) => touchesPackaging || item.score > 0);
     const ranked = scoredDeps
-      .sort((a, b) => b.score - a.score || b.d.imported_by - a.d.imported_by || a.d.name.localeCompare(b.d.name))
+      .sort((a, b) => b.score - a.score || (b.d.imported_by ?? 0) - (a.d.imported_by ?? 0) || a.d.name.localeCompare(b.d.name))
       .slice(0, touchesPackaging ? MAX_DEPENDENCIES : 8);
     if (ranked.length > 0) {
       const lines = ranked.map(({ d }) => {
         const version = d.version === null ? "no version declared" : sanitizeEvidenceValue(d.version);
+        const importedBy = d.imported_by ?? 0;
         const reach =
-          d.imported_by > 0
-            ? `imported by ${d.imported_by} indexed file${d.imported_by === 1 ? "" : "s"}`
+          importedBy > 0
+            ? `imported by ${importedBy} indexed file${importedBy === 1 ? "" : "s"}`
             : "not imported by any indexed file (this does not prove it is unused)";
         return `- ${sanitizeEvidenceValue(d.name)} ${version} [${sanitizeEvidenceValue(d.kind)}] declared in ${sanitizeEvidenceValue(d.manifest_path)}; ${reach}`;
       });
@@ -390,15 +331,15 @@ export async function loadPackagingEvidence(
   // ---- Configuration ----
   if (config && config.length > 0) {
     const scoredConfig = config
-      .map((c) => ({ c, score: scoreAgainst(tokens, [c.variable, c.kind, c.file_path, c.detail ?? ""]) }))
+      .map((c) => ({ c, score: scoreAgainst(tokens, [c.variable, c.kind, c.file_path ?? "", c.detail ?? ""]) }))
       .filter((item) => touchesPackaging || item.score > 0);
     const ranked = scoredConfig
-      .sort((a, b) => b.score - a.score || a.c.variable.localeCompare(b.c.variable) || a.c.file_path.localeCompare(b.c.file_path))
+      .sort((a, b) => b.score - a.score || a.c.variable.localeCompare(b.c.variable) || (a.c.file_path ?? "").localeCompare(b.c.file_path ?? ""))
       .slice(0, touchesPackaging ? MAX_CONFIG : 5);
     if (ranked.length > 0) {
       const lines = ranked.map(({ c }) => {
-        const where =
-          c.line > 0 ? `${sanitizeEvidenceValue(c.file_path)}#L${c.line}` : sanitizeEvidenceValue(c.file_path);
+        const filePath = sanitizeEvidenceValue(c.file_path ?? "");
+        const where = (c.line ?? 0) > 0 ? `${filePath}#L${c.line}` : filePath;
         const detail = c.detail ? ` (${sanitizeEvidenceValue(c.detail)})` : "";
         return `- ${sanitizeEvidenceValue(c.variable)} — ${sanitizeEvidenceValue(c.kind)}${detail} at ${where}`;
       });

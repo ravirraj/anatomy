@@ -8,7 +8,8 @@ import { answerQuestion, type Cache } from "../lib/ai/tasks.ts";
 import { allowedAnalysisPaths } from "../lib/analysis/context.ts";
 import { loadCitationSource } from "../lib/analysis/citation-source.ts";
 import { createRequestTokenProvider } from "../lib/supabase/request-token.ts";
-import { checkQuestionFiles, checkQuestionPublication, pinQuestionPublication } from "../lib/analysis/question-publication.ts";
+import { pinExplanationPublication } from "../lib/analysis/explanation-publication.ts";
+import { checkQuestionFiles, checkQuestionPublication, pinQuestionPublication, pinQuestionScope } from "../lib/analysis/question-publication.ts";
 import { AnalysisLoadError } from "../lib/analysis/serving.ts";
 import { getFileContent } from "../lib/content/read.ts";
 import { parseRepositoryEnvelope } from "../lib/parser/index.ts";
@@ -229,5 +230,22 @@ await check("database failure stops Q&A before cache or provider access", async 
     cache, complete, cacheScope: [current], recheck: () => checkQuestionPublication(db, pin),
   }), (error: unknown) => error instanceof AnalysisLoadError && error.code === "rpc-failure");
   assert.equal(modelCalls, callsBefore);
+  failReads = false;
+});
+await check("missing or unsealed managed publication fails closed and never falls back to legacy", async () => {
+  const prevStatus = identity.status;
+  identity.status = "running";
+  await assert.rejects(pinQuestionScope(db, analysisId, current),
+    (error: unknown) => error instanceof AnalysisLoadError && error.code === "invalid-serving-pointer");
+  identity.status = prevStatus;
+
+  const prevPub = identity.active_publication_id;
+  identity.active_publication_id = "";
+  await assert.rejects(pinQuestionScope(db, analysisId, ""),
+    (error: unknown) => error instanceof AnalysisLoadError && error.code === "invalid-serving-pointer");
+  identity.active_publication_id = prevPub;
+
+  await assert.rejects(pinExplanationPublication(db, analysisId, "foreign-org"),
+    (error: unknown) => error instanceof AnalysisLoadError && error.code === "publication-turnover");
 });
 console.log("Publication-pinned Q&A: " + passed + " checks passed");

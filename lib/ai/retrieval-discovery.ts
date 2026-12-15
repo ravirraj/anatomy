@@ -1,70 +1,20 @@
-import { readComplete } from '../analysis/load.ts';
-import { withinQuestionPublication } from '../analysis/question-publication.ts';
 import type { SemanticRequest } from '../embeddings/query.ts';
-import { PRIMARY_MANIFEST_NAMES } from '../parser/screening.ts';
-import { isCodeFile } from '../parser/walk.ts';
 import type { QAObserver } from '../qa/progress.ts';
 import type { SemanticFactsV1 } from '../semantic/types.ts';
 import { explicitSymbolAnchor, fuseSeedWindows, fusionPriority } from './hybrid-fusion.ts';
 import { sanitizeEvidenceValue, scoreAgainst } from './packaging.ts';
 import type { EligibleFiles } from './retrieval-model.ts';
-import { type CandidateTrace, type Db, formatApiSurfaceFor, mapSymbolCandidateRow, type RetrievalBudget, type RetrievalQuery, type RetrievalResult, type RetrievalSource, type TargetWindow } from './retrieval-model.ts';
+import { type CandidateTrace, formatApiSurfaceFor, mapSymbolCandidateRow, type RetrievalBudget, type RetrievalQuery, type RetrievalResult, type TargetWindow } from './retrieval-model.ts';
 import { ENTRY_POINT_PATTERNS, EXPLICIT_HTTP_METHODS, FRONTEND_ROLES, GENERIC_PENALTY, identifierSubtokens, isOnboardingQuery, KIND_PENALTY, MAX_ENTRY_SEEDS, queryAsksForEntryPoints, ROLE_HINTS, ROUTE_METHOD_MISMATCH_PENALTY, sameFamily, STOP_WORDS, type TokenVariant, tokenVariants } from './retrieval-query.ts';
+import type { ScopedAnalysisReader, ScopedSymbolRow } from './retrieval-source.ts';
 import { effectiveScore } from './retrieval-windows.ts';
 import { resolveQuestionOwnerRegion } from './retrieval-owner.ts';
 /** Discover eligible lexical/declaration/semantic seeds; never select served evidence. */
-export async function discoverCandidates(db: Db, query: RetrievalQuery, budget: RetrievalBudget, source: RetrievalSource, semantics: SemanticFactsV1 | undefined, observer: QAObserver, trace: CandidateTrace, semantic?: SemanticRequest) {
-  const { analysisId, rawQuery, tokens, plan } = query;
-  const { publication, readMetadata } = source;
+export async function discoverCandidates(query: RetrievalQuery, budget: RetrievalBudget, source: ScopedAnalysisReader, semantics: SemanticFactsV1 | undefined, observer: QAObserver, trace: CandidateTrace, semantic?: SemanticRequest) {
+  const { rawQuery, tokens, plan } = query;
   const genericTokens = new Set(plan.unusedTokens.filter(u => u.reason === 'generic-verb').map(u => u.word));
   // Stage 1: Load indexed files for this analysis
-  const fileQuery = () => withinQuestionPublication(db
-    .from("files")
-    .select("id, path, hash, lines, content_status, file_roles(role, source)", { count: "exact" })
-    .eq("analysis_id", analysisId), publication)
-    .is("skip_reason", null);
-  const filesData = await readMetadata("files", () => readComplete(fileQuery(), (from, to) => fileQuery().order("id").range(from, to)));
-  const fileMap = new Map<string, {
-    id: string;
-    path: string;
-    hash: string;
-    lines: number;
-    role: string | null;
-  }>();
-  for (const f of filesData ?? []) {
-    // CI-4 security gate: only field-trusted content may become retrieval
-    // evidence. Excluded and legacy-unclassified files never enter the
-    // candidate map at construction, so no later stage — symbol/route/path
-    // seeding, graph expansion or derived-reference resolution, which all
-    // resolve neighbours strictly against this map — can reintroduce them.
-    // `stored` and `absent` stay candidates: an absent file's window is only
-    // served after the content read service authorizes its verified backfill.
-    // For code files, `stored` and `absent` stay candidates (lazy backfill).
-    // For non-code files, strictly allow only eligible primary manifests that
-    // are already securely stored. Absent, excluded, legacy-unclassified, or
-    // unrecognized non-code files are never retrieval candidates.
-    if (f.content_status === "excluded" || f.content_status === "legacy_unclassified") {
-      continue;
-    }
-    const isCode = isCodeFile(f.path);
-    const filename = f.path.split("/").pop() ?? f.path;
-    const isPrimaryManifest = PRIMARY_MANIFEST_NAMES.has(filename);
-    if (!isCode) {
-      if (!isPrimaryManifest || f.content_status !== "stored") {
-        continue;
-      }
-    }
-    if (f.hash && typeof f.lines === "number") {
-      const roleRow = f.file_roles?.[0];
-      fileMap.set(f.id, {
-        id: f.id,
-        path: f.path,
-        hash: f.hash,
-        lines: f.lines,
-        role: roleRow?.role ?? null,
-      });
-    }
-  }
+  const fileMap = await source.listEligibleFiles();
   if (fileMap.size === 0)
     return { fileMap, seedWindows: [], apiBlockByPath: new Map<string, string>(), hasExplicitFileMatch: false };
   // Stage 2: Discover candidate seeds from symbols, routes, and files
@@ -85,27 +35,14 @@ export async function discoverCandidates(db: Db, query: RetrievalQuery, budget: 
   ]);
   const repoTokens = new Set<string>();
   try {
-    const analysisData = await readMetadata("analysis-project", async () => {
-      const { data } = await db
-        .from("analyses")
-        .select("projects(repo_name, repo_owner)")
-        .eq("id", analysisId)
-        .single();
-      return data ?? null;
-    });
-    if (analysisData?.projects) {
-      const p = analysisData.projects as {
-        repo_name?: string;
-        repo_owner?: string;
-      };
-      if (p.repo_name) {
-        for (const st of identifierSubtokens(p.repo_name))
-          repoTokens.add(st.toLowerCase());
-      }
-      if (p.repo_owner) {
-        for (const st of identifierSubtokens(p.repo_owner))
-          repoTokens.add(st.toLowerCase());
-      }
+    const project = await source.readProjectTokens();
+    if (project?.repoName) {
+      for (const st of identifierSubtokens(project.repoName))
+        repoTokens.add(st.toLowerCase());
+    }
+    if (project?.repoOwner) {
+      for (const st of identifierSubtokens(project.repoOwner))
+        repoTokens.add(st.toLowerCase());
     }
   }
   catch {
@@ -114,8 +51,8 @@ export async function discoverCandidates(db: Db, query: RetrievalQuery, budget: 
   const domainTokens = new Set(tokens.filter((t) => !GENERIC_QUERY_WORDS.has(t) && !STOP_WORDS.has(t) && !repoTokens.has(t) && t.length >= 3));
   const matchedDomainTokens = new Set<string>();
   const [symbolDiscovery, routeDiscovery] = await Promise.all([
-    discoverSymbolSeeds(db, query, { genericTokens, repoTokens, domainTokens }, fileMap, source, semantics, semantic),
-    discoverRouteSeeds(db, query, { genericTokens, repoTokens, domainTokens }, fileMap, source),
+    discoverSymbolSeeds(query, { genericTokens, repoTokens, domainTokens }, fileMap, source, semantics, semantic),
+    discoverRouteSeeds(query, { genericTokens, repoTokens, domainTokens }, fileMap, source),
   ]);
   const { symbolRows } = symbolDiscovery;
   seedWindows.push(...symbolDiscovery.seedWindows);
@@ -287,25 +224,9 @@ export async function discoverCandidates(db: Db, query: RetrievalQuery, budget: 
   // file, which the explicit-path stage answers without extra candidates.
   // Unresolved declarations seed nothing — there is no file to open.
   if (queryAsksForEntryPoints(tokens) && !hasExplicitFileMatch) {
-    let entryRows: {
-      path: string;
-      kind: string;
-      source: string;
-      manifest_path: string | null;
-      detail: string | null;
-      resolved: boolean;
-    }[] = [];
+    let entryRows: Awaited<ReturnType<ScopedAnalysisReader['listEntryPoints']>> = [];
     try {
-      entryRows = await readMetadata("entry_points", async () => {
-        const { data, error } = await withinQuestionPublication(db
-          .from("entry_points")
-          .select("path, kind, source, manifest_path, detail, resolved")
-          .eq("analysis_id", analysisId), publication);
-        if (!error && Array.isArray(data)) {
-          return data as typeof entryRows;
-        }
-        return [] as typeof entryRows;
-      });
+      entryRows = await source.listEntryPoints();
     }
     catch {
       // Mock or legacy schemas may not serve entry_points; absence seeds
@@ -516,10 +437,10 @@ type DiscoveryTokens = {
   repoTokens: Set<string>;
   domainTokens: Set<string>;
 };
-async function discoverSymbolSeeds(db: Db, query: RetrievalQuery, matching: DiscoveryTokens, fileMap: EligibleFiles, source: RetrievalSource, semantics: SemanticFactsV1 | undefined, semantic: SemanticRequest | undefined) {
-  const { analysisId, rawQuery, tokens, plan } = query;
+async function discoverSymbolSeeds(query: RetrievalQuery, matching: DiscoveryTokens, fileMap: EligibleFiles, source: ScopedAnalysisReader, semantics: SemanticFactsV1 | undefined, semantic: SemanticRequest | undefined) {
+  const { rawQuery, tokens, plan } = query;
   const { genericTokens, repoTokens, domainTokens } = matching;
-  const { publication, readMetadata } = source;
+  const { publication } = source;
   const seedWindows: TargetWindow[] = [];
   const matchedDomainTokens = new Set<string>();
   // A. Search symbols, matched against both the full identifier and its
@@ -528,31 +449,9 @@ async function discoverSymbolSeeds(db: Db, query: RetrievalQuery, matching: Disc
   // The core span (end_line) is served from the same row when the runtime
   // schema exposes it (production does); the typed fallback keeps older
   // generated typings and mock rows readable, mirroring the Phase-2 read.
-  const symbolRows = await readMetadata("symbols", async () => {
-    let symbolRows: Record<string, unknown>[] = [];
-    try {
-      const query = () => withinQuestionPublication(db
-        .from("symbols")
-        .select("file_id, name, kind, line, end_line, exported", { count: "exact" })
-        .eq("analysis_id", analysisId), publication);
-      symbolRows = await readComplete(query(), (from, to) => query().order("id").range(from, to));
-    }
-    catch {
-      symbolRows = [];
-    }
-    if (symbolRows.length === 0) {
-      const query = () => withinQuestionPublication(db
-        .from("symbols")
-        .select("file_id, name, kind, line, exported", { count: "exact" })
-        .eq("analysis_id", analysisId), publication);
-      const initial = await query();
-      if (initial.error)
-        return undefined;
-      symbolRows = await readComplete(Promise.resolve(initial), (from, to) => query().order("id").range(from, to));
-    }
-    return symbolRows;
-  }) ?? [];
-  const declarationRows: Record<string, unknown>[] = [];
+  const symbolRows = await source.listSymbols().catch(() => []);
+  type DiscoverySymbolRow = ScopedSymbolRow & { semantic?: boolean; executableOwner?: ReturnType<typeof resolveQuestionOwnerRegion> };
+  const declarationRows: DiscoverySymbolRow[] = [];
   if (publication?.publicationId && semantics) {
     const sources = new Map(semantics.sources.map(source => [source.id, source]));
     const byPath = new Map([...fileMap.values()].map(file => [file.path, file]));
@@ -591,7 +490,7 @@ async function discoverSymbolSeeds(db: Db, query: RetrievalQuery, matching: Disc
     }
   }
   if (symbolRows.length || declarationRows.length) {
-    for (const row of [...symbolRows, ...declarationRows]) {
+    for (const row of [...symbolRows, ...declarationRows] as DiscoverySymbolRow[]) {
       const sym = {
         file_id: row.file_id as string,
         name: row.name as string,
@@ -713,23 +612,13 @@ async function discoverSymbolSeeds(db: Db, query: RetrievalQuery, matching: Disc
   }
   return { seedWindows, matchedDomainTokens, symbolRows };
 }
-async function discoverRouteSeeds(db: Db, query: RetrievalQuery, matching: DiscoveryTokens, fileMap: EligibleFiles, source: RetrievalSource) {
-  const { analysisId, rawQuery, tokens } = query;
+async function discoverRouteSeeds(query: RetrievalQuery, matching: DiscoveryTokens, fileMap: EligibleFiles, source: ScopedAnalysisReader) {
+  const { rawQuery, tokens } = query;
   const { genericTokens, repoTokens, domainTokens } = matching;
-  const { publication, readMetadata } = source;
   const seedWindows: TargetWindow[] = [];
   const matchedDomainTokens = new Set<string>();
   // B. Search routes
-  const routeQuery = () => withinQuestionPublication(db
-    .from("routes")
-    .select("file_id, method, path, line", { count: "exact" })
-    .eq("analysis_id", analysisId), publication);
-  const routesData = await readMetadata("routes", async () => {
-    const routeFirst = await routeQuery();
-    if (routeFirst.error)
-      return undefined;
-    return readComplete(Promise.resolve(routeFirst), (from, to) => routeQuery().order("id").range(from, to));
-  });
+  const routesData = await source.listRoutes().catch(() => []);
   // HTTP methods the query spells out in upper case ("GET /users"); see the
   // demotion in the loop below.
   const explicitMethods = new Set((rawQuery.match(EXPLICIT_HTTP_METHODS) ?? []).map((m) => m.toLowerCase()));

@@ -22,6 +22,7 @@ import {
 import { answerQuestion, cacheKey, type Cache } from "../lib/ai/tasks.ts";
 import { QUESTION_SYSTEM, questionMessage, type QuestionInput } from "../lib/ai/prompts.ts";
 import { loadPackagingEvidence, formatPackagingEvidence } from "../lib/ai/packaging.ts";
+import { createInMemoryScopedAnalysisReader } from "./fixtures/in-memory-scoped-analysis-reader.ts";
 
 const results: string[] = [];
 const pass = (m: string) => results.push(`ok    ${m}`);
@@ -37,20 +38,17 @@ async function run() {
       path, dir: path.includes("/") ? path.split("/")[0] : ".", ecosystem: "npm",
       name: null, workspaces: [], scripts: [], problems: [],
     }));
-    const db = {
-      from(table: string) {
-        if (table === "files") return {
-          select: () => ({ eq: () => ({ in: async () => ({ data: [
-            { path: "package.json", content_status: "stored" },
-            { path: "client/package.json", content_status: "excluded" },
-          ], error: null }) }) }),
-        };
-        return { select: () => ({ eq: async () => ({ data: table === "manifests" ? rows : [], error: null }) }) };
-      },
-    };
-    const evidence = await loadPackagingEvidence(
-      db as unknown as Parameters<typeof loadPackagingEvidence>[0], currentAnalysisId, "dependencies",
-    );
+    const owner = { organizationId: "org-test", analysisId: currentAnalysisId, publicationId: "pub-test" };
+    const reader = createInMemoryScopedAnalysisReader({
+      analysisId: currentAnalysisId,
+      publication: { organizationId: "org-test", analysisId: currentAnalysisId, publicationId: "pub-test", attempt: 1, freezeToken: "a".repeat(64), revision: "rev", startedAt: null, finishedAt: null },
+      files: [
+        { ...owner, id: "f1", path: "package.json", hash: null, lines: null, content_status: "stored" },
+        { ...owner, id: "f2", path: "client/package.json", hash: null, lines: null, content_status: "excluded" },
+      ],
+      manifests: rows.map(r => ({ ...owner, ...r })),
+    });
+    const evidence = await loadPackagingEvidence(reader, "dependencies");
     const text = formatPackagingEvidence(evidence);
     const manifests = new Map((evidence.manifests ?? []).map(m => [m.path, m]));
     for (const path of ["package.json", "server/package.json", "client/package.json"]) {

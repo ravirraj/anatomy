@@ -12,11 +12,11 @@ import type { AnalysisEnvelopeV1 } from "../semantic/types.ts";
 import { ValidatedServingCache } from "./serving-cache.ts";
 
 type Db = SupabaseClient<Database>;
-type AnalysisPointer =
+export type AnalysisPointer =
   | { kind: "legacy-unmanaged"; organizationId: string; analysisId: string; publicationId: null }
   | { kind: "managed"; organizationId: string; analysisId: string; publicationId: string };
-type ManagedPointer = Extract<AnalysisPointer, { kind: "managed" }>;
-type ServingSnapshot = { snapshot: FrozenSnapshot; rowCount: number; physicalBytes: number };
+export type ManagedPointer = Extract<AnalysisPointer, { kind: "managed" }>;
+export type ServingSnapshot = { snapshot: FrozenSnapshot; rowCount: number; physicalBytes: number };
 export type ValidatedPayload = { envelope: AnalysisEnvelopeV1; paths: [string, string][] };
 export const servingPublicationCache = new ValidatedServingCache<ValidatedPayload>();
 
@@ -72,26 +72,12 @@ export async function resolveAnalysisPointer(db: Db, id: string): Promise<Analys
   return { ...owner, kind: "managed", publicationId: data.active_publication_id };
 }
 
-async function readSnapshot(db: Db, pin: ManagedPointer, recheck = false): Promise<ServingSnapshot> {
-  const { data, error, status } = await db.rpc("read_serving_publication", {
-    p_org: pin.organizationId, p_analysis: pin.analysisId,
-  });
-  if (error) {
-    throw new AnalysisLoadError(error.code === "SR001" ? (recheck ? "publication-turnover" : "invalid-serving-pointer")
-      : error.code === "SR003" ? "budget-exceeded" : denied(error, status) ? "unauthorized" : "rpc-failure");
-  }
+export function parseServingSnapshot(pin: ManagedPointer, data: unknown, recheck = false): ServingSnapshot {
   const unavailable = recheck ? "publication-turnover" : "invalid-serving-pointer";
   if (!record(data)) throw new AnalysisLoadError(unavailable);
   const response = data as Record<string, unknown>;
   const { organizationId, analysisId, publicationId, attempt, frozenAt, freezeToken, planDigest, envelopeDigest,
     revisionJ, planPreimage, semanticsStatus, absentReason, rowCount, physicalBytes } = response;
-  if (!recheck && organizationId === pin.organizationId && analysisId === pin.analysisId &&
-    typeof publicationId === "string" && uuid.test(publicationId) && publicationId !== pin.publicationId) {
-    const current = await resolveAnalysisPointer(db, pin.analysisId);
-    if (current.organizationId === pin.organizationId && current.publicationId === publicationId) {
-      throw new AnalysisLoadError("publication-turnover");
-    }
-  }
   if (organizationId !== pin.organizationId || analysisId !== pin.analysisId || publicationId !== pin.publicationId
     || !integer(attempt, 1, Number.MAX_SAFE_INTEGER) || typeof frozenAt !== "string" || !Number.isFinite(Date.parse(frozenAt))
     || typeof freezeToken !== "string" || !digest.test(freezeToken) || typeof planDigest !== "string" || !digest.test(planDigest)
@@ -112,6 +98,33 @@ async function readSnapshot(db: Db, pin: ManagedPointer, recheck = false): Promi
       planDigest, envelopeDigest, revisionJ, presence, planPreimage },
     rowCount, physicalBytes,
   };
+}
+
+export function tryBuildServingSnapshot(pin: ManagedPointer, data: unknown): ServingSnapshot | undefined {
+  if (!record(data) || !("planPreimage" in data)) return undefined;
+  return parseServingSnapshot(pin, data, false);
+}
+
+async function readSnapshot(db: Db, pin: ManagedPointer, recheck = false): Promise<ServingSnapshot> {
+  const { data, error, status } = await db.rpc("read_serving_publication", {
+    p_org: pin.organizationId, p_analysis: pin.analysisId,
+  });
+  if (error) {
+    throw new AnalysisLoadError(error.code === "SR001" ? (recheck ? "publication-turnover" : "invalid-serving-pointer")
+      : error.code === "SR003" ? "budget-exceeded" : denied(error, status) ? "unauthorized" : "rpc-failure");
+  }
+  const unavailable = recheck ? "publication-turnover" : "invalid-serving-pointer";
+  if (!record(data)) throw new AnalysisLoadError(unavailable);
+  const response = data as Record<string, unknown>;
+  const { organizationId, analysisId, publicationId } = response;
+  if (!recheck && organizationId === pin.organizationId && analysisId === pin.analysisId &&
+    typeof publicationId === "string" && uuid.test(publicationId) && publicationId !== pin.publicationId) {
+    const current = await resolveAnalysisPointer(db, pin.analysisId);
+    if (current.organizationId === pin.organizationId && current.publicationId === publicationId) {
+      throw new AnalysisLoadError("publication-turnover");
+    }
+  }
+  return parseServingSnapshot(pin, data, recheck);
 }
 
 function sameCursor(value: unknown, cursor: Cursor): boolean {
@@ -150,9 +163,17 @@ async function recheckSnapshot(db: Db, pin: ManagedPointer, expected: ServingSna
 }
 
 export async function loadServingAnalysis(db: Db, pin: ManagedPointer, options?: {
-  includeSemantics?: boolean; cache?: ValidatedServingCache<ValidatedPayload>; batchPages?: boolean;
+  includeSemantics?: boolean;
+  cache?: ValidatedServingCache<ValidatedPayload>;
+  batchPages?: boolean;
+  initialSnapshot?: ServingSnapshot;
 }) {
-  const initial = await readSnapshot(db, pin);
+  const initial = options?.initialSnapshot ?? await readSnapshot(db, pin);
+  const scope = initial.snapshot.scope;
+  if (scope.organizationId !== pin.organizationId || scope.analysisId !== pin.analysisId
+    || scope.publicationId !== pin.publicationId) {
+    throw new AnalysisLoadError("invalid-serving-pointer");
+  }
   // The authenticated snapshot is required even on cache hits. Every immutable
   // commitment and owner participates; a new publication cannot reuse this DTO.
   const key = hashDigest(JSON.stringify(initial));

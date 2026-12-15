@@ -8,6 +8,7 @@ import type { EligibleFile, EligibleFiles, RetrievalBudget, RetrievalQuery, Retr
 import { computeEvidenceLimits, formatRetrievedContext } from '../lib/ai/retrieval-model.ts';
 import { estimateCodeTokens } from '../lib/ai/budget.ts';
 import { loadPackagingEvidence, formatPackagingEvidence } from '../lib/ai/packaging.ts';
+import { createRetrievalSource } from '../lib/ai/retrieval-source.ts';
 
 type Region = { startLine: number; endLine: number; span?: Span };
 export type EvidenceUnit = {
@@ -141,7 +142,7 @@ export function createSelectionExperiment() {
       if (requestDb && (requestDb !== db || requestAnalysis !== query.analysisId || requestPin !== source.publication)) throw Error('R2 request scope changed');
       requestDb = db; requestAnalysis = query.analysisId;
       requestPin = source.publication;
-      const packagingEvidence = await loadPackagingEvidence(db, query.analysisId, query.rawQuery, source.publication);
+      const packagingEvidence = await loadPackagingEvidence(createRetrievalSource(db, query.analysisId, { publication: source.publication }, {}), query.rawQuery);
       const packaging = formatPackagingEvidence(packagingEvidence);
       const limits = computeEvidenceLimits(budget, query.rawQuery, packaging);
       lastPackaging = packaging;

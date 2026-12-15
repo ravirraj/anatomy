@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../supabase/database.types.ts";
-import { pinExplanationPublication, type ExplanationPublication } from "./explanation-publication.ts";
-import { AnalysisLoadError } from "./serving.ts";
+import { pinExplanationScope, type ExplanationPublication } from "./explanation-publication.ts";
+import { AnalysisLoadError, type AnalysisPointer, type ServingSnapshot } from "./serving.ts";
 
 type Db = SupabaseClient<Database>;
 export type QuestionPublication = ExplanationPublication & {
@@ -18,16 +18,46 @@ async function readIdentity(db: Db, analysisId: string) {
   return data;
 }
 
-export async function pinQuestionPublication(db: Db, analysisId: string, expectedPublicationId?: string | null) {
+function pointerFromIdentity(analysisId: string, row: {
+  organization_id: string;
+  status: string;
+  active_publication_id: string | null;
+}): AnalysisPointer {
+  if (typeof row.organization_id !== "string" || !row.organization_id || row.status !== "complete") {
+    throw new AnalysisLoadError("invalid-serving-pointer");
+  }
+  const owner = { organizationId: row.organization_id, analysisId };
+  if (row.active_publication_id === null) {
+    return { ...owner, kind: "legacy-unmanaged", publicationId: null };
+  }
+  if (typeof row.active_publication_id !== "string" || !row.active_publication_id) {
+    throw new AnalysisLoadError("invalid-serving-pointer");
+  }
+  return { ...owner, kind: "managed", publicationId: row.active_publication_id };
+}
+
+export async function pinQuestionScope(db: Db, analysisId: string, expectedPublicationId?: string | null): Promise<{
+  publication: QuestionPublication;
+  initialSnapshot?: ServingSnapshot;
+}> {
   const row = await readIdentity(db, analysisId);
   if (!row) throw new AnalysisLoadError("analysis-not-found");
   if (expectedPublicationId !== undefined && row.active_publication_id !== expectedPublicationId) {
     throw new AnalysisLoadError("publication-turnover");
   }
   if (row.status !== "complete" || !row.commit_sha) throw new AnalysisLoadError("invalid-serving-pointer");
-  const publication = await pinExplanationPublication(db, analysisId, row.organization_id);
+  const pointer = pointerFromIdentity(analysisId, row);
+  const { publication, initialSnapshot } = await pinExplanationScope(db, analysisId, row.organization_id, { pointer });
   if (publication.publicationId !== row.active_publication_id) throw new AnalysisLoadError("publication-turnover");
-  return { ...publication, revision: row.commit_sha, startedAt: row.started_at, finishedAt: row.finished_at };
+  return {
+    publication: { ...publication, revision: row.commit_sha, startedAt: row.started_at, finishedAt: row.finished_at },
+    ...(initialSnapshot ? { initialSnapshot } : {}),
+  };
+}
+
+export async function pinQuestionPublication(db: Db, analysisId: string, expectedPublicationId?: string | null) {
+  const { publication } = await pinQuestionScope(db, analysisId, expectedPublicationId);
+  return publication;
 }
 
 export async function checkQuestionPublication(db: Db, pin: QuestionPublication): Promise<void> {

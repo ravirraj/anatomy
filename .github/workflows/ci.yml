@@ -284,6 +284,7 @@ jobs:
           node scripts/test-content-security-db.ts
           node scripts/test-qa-integration.ts
           node scripts/test-packaging-db.ts
+          node --test scripts/test-scoped-analysis-reader-db.ts
 
       - name: Provision embedding worker role for semantic DB tests
         run: |
