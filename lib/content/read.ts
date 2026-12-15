@@ -311,7 +311,8 @@ export async function prefetchFileContents(
     const { data, error } = await (deps.publication
       ? withinQuestionPublication(query.eq("analysis_id", deps.publication.analysisId), deps.publication)
       : query);
-    if (error || !data) continue;
+    if (error) throw new Error(`Failed to prefetch files: ${error.message}`);
+    if (!data) continue;
 
     type ValidRow = { id: string; organization_id: string; hash: string; isManaged: boolean };
     const pending: ValidRow[] = [];
@@ -349,7 +350,8 @@ export async function prefetchFileContents(
           .select("content_hash, payload, size")
           .eq("organization_id", group.orgId)
           .in("content_hash", hashSlice);
-        if (contentErr || !contentRows) continue;
+        if (contentErr) throw new Error(`Failed to prefetch file contents: ${contentErr.message}`);
+        if (!contentRows) continue;
         const decodedByHash = new Map<string, string>();
         for (const cr of contentRows as Array<{ content_hash: string; payload: unknown; size: number }>) {
           const bytes = verifiedContent({ organizationId: group.orgId, contentHash: cr.content_hash }, cr);
