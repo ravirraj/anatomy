@@ -333,7 +333,7 @@ function buildSupabaseScopedAnalysisReader(
             .select('file_id, name, kind, line, exported', { count: 'exact' })
             .eq('analysis_id', analysisId), pin);
           const initial = await query();
-          if (initial.error) return undefined;
+          if (initial.error) throw initial.error;
           symbolRows = await readComplete(Promise.resolve(initial), (from, to) => query().order('id').range(from, to));
         }
         return symbolRows;
@@ -375,7 +375,7 @@ function buildSupabaseScopedAnalysisReader(
         .eq('analysis_id', analysisId), pin);
       const rows = await source.readMetadata('routes', async () => {
         const first = await routeQuery();
-        if (first.error) return undefined;
+        if (first.error) throw first.error;
         return readComplete(Promise.resolve(first), (from, to) => routeQuery().order('id').range(from, to));
       });
       observer.signal?.throwIfAborted();

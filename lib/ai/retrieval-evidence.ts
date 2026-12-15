@@ -41,7 +41,7 @@ export async function selectEvidence(db: Db, query: RetrievalQuery, budget: Retr
   const packagingEvidence = budget.isIterativePass
     ? { relevant: false, blocks: [] as string[], counts: { manifests: 0, dependencies: 0, config: 0, entries: 0 }, manifests: undefined }
     : await readMetadata(`packaging:${rawQuery}`, () =>
-        loadPackagingEvidence(db, analysisId, rawQuery, publication),
+        loadPackagingEvidence(db, analysisId, rawQuery, publication, reader),
       );
   let packagingText = formatPackagingEvidence(packagingEvidence);
   const hasExplicitCodeTarget = /[a-zA-Z0-9_\-./]+\.(?:tsx?|jsx?|mjs|cjs|py|rs|go)\b/i.test(rawQuery) || hasExplicitFileMatch;

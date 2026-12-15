@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
-import { readComplete } from "../analysis/load.ts";
-import { withinQuestionPublication, type QuestionPublication } from "../analysis/question-publication.ts";
+import { type QuestionPublication } from "../analysis/question-publication.ts";
+import { createRetrievalSource } from "./retrieval-source.ts";
 import type { BackfillDeps } from "../content/read.ts";
 import type { SemanticRequest } from '../embeddings/query.ts';
 import type { QAObserver } from "../qa/progress.ts";
@@ -195,6 +195,7 @@ export async function retrieveWithCoverageLoop(db: Db, analysisId: string, rawQu
   const publication = context?.publication;
   const backfill = { ...context?.backfill, publication };
   const snapshot = createRetrievalSnapshot(db, analysisId, publication);
+  const reader = createRetrievalSource(db, analysisId, backfill, context?.observer ?? {}, snapshot);
   const startedAt = performance.now();
   const { maxPasses, scoreFloor, adaptive, conceptIndex: providedIndex, ...retrievalBudget } = budget;
   const useAdaptive = adaptive !== false;
@@ -211,7 +212,7 @@ export async function retrieveWithCoverageLoop(db: Db, analysisId: string, rawQu
     }
     else {
       try {
-        conceptIndex = await buildConceptIndexForAnalysis(db, analysisId, publication, context?.validatedScope);
+        conceptIndex = await buildConceptIndexForAnalysis(db, analysisId, publication, context?.validatedScope, reader);
       }
       catch {
         conceptIndex = null;
@@ -499,15 +500,11 @@ export async function retrieveWithCoverageLoop(db: Db, analysisId: string, rawQu
     else {
       const idSet = new Set(ids);
       try {
-        const query = () => withinQuestionPublication(db
-          .from("symbols")
-          .select("file_id, name, kind, line, end_line, exported, export_kind, signature, return_type, documentation", { count: "exact" })
-          .eq("analysis_id", analysisId), publication);
-        const rows = await readComplete(query(), (from, to) => query().order("id").range(from, to));
+        const rows = await reader.listEnrichedSymbols();
         const pathById = new Map(windows.map((w) => [w.fileId, w.path]));
         symbolsState = rows
-          .filter((s) => idSet.has(s.file_id as string))
-          .map((s) => mapSymbolCandidateRow(s, pathById.get(s.file_id as string) ?? ""))
+          .filter((s) => idSet.has(s.file_id))
+          .map((s) => mapSymbolCandidateRow(s, pathById.get(s.file_id) ?? ""))
           .sort((a, b) => a.path.localeCompare(b.path) || a.line - b.line || a.name.localeCompare(b.name));
       }
       catch {

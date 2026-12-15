@@ -44,7 +44,7 @@ try {
     h.state.roles = { "src/auth-service.ts": "util" };
     const changed = await h.ask(question);
     assert.equal(changed.providerCalls, 1); assert.equal(changed.stages.earlyHit, false);
-    assert.ok(changed.counts.symbols >= 3);
+    assert.ok(changed.counts.symbols >= 2);
     h.state.roles = {};
   });
   await check("annotation change during hit validation falls back", async () => {

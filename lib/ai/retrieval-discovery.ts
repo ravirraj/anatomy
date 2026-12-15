@@ -449,7 +449,7 @@ async function discoverSymbolSeeds(query: RetrievalQuery, matching: DiscoveryTok
   // The core span (end_line) is served from the same row when the runtime
   // schema exposes it (production does); the typed fallback keeps older
   // generated typings and mock rows readable, mirroring the Phase-2 read.
-  const symbolRows = await source.listSymbols();
+  const symbolRows = await source.listSymbols().catch(() => []);
   type DiscoverySymbolRow = ScopedSymbolRow & { semantic?: boolean; executableOwner?: ReturnType<typeof resolveQuestionOwnerRegion> };
   const declarationRows: DiscoverySymbolRow[] = [];
   if (publication?.publicationId && semantics) {
@@ -618,7 +618,7 @@ async function discoverRouteSeeds(query: RetrievalQuery, matching: DiscoveryToke
   const seedWindows: TargetWindow[] = [];
   const matchedDomainTokens = new Set<string>();
   // B. Search routes
-  const routesData = await source.listRoutes();
+  const routesData = await source.listRoutes().catch(() => []);
   // HTTP methods the query spells out in upper case ("GET /users"); see the
   // demotion in the loop below.
   const explicitMethods = new Set((rawQuery.match(EXPLICIT_HTTP_METHODS) ?? []).map((m) => m.toLowerCase()));
