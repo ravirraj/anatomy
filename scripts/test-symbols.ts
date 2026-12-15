@@ -450,6 +450,20 @@ function symbolsOf(source: string) {
   }
 }
 
+{
+  const found = symbolsOf([
+    "ns.Foo = class {",
+    "  bar() { return 1; }",
+    "};",
+  ].join("\n"));
+  const bar = found.find((s) => s.name === "ns.Foo.bar");
+  if (bar && found.some((s) => s.name === "ns.Foo")) {
+    pass("property-assigned class expression extracts class and member without duplicated chain");
+  } else {
+    fail(`property-assigned class expression failed: ${JSON.stringify(found.map((s) => s.name))}`);
+  }
+}
+
 console.log("");
 for (const line of results) console.log(line);
 const failed = results.filter((r) => r.startsWith("FAIL")).length;

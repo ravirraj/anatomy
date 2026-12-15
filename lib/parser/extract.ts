@@ -723,7 +723,7 @@ function collectDeclarations(
           if (assign.kind === "function") {
             collectNestedFunctions(bodyStatements(assign.rhs), fullChain, helpers, pushSymbol);
           } else if (assign.kind === "class") {
-            collectClassMembers(assign.rhs, parents, helpers, pushSymbol, fullChain.join("."));
+            collectClassMembers(assign.rhs, parents, helpers, pushSymbol, assign.chain.join("."));
           }
         }
         continue;
@@ -871,7 +871,7 @@ export function extractCalls(sourceFile: SourceFile): RawCall[] {
   const found: RawCall[] = [];
   const seen = new Set<string>();
   const add = (callee: string, line: number, constructor: boolean) => {
-    const key = `${callee}\\0${line}\\0${constructor}`;
+    const key = `${callee}\0${line}\0${constructor}`;
     if (seen.has(key)) return;
     seen.add(key);
     found.push({ callee, line, constructor });

@@ -866,6 +866,6 @@ function visibilityOf(node: Node, nameNode: Node | null = null): Visibility {
 
 /** The declaration's name as written: identifier text, or the unquoted value of a string-literal name. */
 function nameTextOf(nameNode: Node): string {
-  if (Node.isStringLiteral(nameNode)) return nameNode.getLiteralValue();
+  if (Node.isStringLiteral(nameNode) || Node.isNoSubstitutionTemplateLiteral(nameNode)) return nameNode.getLiteralValue();
   return nameNode.getText();
 }

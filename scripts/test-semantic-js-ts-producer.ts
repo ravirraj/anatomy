@@ -706,4 +706,20 @@ t.test("the snapshot validates against the contract with the raw bytes attached"
   }
 });
 
+t.test("no-substitution template literal member names match unquoted extract.ts names", () => {
+  const root = repo({
+    "a.ts": "export class C {}\nObject.defineProperty(C.prototype, `bar`, { value() { return 1; } });\n",
+  });
+  try {
+    const envelope = envelopeOf(root);
+    const facts = factsSectionOf(envelope);
+    const barDecl = facts.declarations.find((d) => d.name === "prototype.bar");
+    assert(barDecl, `expected unquoted declaration name 'prototype.bar', got ${JSON.stringify(facts.declarations.map((d) => d.name))}`);
+    assert(envelope.base.symbols.some((s) => s.name === "C.prototype.bar"));
+    revalidate(root, facts);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 t.done();
