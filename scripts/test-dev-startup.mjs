@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { ensureLocalBackendCredentials, prepareNativeDevelopment, prepareDockerDevelopment } from "./dev-startup.mjs";
+import { ensureLocalBackendCredentials, prepareNativeDevelopment, prepareDockerDevelopment, sqlLiteral } from "./dev-startup.mjs";
 
 const env = { NEXT_PUBLIC_SUPABASE_URL: "http://localhost:54321" };
 const quiet = () => {};
@@ -160,6 +160,23 @@ test("ensureLocalBackendCredentials provisions missing credentials once and pres
     assert.equal(sqlRuns.length, 1, "existing credentials must not be rotated");
     assert.equal(readFileSync(path.join(dir, ".env.local"), "utf8"), localAfterFirst);
     assert.equal(readFileSync(path.join(dir, ".env.docker.local"), "utf8"), dockerAfterFirst);
+
+    writeFileSync(path.join(dir, ".env.local"), "ANATOMY_PUBLICATION_VALIDATOR_DATABASE_URL=postgres://v:p@127.0.0.1:56422/postgres\nANATOMY_EMBEDDING_DATABASE_URL=not-a-valid-url\n", "utf8");
+    writeFileSync(path.join(dir, ".env.docker.local"), "AI_MODEL_QUESTION=gemini-2.5-flash-lite\n", "utf8");
+    await assert.rejects(ensureLocalBackendCredentials({ cwd: dir, runSql: async () => {} }), /malformed/i);
+
+    assert.equal(sqlLiteral("plain"), "'plain'");
+    assert.equal(sqlLiteral("qu'ote"), "'qu''ote'");
+    assert.equal(sqlLiteral("a'b\\c; DROP ROLE postgres;--$1"), "E'a''b\\\\c; DROP ROLE postgres;--$1'");
+
+    // Existing embedding credential in .env.local is copied to .env.docker.local without rotation or SQL execution.
+    writeFileSync(path.join(dir, ".env.local"), "ANATOMY_PUBLICATION_VALIDATOR_DATABASE_URL=postgres://v:p@127.0.0.1:56422/postgres\nANATOMY_EMBEDDING_DATABASE_URL=postgres://anatomy_embedding_worker_login:keep%27me%5C1@127.0.0.1:56422/postgres\n", "utf8");
+    writeFileSync(path.join(dir, ".env.docker.local"), "ANATOMY_DATABASE_PORT=56422\n", "utf8");
+    let copySqlCount = 0;
+    const copied = await ensureLocalBackendCredentials({ cwd: dir, runSql: async () => { copySqlCount++; } });
+    assert.equal(copied.updated, true);
+    assert.equal(copySqlCount, 0);
+    assert(readFileSync(path.join(dir, ".env.docker.local"), "utf8").includes("keep'me%5C1@host.docker.internal:56422/postgres"));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

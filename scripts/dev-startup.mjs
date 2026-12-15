@@ -129,6 +129,11 @@ function defaultRunLocalSql(container, sql) {
   });
 }
 
+export function sqlLiteral(value) {
+  const escaped = String(value).replace(/\\/g, "\\\\").replace(/'/g, "''");
+  return escaped.includes("\\") ? `E'${escaped}'` : `'${escaped}'`;
+}
+
 /**
  * Ensures local least-privilege PostgreSQL login credentials exist in gitignored
  * `.env.local` and `.env.docker.local` without rotating existing credentials.
@@ -164,31 +169,44 @@ export async function ensureLocalBackendCredentials(options = {}) {
   const localUpdates = {};
   const dockerUpdates = {};
 
+  const buildPostgresUrl = (role, password, host) => {
+    const url = new URL(`postgres://${host}:${dbPort}/postgres`);
+    url.username = role;
+    url.password = password;
+    return url.toString();
+  };
+
   if (needValidator) {
     const valPw = randomBytes(24).toString("hex");
-    sqlParts.push(`ALTER ROLE anatomy_publication_validator_login WITH PASSWORD '${valPw}';`);
-    localUpdates.ANATOMY_PUBLICATION_VALIDATOR_DATABASE_URL = `postgres://anatomy_publication_validator_login:${valPw}@127.0.0.1:${dbPort}/postgres`;
+    sqlParts.push(`ALTER ROLE anatomy_publication_validator_login WITH PASSWORD ${sqlLiteral(valPw)};`);
+    localUpdates.ANATOMY_PUBLICATION_VALIDATOR_DATABASE_URL = buildPostgresUrl("anatomy_publication_validator_login", valPw, "127.0.0.1");
   }
 
   if (needLocalEmbedding || needDockerEmbedding) {
     let embPw;
     const existingEmb = localMap.get("ANATOMY_EMBEDDING_DATABASE_URL") || dockerMap.get("ANATOMY_EMBEDDING_DATABASE_URL");
-    if (existingEmb) {
-      try { embPw = decodeURIComponent(new URL(existingEmb).password); } catch { embPw = ""; }
-    }
-    if (!embPw) {
+    if (existingEmb !== undefined) {
+      let parsed;
+      try { parsed = new URL(existingEmb); } catch {
+        throw new Error("Existing ANATOMY_EMBEDDING_DATABASE_URL is malformed; fix or remove it rather than silently rotating credentials.");
+      }
+      if (!parsed.password) {
+        throw new Error("Existing ANATOMY_EMBEDDING_DATABASE_URL is missing a password; fix or remove it rather than silently rotating credentials.");
+      }
+      embPw = decodeURIComponent(parsed.password);
+    } else {
       embPw = randomBytes(24).toString("hex");
       sqlParts.push(
         `DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anatomy_embedding_worker_login') THEN CREATE ROLE anatomy_embedding_worker_login NOINHERIT LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS; END IF; END $$;`,
-        `ALTER ROLE anatomy_embedding_worker_login WITH NOINHERIT PASSWORD '${embPw}';`,
+        `ALTER ROLE anatomy_embedding_worker_login WITH NOINHERIT PASSWORD ${sqlLiteral(embPw)};`,
         `GRANT anatomy_embedding_worker TO anatomy_embedding_worker_login;`,
       );
     }
     if (needLocalEmbedding) {
-      localUpdates.ANATOMY_EMBEDDING_DATABASE_URL = `postgres://anatomy_embedding_worker_login:${embPw}@127.0.0.1:${dbPort}/postgres`;
+      localUpdates.ANATOMY_EMBEDDING_DATABASE_URL = buildPostgresUrl("anatomy_embedding_worker_login", embPw, "127.0.0.1");
     }
     if (needDockerEmbedding) {
-      dockerUpdates.ANATOMY_EMBEDDING_DATABASE_URL = `postgres://anatomy_embedding_worker_login:${embPw}@host.docker.internal:${dbPort}/postgres`;
+      dockerUpdates.ANATOMY_EMBEDDING_DATABASE_URL = buildPostgresUrl("anatomy_embedding_worker_login", embPw, "host.docker.internal");
     }
   }
 
