@@ -34,6 +34,7 @@ yarn-error.log*
 .env.local
 .env.remote.local
 .env*.local
+.env*.bak*
 
 # vercel
 .vercel

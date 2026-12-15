@@ -8,6 +8,9 @@ import {createHash} from 'node:crypto';
 import {createSourceIndex} from '../lib/semantic/coordinates.ts';
 import {sourceId} from '../lib/semantic/identity.ts';
 import {mergeCandidateWindows} from '../lib/ai/retrieval.ts';
+import {selectEvidence} from '../lib/ai/retrieval-evidence.ts';
+import {planQuestion} from '../lib/ai/planner.ts';
+import {RETRIEVAL_VERSION} from '../lib/analysis/qa-cache.ts';
 
 const pin={organizationId:'org-a',analysisId:'analysis-a',publicationId:'pub-a',revision:'revision-a',startedAt:null,finishedAt:null};
 function fixture({status='ready',failure,revoked=false,env={}}={}) {
@@ -115,4 +118,33 @@ test('fuseSeedWindows preserves union coreStart..coreEnd alongside a narrower se
   assert.equal(fused[0].coreStart,12);
   assert.equal(fused[0].coreEnd,38);
   assert.equal(fused[0].exactAnchor,true);
+});
+test('selectEvidence keeps strong same-directory hits ahead of weak cross-directory tail and omits oversized optional API appendices',async()=>{
+  assert.equal(RETRIEVAL_VERSION,'verified-executable-evidence-8');
+  const symRows=Array.from({length:12},(_,i)=>({id:`s${i}`,file_id:'f1',name:`exportedFn_${i}_${'a'.repeat(30)}`,kind:'function',line:i+1,end_line:i+2,exported:true,export_kind:'named',signature:`exportedFn_${i}(arg: string)`,return_type:'Promise<void>',documentation:'doc'}));
+  const makeQuery=(rows)=>{
+    const q={eq:()=>q,in:()=>q,order:()=>q,range:()=>q,then:(res,rej)=>Promise.resolve({data:rows,count:rows.length,error:null}).then(res,rej)};
+    return q;
+  };
+  const db={from:(table)=>({select:()=>makeQuery(table==='symbols'?symRows:[])})};
+  const makeWin=(id,path,fusionRank,score=90)=>({
+    fileId:id,path,contentHash:'a'.repeat(64),totalLines:75,startLine:1,endLine:75,
+    score,fusionRank,strategies:['semantic'],semanticCore:{startLine:1,endLine:15,rank:0},reason:'test',
+  });
+  const source={
+    publication:undefined,
+    readMetadata:async(_k,load)=>load(),
+    readWindow:async(f)=>`export function fn_${f.fileId}() { return 1; }\n`.repeat(75).trim(),
+  };
+  const candidates=[
+    makeWin('f1','lib/content/cache.ts',0,90),
+    makeWin('f2','lib/content/read.ts',1,90),
+    makeWin('f3','lib/other/tail.ts',20,89),
+  ];
+  const apiBlockByPath=new Map();
+  const res=await selectEvidence(db,{analysisId:'a',rawQuery:'How does cache read verify integrity?',tokens:['cache','read'],plan:planQuestion('How does cache read verify integrity?')},{maxCharacters:4200,maxTokens:1200,maxFiles:2},source,{mergedWindows:candidates,apiBlockByPath:new Map(apiBlockByPath),hasExplicitFileMatch:false},()=>{});
+  assert.deepEqual(res.windows.map(x=>x.path),['lib/content/cache.ts','lib/content/read.ts']);
+  assert.equal(res.windows[0].omitApiSurface,true);
+  const apiRes=await selectEvidence(db,{analysisId:'a',rawQuery:'What API exports does cache expose?',tokens:['api','exports','cache'],plan:planQuestion('What API exports does cache expose?')},{maxCharacters:4200,maxTokens:1200,maxFiles:2},source,{mergedWindows:candidates,apiBlockByPath:new Map(apiBlockByPath),hasExplicitFileMatch:false},()=>{});
+  assert.equal(apiRes.windows[0].omitApiSurface,undefined);
 });

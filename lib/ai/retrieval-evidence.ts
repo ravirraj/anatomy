@@ -113,8 +113,9 @@ export async function selectEvidence(db: Db, query: RetrievalQuery, budget: Retr
   for (const file of candidateFiles.values())
     apiBlockByPath.set(file.path, formatApiSurfaceFor(candidateSymbols.filter(s => s.fileId === file.fileId)));
   const omittedApiPaths = new Set<string>();
+  const asksApiSurface = /\b(api|exports?|exported|interface|signature|surface|public|overview|structure)\b/i.test(rawQuery);
   await source.prefetch?.(orderedForBudget.slice(0, 60));
-  const { retrievedWindows, includedFilesMap, currentCharacters, currentTokens, rawCodeCharacters: allocatedCodeCharacters } = await allocateEvidence(orderedForBudget, plan, readWindow, { limits, apiBlockByPath, omittedApiPaths, effectivePackagingText, pkgChars, pkgTokens, queryTokens: tokens }, trace);
+  const { retrievedWindows, includedFilesMap, currentCharacters, currentTokens, rawCodeCharacters: allocatedCodeCharacters } = await allocateEvidence(orderedForBudget, plan, readWindow, { limits, apiBlockByPath, omittedApiPaths, asksApiSurface, effectivePackagingText, pkgChars, pkgTokens, queryTokens: tokens }, trace);
   let rawCodeCharacters = allocatedCodeCharacters;
   let retrievedSymbols = candidateSymbols.filter(s => includedFilesMap.has(s.fileId) && !omittedApiPaths.has(s.path));
   // Calculate API surface footprint and verify total evidence bounds.
@@ -375,9 +376,13 @@ function orderEvidenceWindows(mergedWindows: TargetWindow[], plan: QuestionPlan,
   const orderedForBudget: TargetWindow[] = [];
   const dirCounts = new Map<string, number>();
   const available = [...allBest];
+  const strongForSpread = (w: TargetWindow) =>
+    w.strategies?.includes("explicit-path")
+    || (w.fusionRank !== undefined ? w.fusionRank < 16 : w.score >= 90);
   while (available.length > 0) {
     let picked = -1;
     for (let i = 0;i < available.length;i++) {
+      if (!strongForSpread(available[i]!)) continue;
       const slash = available[i].path.lastIndexOf("/");
       const dir = slash === -1 ? "" : available[i].path.slice(0, slash);
       const isExplicit = available[i].strategies?.includes("explicit-path");
@@ -418,12 +423,13 @@ async function allocateEvidence(orderedForBudget: TargetWindow[], plan: Question
   limits: ReturnType<typeof computeEvidenceLimits>;
   apiBlockByPath: Map<string, string>;
   omittedApiPaths: Set<string>;
+  asksApiSurface: boolean;
   effectivePackagingText: string;
   pkgChars: number;
   pkgTokens: number;
   queryTokens: readonly string[];
 }, trace: CandidateTrace) {
-  const { limits, apiBlockByPath, omittedApiPaths, effectivePackagingText, pkgChars, pkgTokens, queryTokens } = bounds;
+  const { limits, apiBlockByPath, omittedApiPaths, asksApiSurface, effectivePackagingText, pkgChars, pkgTokens, queryTokens } = bounds;
   const retrievedWindows: RetrievedWindow[] = [];
   const includedFilesMap = new Map<string, {
     fileId: string;
@@ -619,24 +625,28 @@ async function allocateEvidence(orderedForBudget: TargetWindow[], plan: Question
         serveWindow(win, win.startLine, win.endLine, text, text);
         continue;
       }
+      const maybeOmitOptionalApi = (cost: { chars: number; tokens: number }, block: { chars: number; tokens: number }): { chars: number; tokens: number } => {
+        if (block.chars <= 0) return block;
+        const app = servedAppendices();
+        const fitsWithout = currentCharacters + app.chars + cost.chars <= limits.maxCharacters
+          && currentTokens + app.tokens + cost.tokens <= limits.maxTokens;
+        const overflowsWith = currentCharacters + app.chars + cost.chars + block.chars > limits.maxCharacters
+          || currentTokens + app.tokens + cost.tokens + block.tokens > limits.maxTokens;
+        const oversizedOptional = !asksApiSurface && block.chars > Math.floor(limits.maxCharacters * 0.12);
+        if ((fitsWithout && overflowsWith) || oversizedOptional) {
+          apiBlockByPath.set(win.path, '');
+          omittedApiPaths.add(win.path);
+          trace('costed', [win], 'optional-api-surface-omitted');
+          return { chars: 0, tokens: 0 };
+        }
+        return block;
+      };
       // Allocate verified direct cores when the full window is oversized or
       // does not fit; pad expansion runs after core admission.
       const preferred = win.semanticCore || win.executableOwner ? coreWindowWithin(win, text) : null;
       if (preferred) {
         const cost = windowCostOf(win.path, win.contentHash, preferred.startLine, preferred.endLine, preferred.text);
-        let block = apiBlockCostOf(win.path, preferred.startLine);
-        // Optional API metadata cannot make an otherwise fitting verified
-        // implementation core unavailable. Omit the complete appendix, never
-        // trim source or a metadata row. The renderer receives the same choice.
-        if (win.executableOwner && block.chars > 0
-          && currentCharacters + servedAppendices().chars + cost.chars <= limits.maxCharacters
-          && currentTokens + servedAppendices().tokens + cost.tokens <= limits.maxTokens
-          && (currentCharacters + servedAppendices().chars + cost.chars + block.chars > limits.maxCharacters
-            || currentTokens + servedAppendices().tokens + cost.tokens + block.tokens > limits.maxTokens)) {
-          apiBlockByPath.set(win.path, ''); omittedApiPaths.add(win.path);
-          block = { chars: 0, tokens: 0 };
-          trace('costed', [win], 'optional-api-surface-omitted');
-        }
+        const block = maybeOmitOptionalApi(cost, apiBlockCostOf(win.path, preferred.startLine));
         if (currentCharacters + servedAppendices().chars + cost.chars + block.chars <= limits.maxCharacters && currentTokens + servedAppendices().tokens + cost.tokens + block.tokens <= limits.maxTokens) {
           serveWindow(win, preferred.startLine, preferred.endLine, preferred.text, text);
           continue;
@@ -651,7 +661,7 @@ async function allocateEvidence(orderedForBudget: TargetWindow[], plan: Question
       const core = coreWindowWithin(win, text);
       if (core) {
         const coreCost = windowCostOf(win.path, win.contentHash, core.startLine, core.endLine, core.text);
-        const blockOverhead = apiBlockCostOf(win.path, core.startLine);
+        const blockOverhead = maybeOmitOptionalApi(coreCost, apiBlockCostOf(win.path, core.startLine));
         if (coreCost.chars + blockOverhead.chars <= remainingChars &&
           coreCost.tokens + blockOverhead.tokens <= remainingTokens) {
           serveWindow(win, core.startLine, core.endLine, core.text, text);

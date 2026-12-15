@@ -15,6 +15,16 @@ Verified `feat/hybrid-graph-rag` from `c3c6be1` across four logical checkpoints 
 4. **`perf(retrieval): reuse verified request-scoped source data and batch content reads`** (`lib/content/read.ts`, `lib/ai/retrieval-source.ts`, `lib/ai/retrieval-model.ts`, `lib/ai/retrieval-discovery.ts`, `lib/ai/retrieval-evidence.ts`, `lib/embeddings/query.ts`):
    - Cached verified full-file text per `(fileId, contentHash)` in request-local `snapshot` across `readWindow`, `discoverSymbolSeeds`, and `admitSemanticCandidates`, and added bounded `prefetchFileContents` (`<= 50` files / `<= 32` hashes) preserving `withinQuestionPublication`, `commit_sha`, `expectedHash`, and SHA-256/size checks.
    - Reduced Anatomy DB ops/question from `371` → `156` (`-58.0%`) and retrieval latency from `2,185ms` → `1,629ms` (`-25.4%`) with 100% identical selected evidence.
+5. **Beta evidence-allocation checkpoint (uncommitted on top of `6fe8e39`)** (`lib/ai/retrieval-evidence.ts`, `lib/analysis/qa-cache.ts`, `scripts/test-hybrid-retrieval.mjs`):
+   - Bounded `maxFilesPerDirectory` spread in `orderEvidenceWindows` to strong candidates (`explicit-path`, `fusionRank < 16`, or `score >= 90`), and omitted optional `[API surface]` appendices when overflowing alongside executable code or exceeding `12%` of `maxCharacters` when `!asksApiSurface`.
+   - Bumped `RETRIEVAL_VERSION` to `verified-executable-evidence-8`.
+   - Improved Anatomy `4096`-token replay from `10/21` → **`11/21`** (`Q6` recovered `lib/content/read.ts(154-161)`), `avgDbOps = 144`, `avgMs = 1,346ms`, preserving `p-limit` (`3/3`), `express` (`4/4`), and `anatomy-fresh` (`2/2`).
+
+### Beta Known Limitations, GPU/CPU Setup & Deployment Notes
+- **Incomplete cross-file reasoning:** Large multi-file repositories (455-file Anatomy) achieve `11/21` exact target regions at `4096` tokens (`5/21` at `2048`). Secondary declarations inside 800–1,000+ line files (`retrieval-discovery.ts`, `retrieval-evidence.ts`, `extract.ts`) can still collapse to a single `semanticCore` when fused with enclosing lexical spans.
+- **Cold-start vs warm query latency & Docker CPU inference:** The Docker app (`anatomy-docker-anatomy-1`) runs Linux CPU `onnxruntime-node` for interactive queries (cold start ~`3–11s`, warm ~`140–250ms` query embedding), whereas Windows DirectML (`EMBEDDING_LOCAL_PROVIDER=dml`, `EMBEDDING_DML_DEVICE_ID=1`, `EMBEDDING_BATCH_SIZE=8`) is used for optional host GPU indexing (`23.99 units/s`, `1,867 MiB` VRAM, `maxBatch: 16`) with automatic CPU fallback (`dml-unavailable`, `EMBEDDING_LOCAL_PROVIDER=cpu` default, `batchSize <= 4`). Both share `.cache/anatomy-embeddings/inference.lock`.
+- **Coverage indicator limitations:** `"found"` entries in `coverage` reflect lexical/source-text vocabulary matches (`"implementation behavior is unverified"`), not proof of semantic completeness.
+- **Deployment & migrations:** No new database schema migrations are required for this checkpoint (`semantic_indexing.*`, `READBACK_LIMITS`, and `AI_EVIDENCE_TARGET_TOKENS` work with the existing schema; `AI_EVIDENCE_TARGET_TOKENS=4096` is set in `.env.docker.local` with `.env.docker.local.bak-2048` for rollback).
 
 ## Previous — Express multi-symbol hybrid RAG, parser declarations & content read optimization (2026-12-14)
 

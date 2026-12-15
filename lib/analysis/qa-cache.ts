@@ -7,7 +7,7 @@ import { questionEvidenceIdentity } from "../ai/retrieval-model.ts";
 import type { QuestionPublication } from "./question-publication.ts";
 
 // Bump for changes to ranking, expansion, packing or citation policy.
-export const RETRIEVAL_VERSION = "verified-executable-evidence-7";
+export const RETRIEVAL_VERSION = "verified-executable-evidence-8";
 // Bump for router grammar, fact selection or deterministic answer wording.
 export const ANSWER_ALGORITHM_VERSION = "structured-facts-2b-1";
 export const digestQaInput = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
