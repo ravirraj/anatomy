@@ -287,7 +287,38 @@ jobs:
 
       - name: Provision embedding worker role for semantic DB tests
         run: |
-          docker exec -i "$ANATOMY_TEST_DATABASE_CONTAINER" psql -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -c "GRANT anatomy_embedding_worker TO postgres; ALTER SCHEMA semantic_indexing OWNER TO postgres; ALTER TABLE semantic_indexing.indexes OWNER TO postgres; ALTER TABLE semantic_indexing.vectors OWNER TO postgres; ALTER TABLE semantic_indexing.occurrences OWNER TO postgres; ALTER TABLE semantic_indexing.remote_authorizations OWNER TO postgres; ALTER TABLE public.file_contents OWNER TO postgres;"
+          node --input-type=module -e '
+            import { execFileSync } from "node:child_process";
+            import pg from "pg";
+            const url = new URL(process.env.LOCAL_DB_URL);
+            const user = decodeURIComponent(url.username);
+            const db = (url.pathname || "/postgres").replace(/^\//, "") || "postgres";
+            const container = process.env.ANATOMY_TEST_DATABASE_CONTAINER;
+            const sql = [
+              `DO $$ BEGIN EXECUTE format(\x27GRANT anatomy_embedding_worker TO %I WITH SET TRUE\x27, \x27${user}\x27); END $$;`,
+              `DO $$ BEGIN EXECUTE format(\x27ALTER SCHEMA semantic_indexing OWNER TO %I\x27, \x27${user}\x27); END $$;`,
+              `DO $$ BEGIN EXECUTE format(\x27ALTER TABLE semantic_indexing.indexes OWNER TO %I\x27, \x27${user}\x27); END $$;`,
+              `DO $$ BEGIN EXECUTE format(\x27ALTER TABLE semantic_indexing.vectors OWNER TO %I\x27, \x27${user}\x27); END $$;`,
+              `DO $$ BEGIN EXECUTE format(\x27ALTER TABLE semantic_indexing.occurrences OWNER TO %I\x27, \x27${user}\x27); END $$;`,
+              `DO $$ BEGIN EXECUTE format(\x27ALTER TABLE semantic_indexing.remote_authorizations OWNER TO %I\x27, \x27${user}\x27); END $$;`,
+              `DO $$ BEGIN EXECUTE format(\x27ALTER TABLE public.file_contents OWNER TO %I\x27, \x27${user}\x27); END $$;`,
+            ].join("\n");
+            execFileSync("docker", ["exec", "-i", container, "psql", "-U", "supabase_admin", "-d", db, "-v", "ON_ERROR_STOP=1"], {
+              input: sql,
+              stdio: ["pipe", "inherit", "inherit"],
+            });
+            const check = new pg.Client({ connectionString: process.env.LOCAL_DB_URL });
+            await check.connect();
+            try {
+              const info = await check.query("select session_user, current_database()");
+              console.log("Verified LOCAL_DB_URL identity:", info.rows[0]);
+              await check.query("set role anatomy_embedding_worker");
+              const workerInfo = await check.query("select current_user");
+              console.log("Verified SET ROLE:", workerInfo.rows[0]);
+            } finally {
+              await check.end();
+            }
+          '
 
       - name: Run semantic index DB integration
         run: ANATOMY_USE_LOCAL_TEST_DB=1 ANATOMY_TEST_DATABASE_DISPOSABLE=true ANATOMY_TEST_DATABASE_URL="$LOCAL_DB_URL" node scripts/test-semantic-index-db.mjs
