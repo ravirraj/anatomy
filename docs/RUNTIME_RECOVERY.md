@@ -97,7 +97,7 @@ unrelated-environment integrity checks passed; six data-service IDs were preserv
 
 Probe manifests, secret-free timing records, quota snapshot, environment-change
 integrity and runtime readback are in the
-[small external evidence directory](C:/Users/thorfinn/.codex/visualizations/2026/12/12/01a2694e-1c33-77c2-aca8-e3aa2204fd9b/provider-path-host).
+small external evidence directory (local artifact, not committed).
 No new framework, benchmark, dependency or architecture change. No production code
 or deadline change, no automatic model migration and no commit/push. Stop provider
 probes here; next is one authenticated Q&A attempt using the selected free-tier
@@ -251,7 +251,7 @@ validation or authentication checks.
 
 Gravitas compact / dependency / impact / no delegation. Contract, decisions, runtime
 inventory, two bounded probe records, data-container comparison, logs and review
-patch are in the [external recovery directory](C:/Users/thorfinn/.codex/visualizations/2026/12/12/01a2694e-1c33-77c2-aca8-e3aa2204fd9b/runtime-recovery).
+patch are in the external recovery directory (local artifact, not committed).
 Before/after runtime checks demonstrate failure on the old configuration and
 recovery. No implementation-mirroring unit test was added.
 

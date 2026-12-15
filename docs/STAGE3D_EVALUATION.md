@@ -22,7 +22,7 @@ new behavior is opt-in evaluation tooling and tests. Local settings are preserve
 Earlier project-state uncommitted statements are historical; actual Git supersedes
 them. No commit, push or publication is performed in this stage.
 
-The [external evidence directory](C:/Users/thorfinn/.codex/visualizations/2026/12/12/01a2694e-1c33-77c2-aca8-e3aa2204fd9b/stage3d)
+The external evidence directory (local artifact, not committed)
 contains `baseline.zip`, safe configuration/capability metadata, prepared vectors,
 the frozen plan, exact model payloads and answers, anonymized judging packet,
 source annotations, ratings, paired analysis and validation logs. Names below are

@@ -18,7 +18,7 @@ Gravitas policy: deep / dependency / impact / no delegation. The CLI is not
 installed; stored contract/decision records and executed project/runtime validators
 provide the evidence. No claim of running the Gravitas CLI.
 
-The [external R3 evidence directory](C:/Users/thorfinn/.codex/visualizations/2026/12/12/01a2694e-1c33-77c2-aca8-e3aa2204fd9b/stager3)
+The external R3 evidence directory (local artifact, not committed)
 contains the baseline archive, contract, failed-before regressions, frozen captures,
 measurements, validation logs, final inventory and complete review patch. No secrets
 or provider authorization headers are included. Actual `.env.local` and unrelated

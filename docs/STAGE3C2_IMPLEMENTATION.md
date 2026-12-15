@@ -21,7 +21,7 @@ current fusion/serving/coverage/source-reader contracts and installed tracing gu
 Approved scope is [the experiment spec](specs/embeddings-stage3c2.md).
 
 All snapshots, candidate sources, frozen hashes, detailed metrics, traces and logs
-are in the [external evidence directory](C:/Users/thorfinn/.codex/visualizations/2026/12/12/01a2694e-1c33-77c2-aca8-e3aa2204fd9b/stage3c2).
+are in the external evidence directory (local artifact, not committed).
 Names below refer to that directory. `baseline.zip`/`baseline` preserve HEAD;
 `variants/D`, `E`, `F` preserve rejected code. They are outside the application,
 lint discovery and runtime bundle. No rejected implementation is shipped.

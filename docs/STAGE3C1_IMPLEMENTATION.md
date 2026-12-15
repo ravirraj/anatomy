@@ -21,7 +21,7 @@ defects. No model, parser, planner, schema/migration, dependency, UI, provider o
 answer cache or worker deployment redesign.
 
 All large inputs, snapshots, traces, logs, experiment variants and review patch are
-in the [external evidence directory](C:/Users/thorfinn/.codex/visualizations/2026/12/12/01a2694e-1c33-77c2-aca8-e3aa2204fd9b/stage3c1).
+in the external evidence directory (local artifact, not committed).
 Names below are relative to that directory. `baseline.zip`/`baseline` preserve the
 commit; `instrumented-baseline` adds diagnostics without ranking corrections.
 Repository entry points are [the spec](specs/embeddings-stage3c1.md),
