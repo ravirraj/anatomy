@@ -177,6 +177,19 @@ test("ensureLocalBackendCredentials provisions missing credentials once and pres
     assert.equal(copied.updated, true);
     assert.equal(copySqlCount, 0);
     assert(readFileSync(path.join(dir, ".env.docker.local"), "utf8").includes("keep'me%5C1@host.docker.internal:56422/postgres"));
+
+    // Docker bootstrap validator password is adopted into .env.local without executing ALTER ROLE.
+    writeFileSync(path.join(dir, ".env.local"), "NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:55421\nANATOMY_EMBEDDING_DATABASE_URL=postgres://anatomy_embedding_worker_login:embpass@127.0.0.1:56422/postgres\n", "utf8");
+    writeFileSync(path.join(dir, ".env.docker.local"), "ANATOMY_DATABASE_PORT=56422\nANATOMY_EMBEDDING_DATABASE_URL=postgres://anatomy_embedding_worker_login:embpass@host.docker.internal:56422/postgres\n", "utf8");
+    let adoptedSqlCount = 0;
+    const adopted = await ensureLocalBackendCredentials({
+      cwd: dir,
+      readDockerValidatorPassword: async () => "docker-bootstrap-val-pw",
+      runSql: async () => { adoptedSqlCount++; },
+    });
+    assert.equal(adopted.updated, true);
+    assert.equal(adoptedSqlCount, 0, "adopting Docker validator password must not run SQL rotation");
+    assert(readFileSync(path.join(dir, ".env.local"), "utf8").includes("anatomy_publication_validator_login:docker-bootstrap-val-pw@127.0.0.1:56422/postgres"));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

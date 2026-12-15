@@ -97,7 +97,7 @@ export async function prepareDockerDevelopment(run, composeArgs = [], options = 
   await run([...compose, "up", "--no-deps", "--wait", "-d", "anatomy"]);
 }
 
-function parseEnvEntries(content) {
+export function parseEnvEntries(content) {
   const map = new Map();
   for (const line of content.split(/\r?\n/)) {
     const idx = line.indexOf("=");
@@ -134,6 +134,24 @@ export function sqlLiteral(value) {
   return escaped.includes("\\") ? `E'${escaped}'` : `'${escaped}'`;
 }
 
+async function defaultReadDockerValidatorPassword(cwd, composeArgs = []) {
+  try {
+    const { stdout } = await exec(
+      "docker",
+      [
+        "compose", "--env-file", ".env.docker.local", ...composeArgs,
+        "exec", "-T", "anatomy", "node", "-e",
+        "const u=new URL(JSON.parse(require('fs').readFileSync('/runtime/app.json','utf8')).ANATOMY_PUBLICATION_VALIDATOR_DATABASE_URL);process.stdout.write(decodeURIComponent(u.password));",
+      ],
+      { cwd, windowsHide: true },
+    );
+    const pw = stdout.trim();
+    return pw.length > 0 ? pw : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Ensures local least-privilege PostgreSQL login credentials exist in gitignored
  * `.env.local` and `.env.docker.local` without rotating existing credentials.
@@ -156,6 +174,8 @@ export async function ensureLocalBackendCredentials(options = {}) {
     ?? localMap.get("ANATOMY_SUPABASE_DB_CONTAINER")
     ?? "supabase_db_supabase-anatomy-docker";
   const runSql = options.runSql ?? ((sql) => defaultRunLocalSql(dbContainer, sql));
+  const readDockerValidatorPassword = options.readDockerValidatorPassword
+    ?? (() => defaultReadDockerValidatorPassword(cwd, options.composeArgs ?? []));
 
   const needValidator = !localMap.has("ANATOMY_PUBLICATION_VALIDATOR_DATABASE_URL");
   const needLocalEmbedding = !localMap.has("ANATOMY_EMBEDDING_DATABASE_URL");
@@ -177,9 +197,19 @@ export async function ensureLocalBackendCredentials(options = {}) {
   };
 
   if (needValidator) {
-    const valPw = randomBytes(24).toString("hex");
-    sqlParts.push(`ALTER ROLE anatomy_publication_validator_login WITH PASSWORD ${sqlLiteral(valPw)};`);
-    localUpdates.ANATOMY_PUBLICATION_VALIDATOR_DATABASE_URL = buildPostgresUrl("anatomy_publication_validator_login", valPw, "127.0.0.1");
+    const dockerValPw = await readDockerValidatorPassword();
+    if (dockerValPw) {
+      // Adopt Docker bootstrap's authoritative password without rotating it in Postgres.
+      localUpdates.ANATOMY_PUBLICATION_VALIDATOR_DATABASE_URL = buildPostgresUrl("anatomy_publication_validator_login", dockerValPw, "127.0.0.1");
+    } else {
+      const valPw = randomBytes(24).toString("hex");
+      sqlParts.push(
+        `DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anatomy_publication_validator_login') THEN CREATE ROLE anatomy_publication_validator_login LOGIN INHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION; END IF; END $$;`,
+        `GRANT anatomy_publication_validator TO anatomy_publication_validator_login;`,
+        `ALTER ROLE anatomy_publication_validator_login WITH PASSWORD ${sqlLiteral(valPw)};`,
+      );
+      localUpdates.ANATOMY_PUBLICATION_VALIDATOR_DATABASE_URL = buildPostgresUrl("anatomy_publication_validator_login", valPw, "127.0.0.1");
+    }
   }
 
   if (needLocalEmbedding || needDockerEmbedding) {

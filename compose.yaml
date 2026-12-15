@@ -11,6 +11,7 @@ services:
       SUPABASE_SERVICES_HOSTNAME: 127.0.0.1
       API_PORT: ${ANATOMY_SUPABASE_PORT:-55421}
       DATABASE_PORT: ${ANATOMY_DATABASE_PORT:-55422}
+      ANATOMY_PUBLICATION_VALIDATOR_PASSWORD: "${ANATOMY_PUBLICATION_VALIDATOR_PASSWORD:-}"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - runtime:/runtime
