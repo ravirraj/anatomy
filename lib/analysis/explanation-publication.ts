@@ -1,17 +1,58 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../supabase/database.types.ts";
-import { AnalysisLoadError, resolveAnalysisPointer } from "./serving.ts";
+import {
+  AnalysisLoadError, resolveAnalysisPointer, tryBuildServingSnapshot,
+  type AnalysisPointer, type ServingSnapshot,
+} from "./serving.ts";
 
 type Db = SupabaseClient<Database>;
+
+export type LegacyPublicationScope = {
+  kind: "legacy-unmanaged";
+  organizationId: string;
+  analysisId: string;
+  publicationId: null;
+};
+
+export type ManagedPublicationScope = {
+  kind: "managed";
+  organizationId: string;
+  analysisId: string;
+  publicationId: string;
+  attempt: number;
+  freezeToken: string;
+};
+
+export type PublicationScope = LegacyPublicationScope | ManagedPublicationScope;
+
 export type ExplanationPublication = {
   organizationId: string;
   analysisId: string;
 } & ({ publicationId: null } | { publicationId: string; attempt: number; freezeToken: string });
 
-export async function pinExplanationPublication(db: Db, id: string, organizationId: string): Promise<ExplanationPublication> {
-  const pointer = await resolveAnalysisPointer(db, id);
+export function toPublicationScope(pin: ExplanationPublication): PublicationScope {
+  if (pin.publicationId === null) {
+    return { kind: "legacy-unmanaged", organizationId: pin.organizationId, analysisId: pin.analysisId, publicationId: null };
+  }
+  return {
+    kind: "managed",
+    organizationId: pin.organizationId,
+    analysisId: pin.analysisId,
+    publicationId: pin.publicationId,
+    attempt: pin.attempt,
+    freezeToken: pin.freezeToken,
+  };
+}
+
+export async function pinExplanationScope(
+  db: Db,
+  id: string,
+  organizationId: string,
+  options?: { pointer?: AnalysisPointer },
+): Promise<{ publication: PublicationScope; initialSnapshot?: ServingSnapshot }> {
+  const pointer = options?.pointer ?? await resolveAnalysisPointer(db, id);
   if (pointer.organizationId !== organizationId) throw new AnalysisLoadError("publication-turnover");
-  if (pointer.kind === "legacy-unmanaged") return pointer;
+  if (pointer.kind === "legacy-unmanaged") return { publication: pointer };
   const { data, error } = await db.rpc("read_serving_publication", { p_org: organizationId, p_analysis: id });
   if (error?.code === "SR001") throw new AnalysisLoadError("publication-turnover");
   if (error) throw new AnalysisLoadError("rpc-failure");
@@ -20,7 +61,21 @@ export async function pinExplanationPublication(db: Db, id: string, organization
     || data.publicationId !== pointer.publicationId || typeof data.attempt !== "number"
     || !Number.isSafeInteger(data.attempt) || data.attempt < 1 || typeof data.freezeToken !== "string"
     || !/^[0-9a-f]{64}$/.test(data.freezeToken)) throw new AnalysisLoadError("invalid-serving-pointer");
-  return { ...pointer, attempt: data.attempt, freezeToken: data.freezeToken };
+  const initialSnapshot = tryBuildServingSnapshot(pointer, data);
+  return {
+    publication: { ...pointer, attempt: data.attempt, freezeToken: data.freezeToken },
+    ...(initialSnapshot ? { initialSnapshot } : {}),
+  };
+}
+
+export async function pinExplanationPublication(
+  db: Db,
+  id: string,
+  organizationId: string,
+  options?: { pointer?: AnalysisPointer },
+): Promise<ExplanationPublication> {
+  const { publication } = await pinExplanationScope(db, id, organizationId, options);
+  return publication;
 }
 
 export async function checkExplanationPublication(db: Db, pin: ExplanationPublication, file?: { id: string; hash: string }) {

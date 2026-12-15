@@ -5,7 +5,7 @@ import type { QuestionInput } from "@/lib/ai/prompts";
 import { answerQuestion, verifySavedQuestionAnswer } from "@/lib/ai/tasks";
 import { allowedAnalysisPaths } from "@/lib/analysis/context";
 import { checkQuestionFiles, checkQuestionPublication, withinQuestionPublication } from "@/lib/analysis/question-publication";
-import { loadServingAnalysis, servingPublicationCache } from "@/lib/analysis/serving";
+import { loadServingAnalysis, servingPublicationCache, type ServingSnapshot } from "@/lib/analysis/serving";
 import type { QAObserver } from "@/lib/qa/progress";
 import { traceable } from "langsmith/traceable";
 import "server-only";
@@ -35,6 +35,7 @@ type QuestionScope = {
   analysisId: string;
   db: Db;
   publication: QuestionPublication;
+  initialSnapshot?: ServingSnapshot;
   assertCaller: () => Promise<void>;
   observer: QAObserver;
 };
@@ -98,7 +99,11 @@ export async function resolveEarlyAnswer(scope: QuestionScope, input: {
       });
       timing("verificationMs", performance.now() - verifyStarted);
       // Re-read annotations and authenticated serving eligibility, even on a hit.
-      const current = await loadServingAnalysis(db, { ...publication, kind: "managed", publicationId: publication.publicationId! }, { includeSemantics: true, cache: servingPublicationCache });
+      const current = await loadServingAnalysis(db, { ...publication, kind: "managed", publicationId: publication.publicationId! }, {
+        includeSemantics: true,
+        cache: servingPublicationCache,
+        ...(scope.initialSnapshot ? { initialSnapshot: scope.initialSnapshot } : {}),
+      });
       if (digestQaInput([current.result, current.modelRoles]) !== validatedInputs)
         throw new Error("Annotations changed");
       await checkQuestionFiles(db, publication, entry.result.retrieval.files);

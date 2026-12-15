@@ -30,6 +30,7 @@ export async function qaHarness(root = process.cwd(), options = {}) {
     ["lib/analysis/serving.ts", moduleSource(`
       export class AnalysisLoadError extends Error { constructor(code){super(code);this.code=code;} }
       export const servingPublicationCache={};
+      export const tryBuildServingSnapshot=()=>undefined;
       export const resolveAnalysisPointer=async()=>{await h.query('pointer');if(!h.allowed)throw new AnalysisLoadError('unauthorized');return {kind:'managed',organizationId:h.orgId,analysisId:'analysis-a',publicationId:h.publication};};
       export const loadServingAnalysis=async()=>{h.servingLoads++;await h.query('serving');await h.query('annotations');await h.query('serving-recheck');if(!h.allowed)throw new AnalysisLoadError('unauthorized');h.mutateServing?.();return structuredClone({result:h.parsed,modelRoles:h.roles,...(h.servingSemantics?{semantics:h.servingSemantics}:{})});};
     `)],

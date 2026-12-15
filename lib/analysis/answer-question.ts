@@ -6,7 +6,7 @@ import { resolveQuestionEvidenceBudget } from "../ai/retrieval-model.ts";
 import { retrieveWithCoverageLoop } from "@/lib/ai/retrieval-loop";
 import { INSUFFICIENT_EVIDENCE_ANSWER, answerQuestion, verifySavedQuestionAnswer } from "@/lib/ai/tasks";
 import { allowedAnalysisPaths } from "@/lib/analysis/context";
-import { checkQuestionFiles, checkQuestionPublication, pinQuestionPublication } from "@/lib/analysis/question-publication";
+import { checkQuestionFiles, checkQuestionPublication, pinQuestionScope } from "@/lib/analysis/question-publication";
 import { loadServingAnalysis, servingPublicationCache } from "@/lib/analysis/serving";
 import type { QAObserver } from "@/lib/qa/progress";
 import { createAiCache } from "@/lib/supabase/cache";
@@ -45,13 +45,17 @@ export async function answerRepositoryQuestion(analysisId: string, question: str
       observer.signal?.throwIfAborted();
     };
     const db = await createServerSupabase({ renewForLongRequest: true, onQuery: () => metrics.dbQueries++ });
-    const publication = await pinQuestionPublication(db, analysisId, expectedPublicationId);
+    const { publication, initialSnapshot } = await pinQuestionScope(db, analysisId, expectedPublicationId);
     if (publication.organizationId !== session.orgId)
       throw new Error("Analysis organization changed");
     const tPin = performance.now();
     failedAt = "serving";
     const managed = publication.publicationId !== null
-      ? await loadServingAnalysis(db, { ...publication, kind: "managed" }, { includeSemantics: true, cache: servingPublicationCache })
+      ? await loadServingAnalysis(db, { ...publication, kind: "managed" }, {
+        includeSemantics: true,
+        cache: servingPublicationCache,
+        ...(initialSnapshot ? { initialSnapshot } : {}),
+      })
       : undefined;
     const semantics = managed?.semantics?.status === "present" ? managed.semantics.facts : undefined;
     const tServing = performance.now();
@@ -69,7 +73,7 @@ export async function answerRepositoryQuestion(analysisId: string, question: str
     const earlyKey = earlyAnswerKey(session.userId, publication, question, validatedInputs);
     const indexedKey = structured ? earlyAnswerKey(session.userId, publication, question, validatedInputs, undefined, `indexed:${structured.kind}`) : undefined;
     // This lookup stays inside a trace, after caller-authorized serving reads.
-    const scope = { analysisId, db, publication, assertCaller, observer };
+    const scope = { analysisId, db, publication, ...(initialSnapshot ? { initialSnapshot } : {}), assertCaller, observer };
     const early = await resolveEarlyAnswer(scope, { earlyKey, indexedKey, managed, validatedInputs, structured: !!structured, semanticEnabled }, timing, route);
     if (early) {
       if (structured)

@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import "./test-serving-cache.ts";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { loadStoredAnalysis } from "../lib/analysis/load.ts";
-import { AnalysisLoadError } from "../lib/analysis/serving.ts";
+import { pinQuestionScope } from "../lib/analysis/question-publication.ts";
+import { AnalysisLoadError, loadServingAnalysis } from "../lib/analysis/serving.ts";
 import { cursorFor, compareCursor, normalizePhysicalRow, type Cursor } from "../lib/semantic/publication-validation.ts";
 import { preparePublication, publicationManifest } from "../lib/semantic/writer.ts";
 import { digest, type SqlRow } from "../lib/semantic/writer-rows.ts";
@@ -123,7 +124,7 @@ function serving(input = pageFixture) {
       return { data: pageResponse(args), error: null };
     },
   } as unknown as SupabaseClient<Database>;
-  return { behavior, load: (reuseValidatedPublication = false, batchPages = false) => loadStoredAnalysis(db,request,{ reuseValidatedPublication, batchPages }) };
+  return { behavior, db, load: (reuseValidatedPublication = false, batchPages = false) => loadStoredAnalysis(db,request,{ reuseValidatedPublication, batchPages }) };
 }
 
 let passed = 0;
@@ -279,4 +280,64 @@ for (const fault of ["duplicate", "reorder", "missing", "corrupt", "oversize"] a
     await assert.rejects(() => fixture.load(false,true), error => error instanceof AnalysisLoadError);
   });
 }
+await check("pinQuestionScope reuses initial snapshot and still rejects turnover or digest drift at recheck", async () => {
+  const fixture = serving();
+  let analysesReads = 0;
+  let snapshotReads = 0;
+  const rawDb = fixture.db as unknown as {
+    from: (table: string) => {
+      select: (c: string) => unknown;
+      eq: (k: string, v: unknown) => unknown;
+      maybeSingle: () => Promise<{ data: Record<string, unknown> | null; error: unknown; status?: number }>;
+    };
+    rpc: (name: string, args: Record<string, unknown>) => Promise<unknown>;
+  };
+  const origFrom = rawDb.from.bind(rawDb);
+  const origRpc = rawDb.rpc.bind(rawDb);
+  const countedDb = {
+    from(table: string) {
+      if (table === "analyses") analysesReads++;
+      const q = origFrom(table);
+      if (table !== "analyses") return q;
+      const origMaybe = q.maybeSingle.bind(q);
+      q.maybeSingle = async () => {
+        const res = await origMaybe();
+        return res.data ? { ...res, data: { ...res.data, commit_sha: "a".repeat(40), started_at: "s", finished_at: "f" } } : res;
+      };
+      return q;
+    },
+    rpc(name: string, args: Record<string, unknown>) {
+      if (name === "read_serving_publication") snapshotReads++;
+      return origRpc(name, args);
+    },
+  } as unknown as SupabaseClient<Database>;
+
+  const { publication, initialSnapshot } = await pinQuestionScope(countedDb, analysisId, publicationId);
+  assert(initialSnapshot, "expected full ServingSnapshot from pinQuestionScope");
+  assert.equal(analysesReads, 1);
+  assert.equal(snapshotReads, 1);
+
+  const loaded = await loadServingAnalysis(countedDb, { ...publication, kind: "managed", publicationId: publication.publicationId! }, {
+    includeSemantics: true,
+    initialSnapshot,
+  });
+  assert.deepEqual(loaded.result, pageFixture.base);
+  assert.equal(analysesReads, 1, "loadServingAnalysis must not re-read analyses");
+  assert.equal(snapshotReads, 3, "1 initial pin + 1 validator recheck + 1 post-annotation recheck expected");
+
+  // Mismatched organization/scope on initialSnapshot must fail closed
+  await rejects(() => loadServingAnalysis(countedDb, { ...publication, kind: "managed", publicationId: publication.publicationId! }, {
+    initialSnapshot: {
+      ...initialSnapshot,
+      snapshot: { ...initialSnapshot.snapshot, scope: { ...initialSnapshot.snapshot.scope, organizationId: "foreign-org" } },
+    },
+  }), "invalid-serving-pointer");
+
+  // Manifest digest drift at final recheck must still reject as publication-turnover
+  const baseCount = fixture.behavior.snapshots;
+  fixture.behavior.snapshotHook = (row, read) => read > baseCount ? { ...row, planDigest: "f".repeat(64) } : row;
+  await rejects(() => loadServingAnalysis(countedDb, { ...publication, kind: "managed", publicationId: publication.publicationId! }, {
+    initialSnapshot,
+  }), "publication-turnover");
+});
 console.log(`Serving application loader: ${passed} passed, 0 failed`);
