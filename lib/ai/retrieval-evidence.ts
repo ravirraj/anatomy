@@ -678,7 +678,8 @@ async function allocateEvidence(orderedForBudget: TargetWindow[], plan: Question
         const appBefore = servedAppendices();
         const prevApiBlock = apiBlockByPath.get(win.path);
         const block = apiBlockCostOf(win.path, range.startLine);
-        if (block.chars > 0) {
+        const clearedHere = block.chars > 0;
+        if (clearedHere) {
           apiBlockByPath.set(win.path, '');
           omittedApiPaths.add(win.path);
         }
@@ -733,7 +734,7 @@ async function allocateEvidence(orderedForBudget: TargetWindow[], plan: Question
           serveWindow(win, best.startLine, best.endLine, best.text, text);
           continue;
         }
-        if (prevApiBlock !== undefined) {
+        if (clearedHere && prevApiBlock !== undefined) {
           apiBlockByPath.set(win.path, prevApiBlock);
           omittedApiPaths.delete(win.path);
         }
@@ -836,9 +837,10 @@ async function allocateEvidence(orderedForBudget: TargetWindow[], plan: Question
     const missText = missState.best.text;
     const missEff = effectiveScore({ score: miss.score, path: miss.path });
     const missIsNewFile = !includedFilesMap.has(miss.fileId);
+    const missWindowLimit = miss.exactAnchor ? limits.maxWindowsPerFile + 2 : limits.maxWindowsPerFile;
     const capsAllow = missIsNewFile
       ? includedFilesMap.size < limits.maxFiles
-      : (fileWindowCounts.get(miss.fileId) ?? 0) < limits.maxWindowsPerFile;
+      : (fileWindowCounts.get(miss.fileId) ?? 0) < missWindowLimit;
     if (capsAllow) {
       let rescueSucceeded = false;
       const droppedInRescue = new Set<string>();

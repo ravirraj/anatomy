@@ -105,10 +105,10 @@ test('host restart stale lock is recovered safely under simultaneous acquisition
     const rebooted={version:1,token:'old-boot',pid:process.pid,platform:process.platform,hostname:os.hostname(),bootId:null,bootApproxMs:Math.floor(Date.now()-os.uptime()*1000)-120_000,startedAt:'2020-01-01T00:00:00.000Z'};
     await writeFile(lock,JSON.stringify(rebooted));
     let active=0,maxActive=0;
-    const make=(name)=>createEmbeddingProvider(exclusivelyOwnedBackend({identity:codeRankFp32.identity,maxBatch:1,maxInputBytes:1024,
+    const make=()=>createEmbeddingProvider(exclusivelyOwnedBackend({identity:codeRankFp32.identity,maxBatch:1,maxInputBytes:1024,
       embed:async()=>{active++;maxActive=Math.max(active,maxActive);return [Array(768).fill(1)];},
       close:async()=>{active=Math.max(0,active-1);}},lock));
-    const p1=make('1'),p2=make('2');
+    const p1=make(),p2=make();
     const [r1,r2]=await Promise.all([p1.embed({kind:'query',inputs:['a']}),p2.embed({kind:'query',inputs:['b']})]);
     assert.equal([r1.ok,r2.ok].filter(Boolean).length,1);
     assert.equal(maxActive,1);
