@@ -212,7 +212,7 @@ export async function retrieveWithCoverageLoop(db: Db, analysisId: string, rawQu
     }
     else {
       try {
-        conceptIndex = await buildConceptIndexForAnalysis(db, analysisId, publication, context?.validatedScope, reader);
+        conceptIndex = await buildConceptIndexForAnalysis(reader, context?.validatedScope);
       }
       catch {
         conceptIndex = null;

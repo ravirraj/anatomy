@@ -15,6 +15,7 @@ import {queryEmbeddingProvider,closeQueryEmbeddingOwner} from '../lib/embeddings
 import {retrieveWithCoverageLoop} from '../lib/ai/retrieval-loop.ts';
 import {pinQuestionPublication} from '../lib/analysis/question-publication.ts';
 import {buildConceptIndexForAnalysis} from '../lib/ai/concepts/loader.ts';
+import {createRetrievalSource} from '../lib/ai/retrieval-source.ts';
 import {codeRankFp32} from '../lib/embeddings/model-manifest.ts';
 import {scoreCandidates,summarizeScores} from './embedding-evaluation.mjs';
 import {sliceLines} from '../lib/content/read.ts';
@@ -70,7 +71,7 @@ try {
   await caller.query("select set_config('request.jwt.claims',$1,false)",[JSON.stringify({sub:'stage3c-caller',org_id:org})]);
   await caller.query('set role authenticated');
   await index('initial');
-  const pin=await pinQuestionPublication(db,analysis),conceptIndex=await buildConceptIndexForAnalysis(db,analysis,pin);
+  const pin=await pinQuestionPublication(db,analysis),conceptIndex=await buildConceptIndexForAnalysis(createRetrievalSource(db,analysis,{publication:pin},{}));
   for(const q of questions){
     const modes={};
     for(const enabled of [false,true]){

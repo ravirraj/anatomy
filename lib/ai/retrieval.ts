@@ -66,7 +66,7 @@ export async function retrieveGroundedContext(db: Db, analysisId: string, rawQue
   const mergedWindows = mergeCandidateWindows(allWindows);
   trace('merged', mergedWindows);
   mergedWindows.sort(servingPriority);
-  return selectEvidence(db, query, budget, source, { mergedWindows, apiBlockByPath, hasExplicitFileMatch }, trace);
+  return selectEvidence(query, budget, source, { mergedWindows, apiBlockByPath, hasExplicitFileMatch }, trace);
 }
 export { deriveReferences, MAX_DERIVED_WINDOWS, MAX_TRANSITIVE_WINDOWS, specifierCandidates } from './retrieval-expansion.ts';
 export type { DerivedReference } from './retrieval-expansion.ts';

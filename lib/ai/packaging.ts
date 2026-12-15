@@ -1,4 +1,3 @@
-import type { QuestionPublication } from "../analysis/question-publication.ts";
 // Packaging, configuration and entry-point evidence for retrieval.
 //
 // This module answers one question: given a query and an analysis, which of
@@ -21,8 +20,7 @@ import type { QuestionPublication } from "../analysis/question-publication.ts";
 import { isManifestFileGrounded, type ManifestFile, type ManifestStatus } from "./citations.ts";
 import { matchWorkspaceGlobs } from "../parser/manifests.ts";
 import { extractQueryTokens, identifierSubtokens, tokenVariants } from "./retrieval-query.ts";
-import type { Db } from "./retrieval-model.ts";
-import { ensureScopedAnalysisReader, type ScopedAnalysisReader } from "./retrieval-source.ts";
+import type { ScopedAnalysisReader } from "./retrieval-source.ts";
 
 /**
  * Vocabulary that makes packaging facts relevant to a question. These are
@@ -211,20 +209,12 @@ function queryNamesDeclaredFact(tokens: readonly string[], field: string): boole
 }
 
 export async function loadPackagingEvidence(
-  db: Db,
-  analysisId: string,
+  reader: ScopedAnalysisReader,
   rawQuery: string,
-  publication?: QuestionPublication,
-  readerArg?: ScopedAnalysisReader,
 ): Promise<PackagingEvidence> {
+  const analysisId = reader.scope.analysisId;
   const tokens = extractQueryTokens(rawQuery);
   if (tokens.length === 0) return NOT_RELEVANT;
-
-  const reader = readerArg ?? ensureScopedAnalysisReader(db, analysisId, {
-    publication,
-    readMetadata: async (_k, load) => load(),
-    readWindow: async () => null,
-  });
 
   // A failed read is not an empty repository. Each block is omitted rather
   // than rendered as "none", so an answer can never claim absence from a

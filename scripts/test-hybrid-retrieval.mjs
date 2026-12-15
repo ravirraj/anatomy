@@ -11,6 +11,9 @@ import {mergeCandidateWindows} from '../lib/ai/retrieval.ts';
 import {selectEvidence} from '../lib/ai/retrieval-evidence.ts';
 import {planQuestion} from '../lib/ai/planner.ts';
 import {RETRIEVAL_VERSION} from '../lib/analysis/qa-cache.ts';
+import {createInMemoryScopedAnalysisReader} from './fixtures/in-memory-scoped-analysis-reader.ts';
+
+const sha256=(text)=>createHash('sha256').update(text,'utf8').digest('hex');
 
 const pin={organizationId:'org-a',analysisId:'analysis-a',publicationId:'pub-a',revision:'revision-a',startedAt:null,finishedAt:null};
 function fixture({status='ready',failure,revoked=false,env={}}={}) {
@@ -121,71 +124,67 @@ test('fuseSeedWindows preserves union coreStart..coreEnd alongside a narrower se
 });
 test('selectEvidence keeps strong same-directory hits ahead of weak cross-directory tail and omits oversized optional API appendices',async()=>{
   assert.equal(RETRIEVAL_VERSION,'verified-executable-evidence-9');
-  const symRows=Array.from({length:12},(_,i)=>({id:`s${i}`,file_id:'f1',name:`exportedFn_${i}_${'a'.repeat(30)}`,kind:'function',line:i+1,end_line:i+2,exported:true,export_kind:'named',signature:`exportedFn_${i}(arg: string)`,return_type:'Promise<void>',documentation:'doc'}));
-  const makeQuery=(rows)=>{
-    const q={eq:()=>q,in:()=>q,order:()=>q,range:()=>q,then:(res,rej)=>Promise.resolve({data:rows,count:rows.length,error:null}).then(res,rej)};
-    return q;
-  };
-  const db={from:(table)=>({select:()=>makeQuery(table==='symbols'?symRows:[])})};
+  const owner={organizationId:pin.organizationId,analysisId:'a',publicationId:pin.publicationId};
+  const symRows=Array.from({length:12},(_,i)=>({...owner,id:`s${i}`,file_id:'f1',name:`exportedFn_${i}_${'a'.repeat(30)}`,kind:'function',line:i+1,end_line:i+2,exported:true,export_kind:'named',signature:`exportedFn_${i}(arg: string)`,return_type:'Promise<void>',documentation:'doc'}));
+  const filesData=[
+    {id:'f1',path:'lib/content/cache.ts'},
+    {id:'f2',path:'lib/content/read.ts'},
+    {id:'f3',path:'lib/other/tail.ts'},
+  ].map(f=>{const content=`export function fn_${f.id}() { return 1; }\n`.repeat(75).trim();return {...owner,...f,hash:sha256(content),lines:75,content_status:'stored',content};});
+  const source=createInMemoryScopedAnalysisReader({analysisId:'a',publication:{...pin,analysisId:'a'},files:filesData,symbols:symRows});
   const makeWin=(id,path,fusionRank,score=90)=>({
-    fileId:id,path,contentHash:'a'.repeat(64),totalLines:75,startLine:1,endLine:75,
+    fileId:id,path,contentHash:filesData.find(f=>f.id===id).hash,totalLines:75,startLine:1,endLine:75,
     score,fusionRank,strategies:['semantic'],semanticCore:{startLine:1,endLine:15,rank:0},reason:'test',
   });
-  const source={
-    publication:undefined,
-    readMetadata:async(_k,load)=>load(),
-    readWindow:async(f)=>`export function fn_${f.fileId}() { return 1; }\n`.repeat(75).trim(),
-  };
   const candidates=[
     makeWin('f1','lib/content/cache.ts',0,90),
     makeWin('f2','lib/content/read.ts',1,90),
     makeWin('f3','lib/other/tail.ts',20,89),
   ];
   const apiBlockByPath=new Map();
-  const res=await selectEvidence(db,{analysisId:'a',rawQuery:'How does cache read verify integrity?',tokens:['cache','read'],plan:planQuestion('How does cache read verify integrity?')},{maxCharacters:4200,maxTokens:1200,maxFiles:2},source,{mergedWindows:candidates,apiBlockByPath:new Map(apiBlockByPath),hasExplicitFileMatch:false},()=>{});
+  const res=await selectEvidence({analysisId:'a',rawQuery:'How does cache read verify integrity?',tokens:['cache','read'],plan:planQuestion('How does cache read verify integrity?')},{maxCharacters:4200,maxTokens:1200,maxFiles:2},source,{mergedWindows:candidates,apiBlockByPath:new Map(apiBlockByPath),hasExplicitFileMatch:false},()=>{});
   assert.deepEqual(res.windows.map(x=>x.path),['lib/content/cache.ts','lib/content/read.ts']);
   assert.equal(res.windows[0].omitApiSurface,true);
-  const apiRes=await selectEvidence(db,{analysisId:'a',rawQuery:'What API exports does cache expose?',tokens:['api','exports','cache'],plan:planQuestion('What API exports does cache expose?')},{maxCharacters:4200,maxTokens:1200,maxFiles:2},source,{mergedWindows:candidates,apiBlockByPath:new Map(apiBlockByPath),hasExplicitFileMatch:false},()=>{});
+  const apiRes=await selectEvidence({analysisId:'a',rawQuery:'What API exports does cache expose?',tokens:['api','exports','cache'],plan:planQuestion('What API exports does cache expose?')},{maxCharacters:4200,maxTokens:1200,maxFiles:2},source,{mergedWindows:candidates,apiBlockByPath:new Map(apiBlockByPath),hasExplicitFileMatch:false},()=>{});
   assert.equal(apiRes.windows[0].omitApiSurface,undefined);
 });
 test('selectEvidence keeps omitted API appendix state when a subsequent window fallback fails for the same file',async()=>{
-  const symRows=Array.from({length:12},(_,i)=>({id:`s${i}`,file_id:'f1',name:`exportedFn_${i}_${'a'.repeat(30)}`,kind:'function',line:i+1,end_line:i+2,exported:true,export_kind:'named',signature:`exportedFn_${i}(arg: string)`,return_type:'Promise<void>',documentation:'doc'}));
-  const makeQuery=(rows)=>{
-    const q={eq:()=>q,in:()=>q,order:()=>q,range:()=>q,then:(res,rej)=>Promise.resolve({data:rows,count:rows.length,error:null}).then(res,rej)};
-    return q;
-  };
-  const db={from:(table)=>({select:()=>makeQuery(table==='symbols'?symRows:[])})};
-  const source={
-    publication:undefined,
-    readMetadata:async(_k,load)=>load(),
-    readWindow:async(_f,s,e)=>s>=100?('const veryLongLine = "'+'x'.repeat(220)+'";\n').repeat(e-s+1).trim():'export function fn() { return 1; }\n'.repeat(e-s+1).trim(),
-  };
+  const owner={organizationId:pin.organizationId,analysisId:'a',publicationId:pin.publicationId};
+  const symRows=Array.from({length:12},(_,i)=>({...owner,id:`s${i}`,file_id:'f1',name:`exportedFn_${i}_${'a'.repeat(30)}`,kind:'function',line:i+1,end_line:i+2,exported:true,export_kind:'named',signature:`exportedFn_${i}(arg: string)`,return_type:'Promise<void>',documentation:'doc'}));
+  const content=Array.from({length:250},(_,i)=>i+1>=100?`const veryLongLine = "${'x'.repeat(220)}";`:'export function fn() { return 1; }').join('\n');
+  const contentHash=sha256(content);
+  const source=createInMemoryScopedAnalysisReader({
+    analysisId:'a',publication:{...pin,analysisId:'a'},
+    files:[{...owner,id:'f1',path:'lib/content/cache.ts',hash:contentHash,lines:250,content_status:'stored',content}],
+    symbols:symRows,
+  });
   const candidates=[
-    {fileId:'f1',path:'lib/content/cache.ts',contentHash:'a'.repeat(64),totalLines:250,startLine:1,endLine:75,score:95,fusionRank:0,strategies:['semantic'],semanticCore:{startLine:1,endLine:15,rank:0},reason:'test'},
-    {fileId:'f1',path:'lib/content/cache.ts',contentHash:'a'.repeat(64),totalLines:250,startLine:100,endLine:250,score:90,fusionRank:1,strategies:['semantic'],executableOwner:'hugeFn',reason:'test'},
+    {fileId:'f1',path:'lib/content/cache.ts',contentHash,totalLines:250,startLine:1,endLine:75,score:95,fusionRank:0,strategies:['semantic'],semanticCore:{startLine:1,endLine:15,rank:0},reason:'test'},
+    {fileId:'f1',path:'lib/content/cache.ts',contentHash,totalLines:250,startLine:100,endLine:250,score:90,fusionRank:1,strategies:['semantic'],executableOwner:'hugeFn',reason:'test'},
   ];
-  const res=await selectEvidence(db,{analysisId:'a',rawQuery:'How does cache read verify integrity?',tokens:['cache','read'],plan:planQuestion('How does cache read verify integrity?')},{maxCharacters:4200,maxTokens:1200,maxFiles:2,maxWindowsPerFile:2},source,{mergedWindows:candidates,apiBlockByPath:new Map(),hasExplicitFileMatch:false},()=>{});
+  const res=await selectEvidence({analysisId:'a',rawQuery:'How does cache read verify integrity?',tokens:['cache','read'],plan:planQuestion('How does cache read verify integrity?')},{maxCharacters:4200,maxTokens:1200,maxFiles:2,maxWindowsPerFile:2},source,{mergedWindows:candidates,apiBlockByPath:new Map(),hasExplicitFileMatch:false},()=>{});
   assert.equal(res.windows.length,1);
   assert.equal(res.windows[0].omitApiSurface,true);
 });
 test('Phase D rescue respects maxWindowsPerFile + 2 for exactAnchor windows',async()=>{
-  const makeQuery=()=>{
-    const q={eq:()=>q,in:()=>q,order:()=>q,range:()=>q,then:(res,rej)=>Promise.resolve({data:[],count:0,error:null}).then(res,rej)};
-    return q;
-  };
-  const db={from:()=>({select:()=>makeQuery()})};
-  const source={
-    publication:undefined,
-    readMetadata:async(_k,load)=>load(),
-    readWindow:async(f,s,e)=>`export function ${f.fileId}_${s}() { return ${e}; }\n`.repeat(e-s+1).trim(),
-  };
+  const owner={organizationId:pin.organizationId,analysisId:'a',publicationId:pin.publicationId};
+  const contentA=Array.from({length:100},(_,i)=>`export function f1_${i+1}() { return ${i+1}; }`).join('\n');
+  const contentB=Array.from({length:100},(_,i)=>`export function f2_${i+1}() { return ${i+1}; }`).join('\n');
+  const hashA=sha256(contentA),hashB=sha256(contentB);
+  const source=createInMemoryScopedAnalysisReader({
+    analysisId:'a',publication:{...pin,analysisId:'a'},
+    files:[
+      {...owner,id:'f1',path:'src/a.ts',hash:hashA,lines:100,content_status:'stored',content:contentA},
+      {...owner,id:'f2',path:'src/b.ts',hash:hashB,lines:100,content_status:'stored',content:contentB},
+    ],
+  });
   const candidates=[
-    {fileId:'f1',path:'src/a.ts',contentHash:'a'.repeat(64),totalLines:100,startLine:1,endLine:12,score:95,exactAnchor:true,strategies:['symbol'],reason:'test'},
-    {fileId:'f2',path:'src/b.ts',contentHash:'b'.repeat(64),totalLines:100,startLine:1,endLine:12,score:70,strategies:['semantic'],reason:'test'},
-    {fileId:'f1',path:'src/a.ts',contentHash:'a'.repeat(64),totalLines:100,startLine:20,endLine:31,score:92,exactAnchor:true,strategies:['symbol'],reason:'test'},
-    {fileId:'f2',path:'src/b.ts',contentHash:'b'.repeat(64),totalLines:100,startLine:20,endLine:35,score:65,strategies:['semantic'],reason:'test'},
-    {fileId:'f1',path:'src/a.ts',contentHash:'a'.repeat(64),totalLines:100,startLine:50,endLine:61,score:90,exactAnchor:true,strategies:['symbol'],reason:'test'},
+    {fileId:'f1',path:'src/a.ts',contentHash:hashA,totalLines:100,startLine:1,endLine:12,score:95,exactAnchor:true,strategies:['symbol'],reason:'test'},
+    {fileId:'f2',path:'src/b.ts',contentHash:hashB,totalLines:100,startLine:1,endLine:12,score:70,strategies:['semantic'],reason:'test'},
+    {fileId:'f1',path:'src/a.ts',contentHash:hashA,totalLines:100,startLine:20,endLine:31,score:92,exactAnchor:true,strategies:['symbol'],reason:'test'},
+    {fileId:'f2',path:'src/b.ts',contentHash:hashB,totalLines:100,startLine:20,endLine:35,score:65,strategies:['semantic'],reason:'test'},
+    {fileId:'f1',path:'src/a.ts',contentHash:hashA,totalLines:100,startLine:50,endLine:61,score:90,exactAnchor:true,strategies:['symbol'],reason:'test'},
   ];
-  const res=await selectEvidence(db,{analysisId:'a',rawQuery:'How does a.fn work?',tokens:['a','fn'],plan:planQuestion('How does a.fn work?')},{maxCharacters:2350,maxTokens:900,maxFiles:2,maxWindowsPerFile:2},source,{mergedWindows:candidates,apiBlockByPath:new Map(),hasExplicitFileMatch:false},()=>{});
+  const res=await selectEvidence({analysisId:'a',rawQuery:'How does a.fn work?',tokens:['a','fn'],plan:planQuestion('How does a.fn work?')},{maxCharacters:2350,maxTokens:900,maxFiles:2,maxWindowsPerFile:2},source,{mergedWindows:candidates,apiBlockByPath:new Map(),hasExplicitFileMatch:false},()=>{});
   assert.ok(res.windows.some(w=>w.fileId==='f1'&&w.startLine===50),`expected Phase D rescue to admit third exactAnchor window for f1, got ${JSON.stringify(res.windows.map(w=>({f:w.fileId,s:w.startLine,e:w.endLine})))}`);
 });

@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { BudgetExhaustedError, evaluatePromptBudget, parseContextLimits, parseEvidenceTarget, providerModelLimits, resolveModelProfile } from "../lib/ai/budget.ts";
-import { computeEvidenceLimits, DEFAULT_BUDGET, formatRetrievedContext, questionEvidenceIdentity, resolveQuestionEvidenceBudget, type Db, type TargetWindow } from "../lib/ai/retrieval-model.ts";
+import { computeEvidenceLimits, DEFAULT_BUDGET, formatRetrievedContext, questionEvidenceIdentity, resolveQuestionEvidenceBudget, type TargetWindow } from "../lib/ai/retrieval-model.ts";
+import { createInMemoryScopedAnalysisReader } from "./fixtures/in-memory-scoped-analysis-reader.ts";
 import { selectEvidence } from "../lib/ai/retrieval-evidence.ts";
 import { formatPackagingEvidence, loadPackagingEvidence } from "../lib/ai/packaging.ts";
 import { planQuestion } from "../lib/ai/planner.ts";
@@ -106,26 +108,27 @@ test("generation cache separates output allocations even for an identical payloa
 // Only the database transport and verified source reader are synthetic. The
 // production packaging formatter, selector, ledger and renderer run unchanged.
 function selectionFixture(dependencyCount = 1, appendix = false) {
-  const rows: Record<string, Record<string, unknown>[]> = {
-    dependencies: Array.from({ length: dependencyCount }, (_, i) => ({ name: `package-${i}`, version: "1.0", kind: "runtime", manifest_path: "package.json", dir: "", imported_by: 1 })),
-    symbols: appendix ? [{ file_id: "f0", name: "helper", kind: "function", line: 1, exported: true, signature: "function helper(" + "argument: string,".repeat(3000) + ")" }] : [],
-  };
-  const db = { from(table: string) { const data = rows[table] ?? []; const query = {
-    select: () => query, eq: () => query, in: () => query,
-    then(resolve: (r: unknown) => unknown) { return Promise.resolve({ data, error: null, count: data.length }).then(resolve); },
-  }; return query; } } as unknown as Db;
   const text = "export function helper() { return 42; }";
-  const windows: TargetWindow[] = Array.from({ length: 32 }, (_, i) => ({ fileId: `f${i}`, path: `src/helper${i}.ts`, contentHash: hash, totalLines: 1, startLine: 1, endLine: 1, score: 100 - i, reason: "symbol" }));
+  const textHash = createHash("sha256").update(text, "utf8").digest("hex");
+  const windows: TargetWindow[] = Array.from({ length: 32 }, (_, i) => ({ fileId: `f${i}`, path: `src/helper${i}.ts`, contentHash: textHash, totalLines: 1, startLine: 1, endLine: 1, score: 100 - i, reason: "symbol" }));
   const query = { analysisId: "analysis", rawQuery: "How does package helper work?", tokens: ["package", "helper"], plan: planQuestion("How does package helper work?") };
-  return { db, text, windows, query, source: { publication: undefined, readMetadata: async <T>(_key: string, load: () => Promise<T>) => load(), readWindow: async () => text } };
+  const owner = { organizationId: "org", analysisId: "analysis", publicationId: "pub" };
+  const reader = createInMemoryScopedAnalysisReader({
+    analysisId: "analysis",
+    publication: pin,
+    files: windows.map(w => ({ ...owner, id: w.fileId, path: w.path, hash: textHash, lines: 1, content_status: "stored", content: text })),
+    dependencies: Array.from({ length: dependencyCount }, (_, i) => ({ ...owner, name: `package-${i}`, version: "1.0", kind: "runtime", manifest_path: "package.json", dir: "", imported_by: 1 })),
+    symbols: appendix ? [{ ...owner, file_id: "f0", name: "helper", kind: "function", line: 1, exported: true, signature: "function helper(" + "argument: string,".repeat(3000) + ")" }] : [],
+  });
+  return { text, windows, query, source: reader };
 }
 
 test("nonempty packaging is charged exactly once alongside complete windows", async () => {
   const f = selectionFixture();
-  const packaging = formatPackagingEvidence(await loadPackagingEvidence(f.db, "analysis", f.query.rawQuery));
+  const packaging = formatPackagingEvidence(await loadPackagingEvidence(f.source, f.query.rawQuery));
   assert(packaging.length > 0);
   const budget = resolveQuestionEvidenceBudget("local", f.query.rawQuery, { ...compatible, AI_BASE_URL: local });
-  const result = await selectEvidence(f.db, f.query, budget, f.source, { mergedWindows: f.windows, apiBlockByPath: new Map(), hasExplicitFileMatch: false }, () => {});
+  const result = await selectEvidence(f.query, budget, f.source, { mergedWindows: f.windows, apiBlockByPath: new Map(), hasExplicitFileMatch: false }, () => {});
   assert.equal(result.packaging, packaging); assert(result.windows.length > 0);
   const rendered = formatRetrievedContext(result, { numberLines: true });
   assert(result.renderedCharacters! >= rendered.length);
@@ -139,11 +142,11 @@ test("nonempty packaging is charged exactly once alongside complete windows", as
 test("large packaging and API appendix are omitted atomically when they cannot fit", async () => {
   const f = selectionFixture(40, true);
   const budget = resolveQuestionEvidenceBudget("local", f.query.rawQuery, { ...compatible, AI_BASE_URL: local, AI_CONTEXT_WINDOW_TOKENS: "8192", AI_MAX_OUTPUT_TOKENS: "1500" });
-  const result = await selectEvidence(f.db, f.query, budget, f.source, { mergedWindows: f.windows, apiBlockByPath: new Map(), hasExplicitFileMatch: false }, () => {});
+  const result = await selectEvidence(f.query, budget, f.source, { mergedWindows: f.windows, apiBlockByPath: new Map(), hasExplicitFileMatch: false }, () => {});
   assert.equal(result.packaging, undefined);
   assert(!result.windows.some(w => w.fileId === "f0"));
   assert(result.renderedCharacters! <= budget.maxCharacters && result.totalTokens! <= budget.maxTokens);
-  const tiny = await selectEvidence(f.db, f.query, { ...budget, maxCharacters: 0, maxTokens: 0 }, f.source, { mergedWindows: f.windows, apiBlockByPath: new Map(), hasExplicitFileMatch: false }, () => {});
+  const tiny = await selectEvidence(f.query, { ...budget, maxCharacters: 0, maxTokens: 0 }, f.source, { mergedWindows: f.windows, apiBlockByPath: new Map(), hasExplicitFileMatch: false }, () => {});
   assert.equal(tiny.insufficientEvidence, true); assert.equal(tiny.windows.length, 0);
 });
 

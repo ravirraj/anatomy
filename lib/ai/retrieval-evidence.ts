@@ -4,8 +4,8 @@ import { fusionPriority } from './hybrid-fusion.ts';
 import { formatPackagingEvidence, loadPackagingEvidence } from './packaging.ts';
 import type { QuestionPlan } from './planner.ts';
 import { QUESTION_SYSTEM } from './prompts.ts';
-import { windowEvidenceCost, computeEvidenceLimits, DEFAULT_BUDGET, formatApiSurfaceFor, mapSymbolCandidateRow, type CandidateTrace, type Db, type RetrievalBudget, type RetrievalQuery, type RetrievalResult, type RetrievalSource, type RetrievedWindow, type TargetWindow } from './retrieval-model.ts';
-import { ensureScopedAnalysisReader, type ScopedAnalysisReader } from './retrieval-source.ts';
+import { windowEvidenceCost, computeEvidenceLimits, DEFAULT_BUDGET, formatApiSurfaceFor, mapSymbolCandidateRow, type CandidateTrace, type RetrievalBudget, type RetrievalQuery, type RetrievalResult, type RetrievedWindow, type TargetWindow } from './retrieval-model.ts';
+import type { ScopedAnalysisReader } from './retrieval-source.ts';
 import { effectiveScore, evictLowestPriorityWindow, isExplicitSupportQuery, servingPriority, supportFilePenalty } from './retrieval-windows.ts';
 /**
  * Serving-layer displacement margin. Within-margin score differences are
@@ -19,14 +19,13 @@ import { effectiveScore, evictLowestPriorityWindow, isExplicitSupportQuery, serv
  */
 export const SERVING_DISPLACEMENT_MARGIN = 15;
 /** Own the allocation ledger, compaction and rescue; return one final package. */
-export async function selectEvidence(db: Db, query: RetrievalQuery, budget: RetrievalBudget, source: ScopedAnalysisReader | RetrievalSource, candidates: {
+export async function selectEvidence(query: RetrievalQuery, budget: RetrievalBudget, reader: ScopedAnalysisReader, candidates: {
   mergedWindows: TargetWindow[];
   apiBlockByPath: Map<string, string>;
   hasExplicitFileMatch: boolean;
 }, trace: CandidateTrace): Promise<RetrievalResult> {
-  const reader = ensureScopedAnalysisReader(db, query.analysisId, source);
   const { analysisId, rawQuery, tokens, plan } = query;
-  const { publication, readMetadata, readWindow } = source;
+  const { readMetadata, readWindow } = reader;
   const { mergedWindows, apiBlockByPath, hasExplicitFileMatch } = candidates;
   const config = { ...DEFAULT_BUDGET, ...budget };
   const rawOrdered = orderEvidenceWindows(mergedWindows, plan, config.maxFilesPerDirectory, trace);
@@ -41,7 +40,7 @@ export async function selectEvidence(db: Db, query: RetrievalQuery, budget: Retr
   const packagingEvidence = budget.isIterativePass
     ? { relevant: false, blocks: [] as string[], counts: { manifests: 0, dependencies: 0, config: 0, entries: 0 }, manifests: undefined }
     : await readMetadata(`packaging:${rawQuery}`, () =>
-        loadPackagingEvidence(db, analysisId, rawQuery, publication, reader),
+        loadPackagingEvidence(reader, rawQuery),
       );
   let packagingText = formatPackagingEvidence(packagingEvidence);
   const hasExplicitCodeTarget = /[a-zA-Z0-9_\-./]+\.(?:tsx?|jsx?|mjs|cjs|py|rs|go)\b/i.test(rawQuery) || hasExplicitFileMatch;
@@ -113,7 +112,7 @@ export async function selectEvidence(db: Db, query: RetrievalQuery, budget: Retr
     apiBlockByPath.set(file.path, formatApiSurfaceFor(candidateSymbols.filter(s => s.fileId === file.fileId)));
   const omittedApiPaths = new Set<string>();
   const asksApiSurface = /\b(api|exports?|exported|interface|signature|surface|public|overview|structure)\b/i.test(rawQuery);
-  await source.prefetch?.(orderedForBudget.slice(0, 60));
+  await reader.prefetch?.(orderedForBudget.slice(0, 60));
   const { retrievedWindows, includedFilesMap, currentCharacters, currentTokens, rawCodeCharacters: allocatedCodeCharacters } = await allocateEvidence(orderedForBudget, plan, readWindow, { limits, apiBlockByPath, omittedApiPaths, asksApiSurface, effectivePackagingText, pkgChars, pkgTokens, queryTokens: tokens }, trace);
   let rawCodeCharacters = allocatedCodeCharacters;
   let retrievedSymbols = candidateSymbols.filter(s => includedFilesMap.has(s.fileId) && !omittedApiPaths.has(s.path));
@@ -418,7 +417,7 @@ function orderEvidenceWindows(mergedWindows: TargetWindow[], plan: QuestionPlan,
   return orderedForBudget;
 }
 /** Stateful serving transaction. Maps and mutable ledgers do not escape. */
-async function allocateEvidence(orderedForBudget: TargetWindow[], plan: QuestionPlan, readWindow: RetrievalSource['readWindow'], bounds: {
+async function allocateEvidence(orderedForBudget: TargetWindow[], plan: QuestionPlan, readWindow: ScopedAnalysisReader['readWindow'], bounds: {
   limits: ReturnType<typeof computeEvidenceLimits>;
   apiBlockByPath: Map<string, string>;
   omittedApiPaths: Set<string>;

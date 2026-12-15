@@ -13,6 +13,29 @@ import { validateParseResult } from "../lib/parser/contract.ts";
 import { queryTouchesPackaging, formatPackagingEvidence, loadPackagingEvidence } from "../lib/ai/packaging.ts";
 import { matchWorkspaceGlobs } from "../lib/parser/manifests.ts";
 import type { ParseResult } from "../lib/parser/types.ts";
+import { createInMemoryScopedAnalysisReader } from "./fixtures/in-memory-scoped-analysis-reader.ts";
+
+const makePackagingReader = (
+  analysisId: string,
+  opts: {
+    manifests?: Record<string, unknown>[];
+    dependencies?: Record<string, unknown>[];
+    config_references?: Record<string, unknown>[];
+    entry_points?: Record<string, unknown>[];
+    files?: { path: string; content_status: string }[];
+  },
+) => {
+  const owner = { organizationId: "org-test", analysisId, publicationId: "pub-test" };
+  return createInMemoryScopedAnalysisReader({
+    analysisId,
+    publication: { organizationId: "org-test", analysisId, publicationId: "pub-test", attempt: 1, freezeToken: "a".repeat(64), revision: "rev", startedAt: null, finishedAt: null },
+    files: (opts.files ?? []).map((f, i) => ({ ...owner, id: `file-${i}`, path: f.path, hash: null, lines: null, content_status: f.content_status })),
+    manifests: (opts.manifests ?? []).map(r => ({ ...owner, ...(r as object) })) as never,
+    dependencies: (opts.dependencies ?? []).map(r => ({ ...owner, ...(r as object) })) as never,
+    configReferences: (opts.config_references ?? []).map(r => ({ ...owner, ...(r as object) })) as never,
+    detailedEntryPoints: (opts.entry_points ?? []).map(r => ({ ...owner, ...(r as object) })) as never,
+  });
+};
 
 let passed = 0;
 let failed = 0;
@@ -353,30 +376,14 @@ console.log("\n=== 15. Rendered packaging integrity (Phase 2, B3) ===");
       },
     ],
   };
-  const mockDb = {
-    from: (table: string) => {
-      if (table === "files") {
-        return {
-          select: () => ({
-            eq: () => ({
-              in: async () => ({ data: [{ path: "package.json", content_status: "stored" }], error: null }),
-            }),
-          }),
-        };
-      }
-      const rows = rowsByTable[table] ?? [];
-      return {
-        select: () => ({
-          eq: async () => ({ data: rows, error: null }),
-        }),
-      };
-    },
-  };
+  const reader = makePackagingReader("analysis-b3", {
+    ...rowsByTable,
+    files: [{ path: "package.json", content_status: "stored" }],
+  });
 
   const load = () =>
     loadPackagingEvidence(
-      mockDb as unknown as Parameters<typeof loadPackagingEvidence>[0],
-      "analysis-b3",
+      reader,
       "What dependencies, packages, workspaces, environment configuration and entry commands does this repository use?",
     );
   const evidence = await load();
@@ -437,30 +444,20 @@ console.log("\n=== 15. Rendered packaging integrity (Phase 2, B3) ===");
 
   // An over-length value is cut inside its row: bounded, marked (ellipsis),
   // single-line, structure-free.
-  const longDb = {
-    from: (table: string) => ({
-      select: () => ({
-        eq: async () => ({
-          data:
-            table === "dependencies"
-              ? [
-                  {
-                    name: "long".repeat(200) + "XYZZY",
-                    version: null,
-                    kind: "runtime",
-                    manifest_path: "package.json",
-                    dir: ".",
-                    imported_by: 0,
-                  },
-                ]
-              : [],
-          error: null,
-        }),
-      }),
-    }),
-  };
+  const longReader = makePackagingReader("analysis-b3", {
+    dependencies: [
+      {
+        name: "long".repeat(200) + "XYZZY",
+        version: null,
+        kind: "runtime",
+        manifest_path: "package.json",
+        dir: ".",
+        imported_by: 0,
+      },
+    ],
+  });
   const longSerialized = formatPackagingEvidence(
-    await loadPackagingEvidence(longDb as unknown as Parameters<typeof loadPackagingEvidence>[0], "analysis-b3", "dependencies"),
+    await loadPackagingEvidence(longReader, "dependencies"),
   );
   check("an over-length value is cut inside its row", !longSerialized.includes("XYZZY"));
   check("the truncation marker is rendered so a cut is never silent", longSerialized.includes("…"));
@@ -472,42 +469,22 @@ console.log("\n=== 15. Rendered packaging integrity (Phase 2, B3) ===");
   // 9. Ordinary packaged metadata renders intact through the full block line
   // (unicode package name included), so the sanitizer changes nothing for a
   // well-behaved repository.
-  const normalDb = {
-    from: (table: string) => {
-      if (table === "files") {
-        return {
-          select: () => ({
-            eq: () => ({
-              in: async () => ({ data: [{ path: "package.json", content_status: "stored" }], error: null }),
-            }),
-          }),
-        };
-      }
-      return {
-        select: () => ({
-          eq: async () => ({
-            data:
-              table === "manifests"
-                ? [
-                    {
-                      path: "package.json",
-                      dir: ".",
-                      ecosystem: "npm",
-                      name: "café-зависимость",
-                      workspaces: [],
-                      scripts: [],
-                      problems: [],
-                    },
-                  ]
-                : [],
-            error: null,
-          }),
-        }),
-      };
-    },
-  };
+  const normalReader = makePackagingReader("analysis-b3", {
+    files: [{ path: "package.json", content_status: "stored" }],
+    manifests: [
+      {
+        path: "package.json",
+        dir: ".",
+        ecosystem: "npm",
+        name: "café-зависимость",
+        workspaces: [],
+        scripts: [],
+        problems: [],
+      },
+    ],
+  });
   const normalSerialized = formatPackagingEvidence(
-    await loadPackagingEvidence(normalDb as unknown as Parameters<typeof loadPackagingEvidence>[0], "analysis-b3", "packages"),
+    await loadPackagingEvidence(normalReader, "packages"),
   );
   check(
     "a unicode package name renders intact through the full block line",
@@ -561,28 +538,9 @@ console.log("\n=== 16. Workspace glob resolution ===");
     config_references: [],
     entry_points: [],
   };
-  const wsDb = {
-    from: (table: string) => {
-      if (table === "files") {
-        return {
-          select: () => ({
-            eq: () => ({
-              in: async () => ({ data: [], error: null }),
-            }),
-          }),
-        };
-      }
-      const rows = (wsRows as Record<string, unknown[]>)[table] ?? [];
-      return {
-        select: () => ({
-          eq: async () => ({ data: rows, error: null }),
-        }),
-      };
-    },
-  };
+  const wsReader = makePackagingReader("analysis-ws", wsRows);
   const wsEvidence = await loadPackagingEvidence(
-    wsDb as unknown as Parameters<typeof loadPackagingEvidence>[0],
-    "analysis-ws",
+    wsReader,
     "Which packages belong to this monorepo workspace?",
   );
   const wsSerialized = formatPackagingEvidence(wsEvidence);
@@ -606,29 +564,10 @@ console.log("\n=== 16. Workspace glob resolution ===");
     config_references: [],
     entry_points: [],
   };
-  const unlinkedDb = {
-    from: (table: string) => {
-      if (table === "files") {
-        return {
-          select: () => ({
-            eq: () => ({
-              in: async () => ({ data: [], error: null }),
-            }),
-          }),
-        };
-      }
-      const rows = (unlinkedRows as Record<string, unknown[]>)[table] ?? [];
-      return {
-        select: () => ({
-          eq: async () => ({ data: rows, error: null }),
-        }),
-      };
-    },
-  };
+  const unlinkedReader = makePackagingReader("analysis-ws2", unlinkedRows);
   const unlinkedSerialized = formatPackagingEvidence(
     await loadPackagingEvidence(
-      unlinkedDb as unknown as Parameters<typeof loadPackagingEvidence>[0],
-      "analysis-ws2",
+      unlinkedReader,
       "Which packages belong to this monorepo workspace?",
     ),
   );
@@ -652,27 +591,9 @@ console.log("\n=== 17. Relevance from what the repository declares ===");
     config_references: [{ file_path: "src/config.ts", variable: "PORT_FALLBACK", line: 4, kind: "config-object", detail: null }],
     entry_points: [],
   };
-  const namedDb = {
-    from: (table: string) => {
-      if (table === "files") {
-        return {
-          select: () => ({
-            eq: () => ({
-              in: async () => ({ data: [], error: null }),
-            }),
-          }),
-        };
-      }
-      const rows = (namedRows as Record<string, unknown[]>)[table] ?? [];
-      return {
-        select: () => ({
-          eq: async () => ({ data: rows, error: null }),
-        }),
-      };
-    },
-  };
+  const namedReader = makePackagingReader("analysis-named", namedRows);
   const loadNamed = (q: string) =>
-    loadPackagingEvidence(namedDb as unknown as Parameters<typeof loadPackagingEvidence>[0], "analysis-named", q);
+    loadPackagingEvidence(namedReader, q);
 
   const flask = await loadNamed("Where is flask required?");
   check(

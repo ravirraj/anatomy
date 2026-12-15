@@ -8,6 +8,7 @@ import { QUESTION_SYSTEM, questionMessage, type QuestionInput } from "../lib/ai/
 import { loadPackagingEvidence } from "../lib/ai/packaging.ts";
 import { formatRetrievedContext, type RetrievalResult, type RetrievedWindow } from "../lib/ai/retrieval.ts";
 import { IntegrityError } from "../lib/content/store.ts";
+import { createInMemoryScopedAnalysisReader } from "./fixtures/in-memory-scoped-analysis-reader.ts";
 
 const results: string[] = [];
 const pass = (m: string) => results.push(`ok    ${m}`);
@@ -999,39 +1000,17 @@ Database client initialization is in \`lib/db/client.ts#L5-L25\`.
   // Test 27 (CI-4 production flow): loadPackagingEvidence queries files table for authoritative content_status
   // and allows bare manifest citation only when stored in current analysis
   {
-    const makeMockDb = (manifestFileStatus: string | null) => ({
-      from: (table: string) => {
-        if (table === "manifests") {
-          return {
-            select: () => ({
-              eq: async () => ({
-                data: [{ path: "package.json", dir: ".", ecosystem: "npm", name: "cartograph", workspaces: [], scripts: [], problems: [] }],
-                error: null,
-              }),
-            }),
-          };
-        }
-        if (table === "files") {
-          return {
-            select: () => ({
-              eq: () => ({
-                in: async (_col: string, paths: string[]) => ({
-                  data: manifestFileStatus && paths.includes("package.json")
-                    ? [{ path: "package.json", content_status: manifestFileStatus }]
-                    : [],
-                  error: null,
-                }),
-              }),
-            }),
-          };
-        }
-        return {
-          select: () => ({
-            eq: async () => ({ data: [], error: null }),
-          }),
-        };
-      },
-    });
+    const makeMockReader = (manifestFileStatus: string | null, analysisId = "analysis-current") => {
+      const owner = { organizationId: "org-test", analysisId, publicationId: "pub-test" };
+      return createInMemoryScopedAnalysisReader({
+        analysisId,
+        publication: { organizationId: "org-test", analysisId, publicationId: "pub-test", attempt: 1, freezeToken: "a".repeat(64), revision: "rev", startedAt: null, finishedAt: null },
+        files: manifestFileStatus
+          ? [{ ...owner, id: "pkg-1", path: "package.json", hash: null, lines: null, content_status: manifestFileStatus }]
+          : [],
+        manifests: [{ ...owner, path: "package.json", dir: ".", ecosystem: "npm", name: "cartograph", workspaces: [], scripts: [], problems: [] }],
+      });
+    };
 
     const manifestInput: QuestionInput = {
       question: "What packages and dependencies are in package.json?",
@@ -1043,8 +1022,7 @@ Database client initialization is in \`lib/db/client.ts#L5-L25\`.
     {
       const { cache } = localCache();
       const evidence = await loadPackagingEvidence(
-        makeMockDb("stored") as unknown as Parameters<typeof loadPackagingEvidence>[0],
-        "analysis-current",
+        makeMockReader("stored"),
         "What dependencies are listed in the package manifest?",
       );
       if (evidence.manifests && evidence.manifests.length === 1 && evidence.manifests[0].content_status === "stored" && evidence.manifests[0].rendered === true) {
@@ -1071,8 +1049,7 @@ Database client initialization is in \`lib/db/client.ts#L5-L25\`.
     {
       const { cache } = localCache();
       const evidence = await loadPackagingEvidence(
-        makeMockDb("excluded") as unknown as Parameters<typeof loadPackagingEvidence>[0],
-        "analysis-current",
+        makeMockReader("excluded"),
         "What dependencies are listed in the package manifest?",
       );
       if (evidence.manifests?.[0]?.content_status === "excluded") {
@@ -1106,8 +1083,7 @@ Database client initialization is in \`lib/db/client.ts#L5-L25\`.
     {
       const { cache } = localCache();
       const evidence = await loadPackagingEvidence(
-        makeMockDb(null) as unknown as Parameters<typeof loadPackagingEvidence>[0],
-        "analysis-current",
+        makeMockReader(null),
         "What dependencies are listed in the package manifest?",
       );
       if (evidence.manifests?.[0]?.content_status === "absent") {
@@ -1141,8 +1117,7 @@ Database client initialization is in \`lib/db/client.ts#L5-L25\`.
     {
       const { cache } = localCache();
       const evidence = await loadPackagingEvidence(
-        makeMockDb("stored") as unknown as Parameters<typeof loadPackagingEvidence>[0],
-        "analysis-foreign",
+        makeMockReader("stored", "analysis-foreign"),
         "What dependencies are listed in the package manifest?",
       );
       const manifestsByPath = new Map((evidence.manifests ?? []).map((m) => [m.path, m]));

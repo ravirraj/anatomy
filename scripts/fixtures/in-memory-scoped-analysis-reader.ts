@@ -3,6 +3,7 @@ import { toPublicationScope } from '../../lib/analysis/explanation-publication.t
 import type { QuestionPublication } from '../../lib/analysis/question-publication.ts';
 import { AnalysisLoadError } from '../../lib/analysis/serving.ts';
 import { sliceLines } from '../../lib/content/read.ts';
+import type { ManifestStatus } from '../../lib/ai/citations.ts';
 import type { QAObserver } from '../../lib/qa/progress.ts';
 import type { Db } from '../../lib/ai/retrieval-model.ts';
 import {
@@ -17,10 +18,14 @@ import {
   normalizeSymbolRow,
   type RawScopedFileRow,
   type ScopedAnalysisReader,
+  type ScopedConfigReferenceRow,
+  type ScopedDependencyRow,
+  type ScopedDetailedEntryPointRow,
   type ScopedEdgeRow,
   type ScopedEnrichedSymbolRow,
   type ScopedEntryPointRow,
   type ScopedFileInput,
+  type ScopedManifestRow,
   type ScopedProjectMetadata,
   type ScopedRouteRow,
 } from '../../lib/ai/retrieval-source.ts';
@@ -51,6 +56,10 @@ export type InMemoryScopedReaderOptions = {
   routes?: readonly InMemoryScopedRow<ScopedRouteRow>[];
   edges?: readonly InMemoryScopedRow<ScopedEdgeRow>[];
   entryPoints?: readonly InMemoryScopedRow<ScopedEntryPointRow>[];
+  manifests?: readonly InMemoryScopedRow<ScopedManifestRow>[] | null;
+  dependencies?: readonly InMemoryScopedRow<ScopedDependencyRow>[] | null;
+  configReferences?: readonly InMemoryScopedRow<ScopedConfigReferenceRow>[] | null;
+  detailedEntryPoints?: readonly InMemoryScopedRow<ScopedDetailedEntryPointRow>[] | null;
   observer?: QAObserver;
   hooks?: {
     onQuery?: (op: string) => void;
@@ -200,10 +209,40 @@ export function createInMemoryScopedAnalysisReader(options: InMemoryScopedReader
         target_file_id: row.target_file_id,
       }));
     }),
-    listManifests: async () => [],
-    listDependencies: async () => [],
-    listConfigReferences: async () => [],
-    listDetailedEntryPoints: async () => [],
-    listManifestContentStatuses: async () => new Map(),
+    listManifests: () => readMetadata('packaging:manifests', async () => {
+      await guardOp('manifests');
+      if (options.manifests === null) return null;
+      return sortDeterministic(options.manifests ?? []);
+    }),
+    listDependencies: () => readMetadata('packaging:dependencies', async () => {
+      await guardOp('dependencies');
+      if (options.dependencies === null) return null;
+      return sortDeterministic(options.dependencies ?? []);
+    }),
+    listConfigReferences: () => readMetadata('packaging:config_references', async () => {
+      await guardOp('config_references');
+      if (options.configReferences === null) return null;
+      return sortDeterministic(options.configReferences ?? []);
+    }),
+    listDetailedEntryPoints: () => readMetadata('packaging:entry_points', async () => {
+      await guardOp('entry_points');
+      if (options.detailedEntryPoints === null) return null;
+      return sortDeterministic(options.detailedEntryPoints ?? []);
+    }),
+    listManifestContentStatuses: async (paths: readonly string[]) => {
+      if (paths.length === 0) return new Map<string, ManifestStatus>();
+      const sortedPaths = [...new Set(paths)].sort();
+      return readMetadata(`manifest-status:${sortedPaths.join(',')}`, async () => {
+        await guardOp('files');
+        const pathSet = new Set(sortedPaths);
+        const map = new Map<string, ManifestStatus>();
+        for (const f of options.files) {
+          if (matchesScope(f) && pathSet.has(f.path) && f.content_status) {
+            map.set(f.path, f.content_status as ManifestStatus);
+          }
+        }
+        return map;
+      });
+    },
   };
 }

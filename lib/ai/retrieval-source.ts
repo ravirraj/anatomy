@@ -275,6 +275,33 @@ function buildSupabaseScopedAnalysisReader(
     return (rows ?? []) as RawScopedFileRow[];
   };
 
+  const readSymbolsWithFallback = async (
+    cacheKey: 'symbols' | 'enrichedSymbols',
+    primaryColumns: string,
+    throwOnError: boolean,
+  ): Promise<Record<string, unknown>[] | undefined> => {
+    return source.readMetadata(cacheKey, async () => {
+      try {
+        const query = () => withinQuestionPublication(db
+          .from('symbols')
+          .select(primaryColumns, { count: 'exact' })
+          .eq('analysis_id', analysisId), pin);
+        return (await readComplete(query(), (from, to) => query().order('id').range(from, to))) as unknown as Record<string, unknown>[];
+      } catch {
+        const query = () => withinQuestionPublication(db
+          .from('symbols')
+          .select('file_id, name, kind, line, exported', { count: 'exact' })
+          .eq('analysis_id', analysisId), pin);
+        const initial = await query();
+        if (initial.error) {
+          if (throwOnError) throw initial.error;
+          return undefined;
+        }
+        return (await readComplete(Promise.resolve(initial), (from, to) => query().order('id').range(from, to))) as unknown as Record<string, unknown>[];
+      }
+    });
+  };
+
   const readPackagingTable = async <T>(
     table: 'manifests' | 'dependencies' | 'config_references' | 'entry_points',
     columns: string,
@@ -319,51 +346,17 @@ function buildSupabaseScopedAnalysisReader(
     },
     listSymbols: async () => {
       observer.signal?.throwIfAborted();
-      const rows = await source.readMetadata('symbols', async () => {
-        let symbolRows: Record<string, unknown>[] = [];
-        try {
-          const query = () => withinQuestionPublication(db
-            .from('symbols')
-            .select('file_id, name, kind, line, end_line, exported', { count: 'exact' })
-            .eq('analysis_id', analysisId), pin);
-          symbolRows = await readComplete(query(), (from, to) => query().order('id').range(from, to));
-        } catch {
-          const query = () => withinQuestionPublication(db
-            .from('symbols')
-            .select('file_id, name, kind, line, exported', { count: 'exact' })
-            .eq('analysis_id', analysisId), pin);
-          const initial = await query();
-          if (initial.error) throw initial.error;
-          symbolRows = await readComplete(Promise.resolve(initial), (from, to) => query().order('id').range(from, to));
-        }
-        return symbolRows;
-      });
+      const rows = await readSymbolsWithFallback('symbols', 'file_id, name, kind, line, end_line, exported', true);
       observer.signal?.throwIfAborted();
       return (rows ?? []).map(normalizeSymbolRow);
     },
     listEnrichedSymbols: async () => {
       observer.signal?.throwIfAborted();
-      const rows = await source.readMetadata('enrichedSymbols', async () => {
-        let symData: Record<string, unknown>[] = [];
-        try {
-          const query = () => withinQuestionPublication(db
-            .from('symbols')
-            .select('file_id, name, kind, line, end_line, exported, export_kind, signature, return_type, documentation', { count: 'exact' })
-            .eq('analysis_id', analysisId), pin);
-          const initial = await query();
-          if (initial.error) return undefined;
-          symData = await readComplete(Promise.resolve(initial), (from, to) => query().order('id').range(from, to));
-        } catch {
-          const query = () => withinQuestionPublication(db
-            .from('symbols')
-            .select('file_id, name, kind, line, exported', { count: 'exact' })
-            .eq('analysis_id', analysisId), pin);
-          const initial = await query();
-          if (initial.error) return undefined;
-          symData = await readComplete(Promise.resolve(initial), (from, to) => query().order('id').range(from, to));
-        }
-        return symData;
-      });
+      const rows = await readSymbolsWithFallback(
+        'enrichedSymbols',
+        'file_id, name, kind, line, end_line, exported, export_kind, signature, return_type, documentation',
+        false,
+      );
       observer.signal?.throwIfAborted();
       return (rows ?? []).map(normalizeEnrichedSymbolRow);
     },
@@ -507,24 +500,6 @@ function buildCoreRetrievalSource(
     }
   };
   return { publication, readMetadata, readWindow, readContent, prefetch };
-}
-
-export function isScopedAnalysisReader(source: RetrievalSource | ScopedAnalysisReader): source is ScopedAnalysisReader {
-  return 'listEligibleFiles' in source && typeof source.listEligibleFiles === 'function';
-}
-
-export function ensureScopedAnalysisReader(
-  db: Db,
-  analysisId: string,
-  source: RetrievalSource | ScopedAnalysisReader,
-  observer: QAObserver = {},
-): ScopedAnalysisReader {
-  if (isScopedAnalysisReader(source)) return source;
-  const backfillDeps: BackfillDeps = { publication: source.publication };
-  const scope: PublicationScope = source.publication
-    ? toPublicationScope(assertValidScopedPublication(analysisId, source.publication))
-    : { kind: 'legacy-unmanaged', organizationId: '', analysisId, publicationId: null };
-  return buildSupabaseScopedAnalysisReader(db, analysisId, backfillDeps, observer, scope, undefined, source);
 }
 
 /** The request's scope-checked metadata and physical source access. */

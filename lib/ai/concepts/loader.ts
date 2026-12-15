@@ -1,6 +1,4 @@
-import type { QuestionPublication } from "../../analysis/question-publication.ts";
-import type { Db } from "../retrieval.ts";
-import { createRetrievalSource, type ScopedAnalysisReader } from "../retrieval-source.ts";
+import type { ScopedAnalysisReader } from "../retrieval-source.ts";
 import type { DiscoveryInput } from "./discovery.ts";
 import { buildConceptIndex } from "./discovery.ts";
 import type { ConceptIndex } from "./types.ts";
@@ -20,13 +18,11 @@ const concepts = new ValidatedServingCache<ConceptIndex | null>({ maxEntries: 8,
  * file set).
  */
 export async function buildConceptIndexForAnalysis(
-  db: Db,
-  analysisId: string,
-  publication?: QuestionPublication,
+  reader: ScopedAnalysisReader,
   validatedScope?: string,
-  readerArg?: ScopedAnalysisReader,
 ): Promise<ConceptIndex | null> {
-  const reader = readerArg ?? createRetrievalSource(db, analysisId, { publication }, {});
+  const analysisId = reader.scope.analysisId;
+  const publication = reader.publication;
   const filesData = await reader.listAllIndexedFiles();
 
   const files: DiscoveryInput["files"] = filesData.map((f) => ({

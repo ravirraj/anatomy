@@ -5,6 +5,7 @@ const h = await qaHarness(process.argv[2] ?? process.cwd());
 const { earlyAnswerKey, digestQaInput, QaAnswerCache, qaConfiguration } = await h.importModule("lib/analysis/qa-cache.ts");
 const { pinQuestionPublication } = await h.importModule("lib/analysis/question-publication.ts");
 const { buildConceptIndexForAnalysis } = await h.importModule("lib/ai/concepts/loader.ts");
+const { createRetrievalSource } = await h.importModule("lib/ai/retrieval-source.ts");
 let passed = 0;
 const check = async (name, test) => { await test(); passed++; h.log("PASS " + name); };
 const question = "How does AuthService revoke authentication?";
@@ -115,18 +116,21 @@ try {
   });
   await check("concurrent managed concept construction is deduplicated", async () => {
     const pin = await pinQuestionPublication(h.state.db, "analysis-a"); h.state.counts = {};
-    const [a, b] = await Promise.all([buildConceptIndexForAnalysis(h.state.db, "analysis-a", pin, "concurrent"), buildConceptIndexForAnalysis(h.state.db, "analysis-a", pin, "concurrent")]);
+    const [a, b] = await Promise.all([
+      buildConceptIndexForAnalysis(createRetrievalSource(h.state.db, "analysis-a", { publication: pin }, {}), "concurrent"),
+      buildConceptIndexForAnalysis(createRetrievalSource(h.state.db, "analysis-a", { publication: pin }, {}), "concurrent"),
+    ]);
     assert.deepEqual(a, b); assert.equal(h.state.counts.symbols, 1);
     a.concepts.length = 0; assert.notDeepEqual(a, b, "callers must own detached indexes");
   });
   await check("failed concept flights are evicted and fresh roles change identity", async () => {
     const pin = await pinQuestionPublication(h.state.db, "analysis-a");
     h.state.failTable = "symbols";
-    await assert.rejects(buildConceptIndexForAnalysis(h.state.db, "analysis-a", pin, "retry"));
+    await assert.rejects(buildConceptIndexForAnalysis(createRetrievalSource(h.state.db, "analysis-a", { publication: pin }, {}), "retry"));
     h.state.failTable = "";
-    assert.ok(await buildConceptIndexForAnalysis(h.state.db, "analysis-a", pin, "retry"));
+    assert.ok(await buildConceptIndexForAnalysis(createRetrievalSource(h.state.db, "analysis-a", { publication: pin }, {}), "retry"));
     h.state.counts = {}; h.state.tables.files[0].file_roles = [{ role: "util", source: "model" }];
-    await buildConceptIndexForAnalysis(h.state.db, "analysis-a", pin, "retry");
+    await buildConceptIndexForAnalysis(createRetrievalSource(h.state.db, "analysis-a", { publication: pin }, {}), "retry");
     assert.equal(h.state.counts.symbols, 1);
     h.state.tables.files[0].file_roles = [];
   });
