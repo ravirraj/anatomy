@@ -59,7 +59,14 @@ import type {
   UnitAssessment,
 } from "../semantic/types.ts";
 import type { SemanticsIdentity } from "./dispatch.ts";
-import type { RawImport } from "./extract.ts";
+import {
+  analyzePropertyDefinerHelpers,
+  collectShadowedNames,
+  matchExecutableAssignment,
+  matchPropertyDefinitionCall,
+  type PropertyDefinerHelper,
+  type RawImport,
+} from "./extract.ts";
 import type { ImportStatus, SkippedFile } from "./types.ts";
 import type { CandidateFile } from "./walk.ts";
 
@@ -92,9 +99,7 @@ const RESOLVER_RULE = "anatomy.js-ts-resolver@1";
 
 /** Declaration-shaped nodes this producer version maps but does not emit. Each bucket is disclosed in the assessment. */
 const OMISSIONS = {
-  accessor: "accessor declarations (get/set) are not emitted by this producer version",
-  objectLiteral: "object-literal methods are not emitted by this producer version",
-  expression: "named function and class expressions are not emitted by this producer version",
+  expression: "unassigned named function and class expressions are not emitted by this producer version",
   signature: "index, call and construct signatures are not emitted by this producer version",
 } as const;
 
@@ -505,12 +510,15 @@ function spanOf(coordinates: FileCoordinates, node: Node): Span {
  *
  *  - emitted: function, class, interface, type alias, enum, enum member,
  *    constant, variable (each destructuring binding is its own declaration),
- *    method, constructor, property (class members), parameter, type
- *    parameter, namespace/module, and interface method/property signatures;
- *  - counted as omissions and skipped whole: accessors, object-literal
- *    methods, named function and class expressions, and index/call/construct
- *    signatures;
- *  - skipped silently (expressions, not declarations): arrow functions.
+ *    method (class methods, object-literal methods, property/prototype
+ *    assignments, get/set accessors, and Object.defineProperty/Properties
+ *    or verified property-definer helpers), constructor, property (class
+ *    members), parameter, type parameter, namespace/module, and interface
+ *    method/property signatures;
+ *  - counted as omissions and skipped whole: unassigned named function and
+ *    class expressions, and index/call/construct signatures;
+ *  - skipped silently (expressions, not declarations): unassigned arrow
+ *    functions.
  */
 function walkFileDeclarations(scope: {
   context: AnalysisContext;
@@ -522,6 +530,8 @@ function walkFileDeclarations(scope: {
   omit: (reason: string) => void;
 }): void {
   const { context, container, sourceFile, exportsOf, coordinates, declarations, omit } = scope;
+  const helpers: ReadonlyMap<string, PropertyDefinerHelper> = analyzePropertyDefinerHelpers(sourceFile);
+  const topLevelByName = new Map<string, OwnerRef>();
 
   const emit = (
     node: Node,
@@ -532,6 +542,7 @@ function walkFileDeclarations(scope: {
     role: "declaration" | "definition",
     visibility: Visibility,
     exported?: boolean,
+    details?: Declaration["details"],
   ): DeclarationId => {
     const extent = spanOf(coordinates, node);
     const sites: DeclarationSite[] = [{ extent, name: nameNode ? spanOf(coordinates, nameNode) : null, role }];
@@ -555,58 +566,97 @@ function walkFileDeclarations(scope: {
       type: null,
       signatures: [],
       documentation: null,
+      ...(details ? { details } : {}),
     };
     declarations.push(declaration);
     return declaration.id;
   };
 
-  const children = (node: Node, owner: OwnerRef): void => {
-    node.forEachChild((child) => visit(child, owner));
+  const resolveChainOwner = (chain: readonly string[], currentOwner: OwnerRef): { resolvedOwner: OwnerRef; emittedName: string } => {
+    if (currentOwner === null && chain.length >= 2) {
+      const top = topLevelByName.get(chain[0]!);
+      if (top) {
+        return { resolvedOwner: top, emittedName: chain.slice(1).join(".") };
+      }
+    }
+    return { resolvedOwner: currentOwner, emittedName: chain.join(".") };
   };
 
-  const visit = (node: Node, owner: OwnerRef): void => {
-    // Expressions that bind nothing this slice emits. An arrow function is
-    // not a declaration; the variable (if any) it initializes is emitted on
-    // its own. Named function and class expressions are declaration-shaped
-    // and would lose their names and members, so they are counted, not dropped.
+  const children = (node: Node, owner: OwnerRef, shadowed: ReadonlySet<string>): void => {
+    node.forEachChild((child) => visit(child, owner, shadowed));
+  };
+
+  const visit = (node: Node, owner: OwnerRef, shadowed: ReadonlySet<string>): void => {
+    // Expressions that bind nothing this slice emits. Unassigned arrow
+    // functions are not declarations; unassigned named function/class
+    // expressions are counted as omissions.
     if (Node.isArrowFunction(node)) return;
     if (Node.isFunctionExpression(node) || Node.isClassExpression(node)) {
       omit(OMISSIONS.expression);
       return;
     }
 
+    if (Node.isBinaryExpression(node)) {
+      const assign = matchExecutableAssignment(node);
+      if (assign) {
+        const { resolvedOwner, emittedName } = resolveChainOwner(assign.chain, owner);
+        const kind: DeclarationKind = assign.isMethod ? "method" : assign.kind;
+        const id = emit(node, kind, resolvedOwner, assign.nameNode, emittedName, "definition", "unspecified", assign.exported);
+        children(assign.rhs, { id, kind }, collectShadowedNames(assign.rhs, shadowed));
+        return;
+      }
+    }
+
+    if (Node.isCallExpression(node)) {
+      const defs = matchPropertyDefinitionCall(node, helpers, shadowed);
+      if (defs.length > 0) {
+        for (const def of defs) {
+          const { resolvedOwner, emittedName } = resolveChainOwner(def.chain, owner);
+          const details: Declaration["details"] =
+            def.role === "getter" || def.role === "setter" ? { accessor: { role: def.role } } : undefined;
+          const id = emit(def.extentNode, "method", resolvedOwner, def.keyNode, emittedName, "definition", "unspecified", def.exported, details);
+          children(def.fnNode, { id, kind: "method" }, collectShadowedNames(def.fnNode, shadowed));
+        }
+        return;
+      }
+    }
+
     if (Node.isFunctionDeclaration(node)) {
       const nameNode = node.getNameNode() ?? null;
-      const id = emit(node, "function", owner, nameNode, nameNode?.getText() ?? null, node.getBody() ? "definition" : "declaration", visibilityOf(node));
-      children(node, { id, kind: "function" });
+      const name = nameNode?.getText() ?? null;
+      const id = emit(node, "function", owner, nameNode, name, node.getBody() ? "definition" : "declaration", visibilityOf(node));
+      if (owner === null && name) topLevelByName.set(name, { id, kind: "function" });
+      children(node, { id, kind: "function" }, collectShadowedNames(node, shadowed));
       return;
     }
 
     if (Node.isClassDeclaration(node)) {
       const nameNode = node.getNameNode() ?? null;
-      const id = emit(node, "class", owner, nameNode, nameNode?.getText() ?? null, "definition", visibilityOf(node));
-      children(node, { id, kind: "class" });
+      const name = nameNode?.getText() ?? null;
+      const id = emit(node, "class", owner, nameNode, name, "definition", visibilityOf(node));
+      if (owner === null && name) topLevelByName.set(name, { id, kind: "class" });
+      children(node, { id, kind: "class" }, shadowed);
       return;
     }
 
     if (Node.isInterfaceDeclaration(node)) {
       const nameNode = node.getNameNode();
       const id = emit(node, "interface", owner, nameNode, nameNode.getText(), "declaration", visibilityOf(node));
-      children(node, { id, kind: "interface" });
+      children(node, { id, kind: "interface" }, shadowed);
       return;
     }
 
     if (Node.isTypeAliasDeclaration(node)) {
       const nameNode = node.getNameNode();
       const id = emit(node, "type-alias", owner, nameNode, nameNode.getText(), "declaration", visibilityOf(node));
-      children(node, { id, kind: "type-alias" });
+      children(node, { id, kind: "type-alias" }, shadowed);
       return;
     }
 
     if (Node.isEnumDeclaration(node)) {
       const nameNode = node.getNameNode();
       const id = emit(node, "enum", owner, nameNode, nameNode.getText(), "definition", visibilityOf(node));
-      children(node, { id, kind: "enum" });
+      children(node, { id, kind: "enum" }, shadowed);
       return;
     }
 
@@ -629,7 +679,7 @@ function walkFileDeclarations(scope: {
         node.hasDeclareKeyword() ? "declaration" : "definition",
         visibilityOf(node),
       );
-      children(node, { id, kind });
+      children(node, { id, kind }, shadowed);
       return;
     }
 
@@ -640,22 +690,31 @@ function walkFileDeclarations(scope: {
       const isConst =
         list !== undefined && Node.isVariableDeclarationList(list) && (list.compilerNode.flags & ts.NodeFlags.Const) !== 0;
       const kind: DeclarationKind = isConst ? "constant" : "variable";
-      const role = node.getInitializer() ? "definition" : "declaration";
+      const initializer = node.getInitializer();
+      const role = initializer ? "definition" : "declaration";
       const nameNode = node.getNameNode();
+      let memberOwner: OwnerRef = owner;
       // A destructuring declaration introduces one binding per name; each
       // binding is emitted on its own, anchored at its own name, so several
       // declarations on one line stay distinct occurrences with distinct
       // identities.
       if (Node.isIdentifier(nameNode)) {
-        emit(node, kind, owner, nameNode, nameNode.getText(), role, "unspecified", exportedVariableOf(list?.getParent(), nameNode.getText(), owner, exportsOf));
+        const name = nameNode.getText();
+        const id = emit(node, kind, owner, nameNode, name, role, "unspecified", exportedVariableOf(list?.getParent(), name, owner, exportsOf));
+        if (owner === null) topLevelByName.set(name, { id, kind });
+        if (initializer && (Node.isObjectLiteralExpression(initializer) || Node.isFunctionExpression(initializer) || Node.isArrowFunction(initializer))) {
+          memberOwner = { id, kind };
+        }
       } else {
         for (const bindingName of collectBindings(nameNode)) {
           emit(bindingName, kind, owner, bindingName, bindingName.getText(), role, "unspecified", exportedVariableOf(list?.getParent(), bindingName.getText(), owner, exportsOf));
         }
       }
-      // The initializer subtree holds only expressions this slice does not
-      // emit; recursing keeps the omission counts honest about what was seen.
-      children(node, owner);
+      if (initializer && (Node.isFunctionExpression(initializer) || Node.isArrowFunction(initializer))) {
+        children(initializer, memberOwner, collectShadowedNames(initializer, shadowed));
+      } else {
+        children(node, memberOwner, shadowed);
+      }
       return;
     }
 
@@ -682,26 +741,54 @@ function walkFileDeclarations(scope: {
 
     if (Node.isMethodDeclaration(node)) {
       const parent = node.getParent();
-      if (parent && (Node.isClassDeclaration(parent) || Node.isClassExpression(parent))) {
+      if (parent && (Node.isClassDeclaration(parent) || Node.isClassExpression(parent) || Node.isObjectLiteralExpression(parent))) {
         const nameNode = node.getNameNode();
-        const id = emit(node, "method", owner, nameNode, nameNode.getText(), node.getBody() ? "definition" : "declaration", visibilityOf(node, nameNode));
-        children(node, { id, kind: "method" });
+        const id = emit(node, "method", owner, nameNode, nameTextOf(nameNode), node.getBody() ? "definition" : "declaration", visibilityOf(node, nameNode));
+        children(node, { id, kind: "method" }, collectShadowedNames(node, shadowed));
         return;
       }
-      omit(OMISSIONS.objectLiteral); // an object-literal method
+      return;
+    }
+
+    if (Node.isPropertyAssignment(node)) {
+      const parent = node.getParent();
+      const initializer = node.getInitializer();
+      if (parent && Node.isObjectLiteralExpression(parent) && initializer && (Node.isFunctionExpression(initializer) || Node.isArrowFunction(initializer))) {
+        const nameNode = node.getNameNode();
+        if (Node.isIdentifier(nameNode) || Node.isStringLiteral(nameNode) || Node.isNoSubstitutionTemplateLiteral(nameNode)) {
+          const id = emit(node, "method", owner, nameNode, nameTextOf(nameNode), "definition", "unspecified");
+          children(initializer, { id, kind: "method" }, collectShadowedNames(initializer, shadowed));
+          return;
+        }
+      }
+      children(node, owner, shadowed);
+      return;
+    }
+
+    if (Node.isGetAccessorDeclaration(node) || Node.isSetAccessorDeclaration(node)) {
+      const parent = node.getParent();
+      if (parent && (Node.isClassDeclaration(parent) || Node.isClassExpression(parent) || Node.isObjectLiteralExpression(parent))) {
+        const nameNode = node.getNameNode();
+        if (Node.isIdentifier(nameNode) || Node.isStringLiteral(nameNode) || Node.isNoSubstitutionTemplateLiteral(nameNode)) {
+          const role = Node.isGetAccessorDeclaration(node) ? "getter" : "setter";
+          const id = emit(node, "method", owner, nameNode, nameTextOf(nameNode), node.getBody() ? "definition" : "declaration", visibilityOf(node, nameNode), undefined, { accessor: { role } });
+          children(node, { id, kind: "method" }, collectShadowedNames(node, shadowed));
+          return;
+        }
+      }
       return;
     }
 
     if (Node.isConstructorDeclaration(node)) {
       const id = emit(node, "constructor", owner, null, null, node.getBody() ? "definition" : "declaration", visibilityOf(node));
-      children(node, { id, kind: "constructor" });
+      children(node, { id, kind: "constructor" }, collectShadowedNames(node, shadowed));
       return;
     }
 
     if (Node.isPropertyDeclaration(node)) {
       const nameNode = node.getNameNode();
       emit(node, "property", owner, nameNode, nameTextOf(nameNode), node.getInitializer() ? "definition" : "declaration", visibilityOf(node, nameNode));
-      children(node, owner);
+      children(node, owner, shadowed);
       return;
     }
 
@@ -711,15 +798,10 @@ function walkFileDeclarations(scope: {
         const isMethod = Node.isMethodSignature(node);
         const nameNode = node.getNameNode();
         const id = emit(node, isMethod ? "method" : "property", owner, nameNode, nameTextOf(nameNode), "declaration", visibilityOf(node, nameNode));
-        if (isMethod) children(node, { id, kind: "method" });
+        if (isMethod) children(node, { id, kind: "method" }, shadowed);
         return;
       }
       return; // a member of an anonymous type literal: not a standalone declaration
-    }
-
-    if (Node.isGetAccessorDeclaration(node) || Node.isSetAccessorDeclaration(node)) {
-      omit(OMISSIONS.accessor);
-      return;
     }
 
     if (Node.isIndexSignatureDeclaration(node) || Node.isCallSignatureDeclaration(node) || Node.isConstructSignatureDeclaration(node)) {
@@ -727,10 +809,10 @@ function walkFileDeclarations(scope: {
       return;
     }
 
-    children(node, owner);
+    children(node, owner, shadowed);
   };
 
-  visit(sourceFile, null);
+  visit(sourceFile, null, new Set());
 }
 
 /** Collects the leaf name bindings a destructuring declaration introduces, flattening nested patterns into one list. */
@@ -784,6 +866,6 @@ function visibilityOf(node: Node, nameNode: Node | null = null): Visibility {
 
 /** The declaration's name as written: identifier text, or the unquoted value of a string-literal name. */
 function nameTextOf(nameNode: Node): string {
-  if (Node.isStringLiteral(nameNode)) return nameNode.getLiteralValue();
+  if (Node.isStringLiteral(nameNode) || Node.isNoSubstitutionTemplateLiteral(nameNode)) return nameNode.getLiteralValue();
   return nameNode.getText();
 }

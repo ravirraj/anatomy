@@ -30,8 +30,8 @@ export type PublicationReader = {
 };
 export const READBACK_LIMITS = Object.freeze({
   rows: WRITER_LIMITS.planRows, bytes: WRITER_LIMITS.planBytes, fieldBytes: WRITER_LIMITS.chunkBytes,
-  pageRows: 16, memoryBytes: 256 * 1024 * 1024, indexBytes: 64 * 1024 * 1024,
-  reconstructionBytes: 192 * 1024 * 1024, depth: 64, nodes: 500_000,
+  pageRows: 16, memoryBytes: 512 * 1024 * 1024, indexBytes: 128 * 1024 * 1024,
+  reconstructionBytes: 384 * 1024 * 1024, depth: 64, nodes: 500_000,
 });
 export type ReadbackLimits = Partial<Record<keyof typeof READBACK_LIMITS, number>>;
 export class ReadbackBudgetError extends Error {

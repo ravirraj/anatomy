@@ -18,7 +18,7 @@ import { fetchFileAt, type Repository } from "../pipeline/github.ts";
 import { createAdminSupabase } from "../supabase/admin.ts";
 import { cachedGetContent, getContentCache, type ContentCache } from "./cache.ts";
 import { ContentExcludedError, ConsistencyError, isBackfillEligible, type Db } from "./types.ts";
-import { existsContent, getContent, putContents, sha256 } from "./store.ts";
+import { existsContent, getContent, putContents, sha256, verifiedContent } from "./store.ts";
 
 export { ConsistencyError, IntegrityError } from "./types.ts";
 
@@ -64,6 +64,7 @@ type FileRecord = {
   hash: string | null;
   content_status: string;
   organization_id: string;
+  publication_id?: string | null;
   lines: number | null;
   analysis: {
     commit_sha: string | null;
@@ -71,18 +72,11 @@ type FileRecord = {
   } | null;
 };
 
-/**
- * The file's record, under the caller's policies: another organization's
- * file simply isn't there, and nothing undertakes to read it. The record
- * carries the analysed commit and the repository it lives in, for the
- * backfill — with both in hand, content is fetchable from exactly the
- * checkout this analysis parsed, never from a branch someone points at.
- */
 async function resolveFile(db: Db, fileId: string, pin?: QuestionPublication): Promise<FileRecord | null> {
   const query = db
     .from("files")
     .select(
-      "id, path, hash, lines, content_status, organization_id, analysis:analyses(commit_sha, project:projects(repo_owner, repo_name))",
+      "id, path, hash, lines, content_status, organization_id, publication_id, analysis:analyses(commit_sha, project:projects(repo_owner, repo_name))",
     )
     .eq("id", fileId);
   const { data, error } = await (pin
@@ -93,13 +87,6 @@ async function resolveFile(db: Db, fileId: string, pin?: QuestionPublication): P
   return data ?? null;
 }
 
-/**
- * Everything both read functions share, including the backfill. Returns null
- * when there is genuinely no content to serve — a file that isn't in the
- * caller's organization, a file the parser skipped (no hash), a path that
- * GitHub doesn't have at the analysed commit, or (never silently, see
- * below) null when the row's own identity moved while this was working.
- */
 async function loadSource(db: Db, fileId: string, deps: BackfillDeps): Promise<FileSource | null> {
   const file = await resolveFile(db, fileId, deps.publication);
   if (!file) return null;
@@ -111,11 +98,6 @@ async function loadSource(db: Db, fileId: string, deps: BackfillDeps): Promise<F
 
   const text = await sourceOfCheckedRows(db, { ...file, hash }, deps);
   if (text === null) return null;
-  if (deps.publication?.publicationId) {
-    const current = await resolveFile(db, fileId, deps.publication);
-    if (current?.hash !== hash || current.path !== file.path
-      || (current.content_status !== "stored" && current.content_status !== "absent")) return null;
-  }
   // The decode is the parser's own (bytes → utf8), so line N here is the
   // line N the parser recorded, without inventing a second convention.
   return {
@@ -162,19 +144,17 @@ async function sourceOfCheckedRows(db: Db, file: FileRecord & { hash: string }, 
   // The member content policy requires a stored reference, while a managed
   // reference can remain absent after ingestion. This backend read is only
   // reached after resolving the exact pinned file under the member's RLS.
-  const contentDb = deps.publication?.publicationId ? writerFor(deps) : db;
-  const bytes = await getContent(contentDb, file.organization_id, file.hash);
+  const isManaged = Boolean(deps.preserveFileStatus || deps.publication?.publicationId || file.publication_id);
+  const contentDb = isManaged ? writerFor(deps) : db;
+  const bytes = isManaged
+    ? await getCachedOrDb(contentDb, file.organization_id, file.hash, deps)
+    : await getContent(contentDb, file.organization_id, file.hash);
   if (bytes !== null) {
-    // Content is there and verified; the status is bookkeeping. A failure
-    // of bookkeeping would not make the read worse, so a failed update is
-    // warned about — the next read flips it again — never a reason to
-    // reject what was already verified.
-    const outcome = deps.preserveFileStatus || deps.publication?.publicationId ? { state: "done" as const }
+    // Content is there and verified; the status is bookkeeping. Managed
+    // publications never mutate `files.content_status` via legacy writes.
+    const outcome = isManaged ? { state: "done" as const }
       : await flagStored(deps, { id: file.id, organizationId: file.organization_id, hash: file.hash });
     if (outcome.state === "blocked" || outcome.state === "stale" || outcome.state === "vanished") return null;
-    if (deps.cache !== null) {
-      (deps.cache ?? fromCacheSingleton()).set(file.organization_id, file.hash, bytes);
-    }
     return bytesToText(bytes);
   }
   return backfillFromGitHub(db, file, deps);
@@ -217,8 +197,14 @@ async function backfillFromGitHub(db: Db, file: FileRecord & { hash: string }, d
     throw new Error(`putContents reported success but ${file.hash}'s content row is not there`);
   }
 
-  const outcome = deps.preserveFileStatus || deps.publication?.publicationId ? { state: "done" as const }
+  const isManaged = Boolean(deps.preserveFileStatus || deps.publication?.publicationId || file.publication_id);
+  const outcome = isManaged ? { state: "done" as const }
     : await flagStored(deps, { id: file.id, organizationId: file.organization_id, hash: file.hash });
+  if (deps.publication?.publicationId) {
+    const current = await resolveFile(db, file.id, deps.publication);
+    if (current?.hash !== file.hash || current.path !== file.path
+      || (current.content_status !== "stored" && current.content_status !== "absent")) return null;
+  }
   switch (outcome.state) {
     case "done":
     case "failed":
@@ -296,6 +282,90 @@ async function flagStored(deps: BackfillDeps, file: { id: string; organizationId
 export async function getFileContent(db: Db, fileId: string, deps: BackfillDeps = {}): Promise<string | null> {
   const source = await loadSource(db, fileId, deps);
   return source === null ? null : source.text;
+}
+
+/**
+ * Bounded batch prefetch for request-scoped retrieval. Verifies the exact
+ * same publication pinning, commit_sha, content_status, expectedHash, and
+ * sha256/size invariants as loadSource, returning only verified files.
+ */
+export async function prefetchFileContents(
+  db: Db,
+  requested: readonly { fileId: string; contentHash: string }[],
+  deps: BackfillDeps = {},
+): Promise<Map<string, string>> {
+  const result = new Map<string, string>();
+  const unique = new Map<string, string>();
+  for (const item of requested) {
+    if (item.fileId && item.contentHash && !unique.has(item.fileId)) unique.set(item.fileId, item.contentHash);
+  }
+  const entries = [...unique.entries()];
+  const cache = deps.cache === null ? null : (deps.cache ?? getContentCache());
+  for (let i = 0; i < entries.length; i += 50) {
+    const chunk = entries.slice(i, i + 50);
+    const expectedById = new Map(chunk);
+    const query = db
+      .from("files")
+      .select("id, path, hash, lines, content_status, organization_id, publication_id, analysis:analyses(commit_sha)")
+      .in("id", chunk.map(([id]) => id));
+    const { data, error } = await (deps.publication
+      ? withinQuestionPublication(query.eq("analysis_id", deps.publication.analysisId), deps.publication)
+      : query);
+    if (error) throw new Error(`Failed to prefetch files: ${error.message}`);
+    if (!data) continue;
+
+    type ValidRow = { id: string; organization_id: string; hash: string; isManaged: boolean };
+    const pending: ValidRow[] = [];
+    for (const row of data as unknown as Array<FileRecord & { id: string }>) {
+      if (!row.hash || row.hash !== expectedById.get(row.id)) continue;
+      if (deps.publication && row.analysis?.commit_sha !== deps.publication.revision) continue;
+      if (row.content_status === "excluded" || row.content_status === "legacy_unclassified") continue;
+      if (row.content_status !== "stored" && !isBackfillEligible(row.content_status)) continue;
+      const isManaged = Boolean(deps.preserveFileStatus || deps.publication?.publicationId || row.publication_id);
+      if (row.content_status !== "stored" && !isManaged) continue;
+      const cached = cache?.get(row.organization_id, row.hash);
+      if (cached) {
+        result.set(row.id, bytesToText(cached));
+      } else {
+        pending.push({ id: row.id, organization_id: row.organization_id, hash: row.hash, isManaged });
+      }
+    }
+
+    const byOrgDb = new Map<string, { db: Db; orgId: string; rows: ValidRow[] }>();
+    for (const item of pending) {
+      const key = `${item.organization_id}:${item.isManaged ? "m" : "r"}`;
+      let group = byOrgDb.get(key);
+      if (!group) {
+        group = { db: item.isManaged ? writerFor(deps) : db, orgId: item.organization_id, rows: [] };
+        byOrgDb.set(key, group);
+      }
+      group.rows.push(item);
+    }
+    for (const group of byOrgDb.values()) {
+      const hashes = [...new Set(group.rows.map((r) => r.hash))];
+      for (let j = 0; j < hashes.length; j += 32) {
+        const hashSlice = hashes.slice(j, j + 32);
+        const { data: contentRows, error: contentErr } = await group.db
+          .from("file_contents")
+          .select("content_hash, payload, size")
+          .eq("organization_id", group.orgId)
+          .in("content_hash", hashSlice);
+        if (contentErr) throw new Error(`Failed to prefetch file contents: ${contentErr.message}`);
+        if (!contentRows) continue;
+        const decodedByHash = new Map<string, string>();
+        for (const cr of contentRows as Array<{ content_hash: string; payload: unknown; size: number }>) {
+          const bytes = verifiedContent({ organizationId: group.orgId, contentHash: cr.content_hash }, cr);
+          cache?.set(group.orgId, cr.content_hash, bytes);
+          decodedByHash.set(cr.content_hash, bytesToText(bytes));
+        }
+        for (const r of group.rows) {
+          const text = decodedByHash.get(r.hash);
+          if (text !== undefined) result.set(r.id, text);
+        }
+      }
+    }
+  }
+  return result;
 }
 
 /**

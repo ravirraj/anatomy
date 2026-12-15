@@ -134,7 +134,7 @@ export async function putContentsBatch(db: Db, organizationId: string, writes: r
 /** One row of file_contents, as the client sees it. */
 type StoredContent = { payload: unknown; size: number };
 
-function verifiedContent(key: ContentKey, row: StoredContent): Uint8Array {
+export function verifiedContent(key: ContentKey, row: StoredContent): Uint8Array {
   const bytes = fromPayload(row.payload);
   if (sha256(bytes) !== key.contentHash) throw new IntegrityError(`stored bytes hash differently than ${key.contentHash}, the identity they are stored under`);
   if (bytes.byteLength !== row.size) {

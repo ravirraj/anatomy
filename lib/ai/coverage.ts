@@ -8,7 +8,8 @@
  *  - found means actual source evidence: a retrieved window's *text* (the
  *    hash-verified content read by the pipeline) contains one of the
  *    concept's vocabulary variants. A matching file or directory name
- *    alone can never produce found.
+ *    alone can never produce found. This is vocabulary coverage only;
+ *    it does not verify the requested implementation behavior.
  *  - partial means relevant material exists (a category-affiliated file
  *    was retrieved, symbol names echo the concept, or relationship
  *    evidence connects such files) but the behaviour is not fully
@@ -258,8 +259,8 @@ export function evaluateCoverage(plan: QuestionPlan, result: RetrievalResult): C
           .slice(0, 3)
           .map((p) => `${p.item.path} (${p.item.provenance}, via "${p.item.matchedVariant}")`);
         reason = selfNamed
-          ? `source text in ${shown.join(", ")} establishes the "${category}" concept`
-          : `source text in ${shown.join(", ")} establishes the "${category}" layer of "${concept.token}"`;
+          ? `source text in ${shown.join(", ")} matches vocabulary for the "${category}" concept; implementation behavior is unverified`
+          : `source text in ${shown.join(", ")} matches vocabulary for the "${category}" layer of "${concept.token}"; implementation behavior is unverified`;
       } else {
         status = "partial";
         const nameMatches = evidence.filter((e) => e.signal === "symbol-name").length;
@@ -337,7 +338,7 @@ function evaluateSelfNamedConcept(
   } else if (textEvidenced.length > 0) {
     status = "found";
     const shown = textEvidenced.slice(0, 3).map((e) => `${e.path} (${e.provenance}, via "${e.matchedVariant}")`);
-    reason = `source text in ${shown.join(", ")} establishes the "${category}" concept`;
+    reason = `source text in ${shown.join(", ")} matches vocabulary for the "${category}" concept; implementation behavior is unverified`;
   } else {
     status = "partial";
     const nameMatches = positive.filter((e) => e.signal === "symbol-name").length;
@@ -465,7 +466,7 @@ export function evaluateCoverageAdaptive(
       } else if (textEvidenced.length > 0) {
         status = "found";
         const shown = textEvidenced.slice(0, 3).map((e) => `${e.path} (${e.provenance}, via "${e.matchedVariant}")`);
-        reason = `source text in ${shown.join(", ")} establishes the "${category}" layer of concept "${concept.displayName}"`;
+        reason = `source text in ${shown.join(", ")} matches vocabulary for the "${category}" layer of concept "${concept.displayName}"; implementation behavior is unverified`;
       } else {
         status = "partial";
         const nameMatches = evidence.filter((e) => e.signal === "symbol-name").length;

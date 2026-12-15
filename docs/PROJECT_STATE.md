@@ -1,5 +1,868 @@
 # Project state
 
+## Current — Validator budget calibration, DirectML GPU indexing & request-scoped retrieval caching (2026-12-14)
+
+Verified `feat/hybrid-graph-rag` from `c3c6be1` across four logical checkpoints (no push, no merge to `main`):
+
+1. **`fix(publication): calibrate bounded validator resource budgets`** (`lib/semantic/publication-validation.ts`, `scripts/test-publication-readback.ts`):
+   - Calibrated `READBACK_LIMITS` coherently for up to `WRITER_LIMITS.planRows` (`100,000` rows): `indexBytes: 128 MiB`, `reconstructionBytes: 384 MiB`, `memoryBytes: 512 MiB` (isolated V8 `--max-old-space-size=384` / `--max-semi-space-size=16`).
+   - Recovered, independently validated, and sealed local Anatomy `c3c6be13206487ad33a43802f1d0ecf35cf9600f` (`analysisId = e3a5cbd2-4938-4ee8-bbff-58a34deec5b2`, `active_publication_id = 32525303-dba7-48d3-b699-917f141d6704` in `58.5s`).
+2. **`feat(embeddings): support optional DirectML acceleration`** (`lib/embeddings/config.ts`, `lib/embeddings/local-worker.mjs`, `lib/embeddings/local.ts`, `lib/embeddings/settings.ts`, `scripts/test-embedding-local.mjs`):
+   - Added optional `EMBEDDING_LOCAL_PROVIDER` (`cpu` | `dml` | `auto`, default `cpu`) and `EMBEDDING_DML_DEVICE_ID` using pinned `onnxruntime-node@1.23.2` on Windows (`deviceId: 1` -> NVIDIA RTX 4050, `885` nodes on `DmlExecutionProvider`, `minCos = 1.000000`, `15/15` top-5 parity vs CPU, automatic `dml-unavailable` CPU fallback, shared `inference.lock`).
+3. **`perf(embeddings): support GPU inference batching with bounded persistence`** (`lib/embeddings/batches.ts`, `lib/embeddings/indexer.ts`, `lib/embeddings/provider.ts`):
+   - Exposed `provider.maxBatch` (`16` for DML, `4` for CPU), passed `maxBatch: provider.maxBatch` into `documentBatches`, and chunked `store.commit` writes to `<= 4` items per `semantic_indexing.commit_batch` RPC.
+   - Completed full CodeRankEmbed FP32 GPU indexing of Anatomy `c3c6be1` (`EMBEDDING_LOCAL_PROVIDER=dml`, `EMBEDDING_DML_DEVICE_ID=1`, `EMBEDDING_BATCH_SIZE=8`, job `773c9e12-1ae2-45d8-add3-61c86971e56d`): `455` files, `8,495` new unique vectors (`2,224` reused, `10,845` occurrences), `status = ready`, `492.5s` (`23.99 units/s` provider throughput, `maxVramMiB = 1,867`, `+67.23 MiB` DB growth).
+4. **`perf(retrieval): reuse verified request-scoped source data and batch content reads`** (`lib/content/read.ts`, `lib/ai/retrieval-source.ts`, `lib/ai/retrieval-model.ts`, `lib/ai/retrieval-discovery.ts`, `lib/ai/retrieval-evidence.ts`, `lib/embeddings/query.ts`):
+   - Cached verified full-file text per `(fileId, contentHash)` in request-local `snapshot` across `readWindow`, `discoverSymbolSeeds`, and `admitSemanticCandidates`, and added bounded `prefetchFileContents` (`<= 50` files / `<= 32` hashes) preserving `withinQuestionPublication`, `commit_sha`, `expectedHash`, and SHA-256/size checks.
+   - Reduced Anatomy DB ops/question from `371` → `156` (`-58.0%`) and retrieval latency from `2,185ms` → `1,629ms` (`-25.4%`) with 100% identical selected evidence.
+5. **Beta evidence-allocation checkpoint (uncommitted on top of `6fe8e39`)** (`lib/ai/retrieval-evidence.ts`, `lib/analysis/qa-cache.ts`, `scripts/test-hybrid-retrieval.mjs`):
+   - Bounded `maxFilesPerDirectory` spread in `orderEvidenceWindows` to strong candidates (`explicit-path`, `fusionRank < 16`, or `score >= 90`), and omitted optional `[API surface]` appendices when overflowing alongside executable code or exceeding `12%` of `maxCharacters` when `!asksApiSurface`.
+   - Bumped `RETRIEVAL_VERSION` to `verified-executable-evidence-8`.
+   - Improved Anatomy `4096`-token replay from `10/21` → **`11/21`** (`Q6` recovered `lib/content/read.ts(154-161)`), `avgDbOps = 144`, `avgMs = 1,346ms`, preserving `p-limit` (`3/3`), `express` (`4/4`), and `anatomy-fresh` (`2/2`).
+
+### Beta Known Limitations, GPU/CPU Setup & Deployment Notes
+- **Incomplete cross-file reasoning:** Large multi-file repositories (455-file Anatomy) achieve `11/21` exact target regions at `4096` tokens (`5/21` at `2048`). Secondary declarations inside 800–1,000+ line files (`retrieval-discovery.ts`, `retrieval-evidence.ts`, `extract.ts`) can still collapse to a single `semanticCore` when fused with enclosing lexical spans.
+- **Cold-start vs warm query latency & Docker CPU inference:** The Docker app (`anatomy-docker-anatomy-1`) runs Linux CPU `onnxruntime-node` for interactive queries (cold start ~`3–11s`, warm ~`140–250ms` query embedding), whereas Windows DirectML (`EMBEDDING_LOCAL_PROVIDER=dml`, `EMBEDDING_DML_DEVICE_ID=1`, `EMBEDDING_BATCH_SIZE=8`) is used for optional host GPU indexing (`23.99 units/s`, `1,867 MiB` VRAM, `maxBatch: 16`) with automatic CPU fallback (`dml-unavailable`, `EMBEDDING_LOCAL_PROVIDER=cpu` default, `batchSize <= 4`). Both share `.cache/anatomy-embeddings/inference.lock`.
+- **Coverage indicator limitations:** `"found"` entries in `coverage` reflect lexical/source-text vocabulary matches (`"implementation behavior is unverified"`), not proof of semantic completeness.
+- **Deployment & migrations:** No new database schema migrations are required for this checkpoint (`semantic_indexing.*`, `READBACK_LIMITS`, and `AI_EVIDENCE_TARGET_TOKENS` work with the existing schema; `AI_EVIDENCE_TARGET_TOKENS=4096` is set in `.env.docker.local` with `.env.docker.local.bak-2048` for rollback). For HTTPS deployments behind a TLS-terminating reverse proxy, configure `ANATOMY_APP_ORIGIN` (preferred) or set `ANATOMY_TRUSTED_PROXY=true` only when the proxy sanitizes/overwrites client `X-Forwarded-Proto` and `X-Forwarded-Host` headers.
+
+## Previous — Express multi-symbol hybrid RAG, parser declarations & content read optimization (2026-12-14)
+
+Verified `feat/hybrid-graph-rag` from `3261bac` across four logical checkpoints (no push, no merge to `main`):
+
+1. **Executable JS/TS declaration extraction** (`lib/parser/extract.ts`, `lib/parser/semantic-js-ts.ts`, `scripts/test-symbols.ts`, `scripts/test-semantic-js-ts-producer.ts`):
+   - Generalized AST + `SemanticFacts` extraction for property-assigned functions/arrows, prototype methods, object-literal methods, `get`/`set` accessors, `Object.defineProperty` / `Object.defineProperties`, CommonJS exported functions/classes, and statically proven local property-definer helpers (with shadowed-helper and dynamic-key guards).
+   - Express (`expressjs/express`, `43fca52d28a422c8be48fd489cbd4f2d6152bab6`) re-analyzed and sealed into publication `8758e23b-1c9a-4d80-8055-170e7669d290` (`645` symbols, `1,098` `SemanticFacts` declarations; previous publication `995f7cb9-b950-4680-a9d2-0341ef93bb93` preserved), then incrementally indexed with CodeRankEmbed FP32 (`1,554` reused, `211` new embeddings, `1,767` occurrences in `63.0s`).
+2. **Multi-symbol & cross-file evidence preservation** (`lib/ai/hybrid-fusion.ts`, `lib/ai/retrieval-evidence.ts`, `lib/ai/packaging.ts`, `lib/analysis/qa-cache.ts`, `scripts/test-hybrid-retrieval.mjs`):
+   - `explicitSymbolAnchor` now protects dotted lowercase qualified identifiers (`req.ip`, `req.ips`, `req.protocol`, `res.cookie`, `res.format`).
+   - `coreWindowWithin` preserves union `coreStart..coreEnd` spans for merged `exactAnchor` symbols while keeping tight `semanticCore` compaction for generic oversized spans; `exactAnchor` windows allow `limits.maxWindowsPerFile + 2`, packaging is bounded against `limits.maxTokens * 0.3`, and Round 1 preserves fitting primary windows (`<= 45%` of `limits.maxTokens`). `RETRIEVAL_VERSION` bumped to `verified-executable-evidence-7`.
+3. **Managed publication content reads** (`lib/content/read.ts`):
+   - Guarded `flagStored` against `file.publication_id !== null` (eliminating `"legacy writes cannot mutate managed analysis"`), routed managed `absent` reads through `ContentCache` (`getCachedOrDb`), and moved the post-read `resolveFile` recheck to `backfillFromGitHub` only (`files` queries halved from `96` to `49`, latency `1,008ms` → `628ms`).
+4. **Local backend credential provisioning** (`scripts/dev-startup.mjs`, `scripts/dev-docker.mjs`, `scripts/test-dev-startup.mjs`):
+   - Added idempotent `ensureLocalBackendCredentials` for `anatomy_publication_validator_login` and `anatomy_embedding_worker_login` in gitignored `.env.local` / `.env.docker.local` without rotating existing passwords.
+
+Verification:
+- `test-symbols.ts` (54/54), `test-ir.ts` (87/87), `test-semantic-js-ts-producer.ts` (20/20), `test-embedding-chunks.mjs` (10/10) pass.
+- `test-hybrid-retrieval.mjs` + `test-hybrid-quality.mjs` (21/21), `test-real-evidence.mjs` (`PASS`), `test-retrieval.ts`, `test-qa.ts`, `pnpm test:budget` (95 + 11) pass.
+- `test-content-read.ts`, `test-content-cache.ts`, `test-content-pipeline.ts`, `test-dev-startup.mjs` (14/14) pass.
+- `pnpm typecheck` and `pnpm lint` (0 errors) pass.
+- Authenticated Express hybrid Q&A (6/6) and replay controls (`req.ip`/`req.ips`/`req.protocol`, `res.format`, `app.render`/`View`, `res.cookie`, `res.redirect`/`res.location`, `req.accepts*`) verified.
+
+## Previous — Q&A quality and performance recovery (2026-12-14)
+
+Verified `feat/hybrid-graph-rag` at `3d5d7a2` plus uncommitted hybrid CodeRankEmbed integration and outward adaptive expansion. No pushes.
+
+Implemented and verified:
+- **Hybrid CodeRankEmbed Docker & query wiring** (`compose.yaml`, `Dockerfile`, `docker/app.mjs`, `lib/embeddings/query.ts`): dedicated Linux `embedding_runtime_node_modules` volume, shared `inference.lock`, cold-start-safe local query timeouts (`20s`/`25s`, `4s`/`5s` for API), and `[Semantic retrieval]` latency/readiness/candidate-count logging.
+- **Outward adaptive implementation expansion** (`lib/ai/retrieval-evidence.ts`): when complete-file expansion (`1..totalLines`) exceeds the `2048`-token / `6144`-char envelope alongside packaging after evicting support windows, `selectEvidence` expands the served implementation region outward (`sLine--`/`eLine++`) to the largest contiguous subregion that fits (`> 10` line gain). `RETRIEVAL_VERSION` bumped to `verified-executable-evidence-4`.
+
+Verification:
+- `p-limit` (`8513dbf2-c61a-4ab7-a5cc-33e5a78ae755` / `5d7323dd-fc69-463c-b094-61bd73da70f8`) indexed locally with CodeRankEmbed FP32 (`62` units across `5` files, `768` dims, `status = ready`, `17.7 s`), and all 3 authenticated hybrid Q&A retests (including natural-language cancellation without `clearQueue`) passed.
+- Larger-repository candidate ready for indexing: `expressjs/express` (`200874b6-5e81-46c9-b1db-cd2af4c2e5c8` / `995f7cb9-b950-4680-a9d2-0341ef93bb93`, `142` eligible files, `564,484` bytes, `0` rows in `semantic_indexing.indexes`).
+
+## Previous — Q&A quality and performance recovery (2026-12-13)
+
+Verified `feat/hybrid-graph-rag` at `6bec5fa` plus preserved working-tree cleanup in `lib/ai/retrieval-coverage.ts` and `lib/ai/retrieval-loop.ts`. All changes remain uncommitted; no commits or pushes.
+
+Implemented and verified:
+- **Question-relevant structural region & complete-block retrieval** (`lib/ai/retrieval-owner.ts`, `lib/ai/retrieval-discovery.ts`): `resolveQuestionOwnerRegion` retains complete executable declarations when affordable (<= 160 lines, <= 4800 chars) and scores 60-line subregions against query tokens for larger declarations, supporting `parameter`, `variable`, `constant`, `property`, `field`, `function`, and `method` declarations.
+- **Adaptive complete-file retention, bounded subregion fallback & support/benchmark deprioritization** (`lib/ai/retrieval-windows.ts`, `lib/ai/retrieval-expansion.ts`, `lib/ai/retrieval-evidence.ts`): `supportFilePenalty` now penalizes benchmark/example/fixture files; `expandCandidates` skips support-file neighbors unless explicitly asked; `selectEvidence` upgrades fragmented/declaration-matched implementation files (<= 220 lines) to complete source when they fit the rendered budget, and retains the highest-scoring contiguous subregion when a primary implementation block slightly exceeds remaining budget alongside packaging.
+- **Coverage honesty & answer prompt** (`lib/analysis/qa-request.ts`, `lib/ai/prompts.ts`, `lib/analysis/qa-cache.ts`): test/support-only lexical hits no longer enter `coverage.verified` (mapped to `partial`); `PROMPT_VERSION` bumped to `6` and `RETRIEVAL_VERSION` bumped to `verified-executable-evidence-3` with explicit implementation-vs-test grounding guidance.
+- **Request-path DB optimization** (`lib/ai/retrieval-discovery.ts`, `lib/ai/retrieval-evidence.ts`, `lib/ai/retrieval-expansion.ts`): cached `analyses`, `entry_points`, and `edges` via `readMetadata`, skipped redundant iterative `loadPackagingEvidence`, and ran symbol/route discovery concurrently.
+
+Verification:
+- `p-limit` lexical (3/3 direct questions retain 100% of `index.js:1-148`; held-out `clearQueue` without keywords requires semantic index) and local CodeRankEmbed FP32 hybrid (5/5 questions retain 100% of required `index.js` spans).
+- Real local Postgres DB (`semantic_indexing.indexes` has 0 rows; `EMBEDDING_QUERY_ENABLED=false`): `p-limit` retrieval 72–174 ms / 25–34 DB ops; `express` (142 files) `analyses`/`manifests`/`dependencies`/`config_references`/`entry_points` each reduced to 1 query per request.
+- `pnpm typecheck`, `pnpm lint` (0 errors, 51 warnings), `pnpm test:budget`, `pnpm test` (all commands exit 0), `pnpm test:qa-eval` (16/16 pass, 0 failures), and `pnpm build` pass.
+- Authenticated lexical Q&A tests on `p-limit` (`anatomy-docker-anatomy-1` with bind-mounted `--webpack` dev server and `EMBEDDING_QUERY_ENABLED=false`) pass; Docker dev workflow optimized for image reuse and persistent `node_modules`/pnpm-store/`.next` caching. Next: local CodeRankEmbed indexing for `p-limit` and hybrid authenticated testing.
+
+## Current — real retrieval evidence recovery (2026-12-13)
+
+Verified feat/hybrid-graph-rag at 76d1721. Five existing provider-recovery document
+changes were preserved; scoped production fix, fixture/tests and this report are
+uncommitted. No commits/pushes. The first successful authenticated p-limit answer
+had insufficient implementation; read-only replay confirmed the evidence loss.
+
+The exact sealed revision now retains every required implementation region through
+final numbered packaging at the unchanged 2048 target. Verified owners, bounded
+cores, soft diversity priority, enriched appendix reservation/priority eviction and
+standalone/type-test classification are implemented in the existing R1 path.
+R2 remains offline. [Complete before/after evidence and limitations](RETRIEVAL_EVIDENCE_RECOVERY.md).
+
+Full tests, typecheck, budget tests, lint (0 errors/54 warnings), build and packaging
+checks pass. Ten existing frozen controls pass guards, with documented breadth
+tradeoffs; no global answer-quality parity claim. Behavioral coverage remains
+lexical and synthesis still labels found hits verified; this is explicitly deferred
+under section F, not presented as fixed. No model/prompt/deadline/env changes,
+generation/embedding inference, reindex or existing-publication writes.
+
+The container still runs its prior image; changed modules were used only in an
+isolated read-only diagnostic process. Exact next task: review this patch and the
+separate coverage limitation; rebuild/recreate the reviewed app before a separately
+authorized authenticated Q&A attempt. Stop here; Stage 4 stays stopped. Older
+current/blocked entries below are historical.
+
+## Current — provider-path follow-up (2026-12-13)
+
+Verified baseline `76d1721`, initially clean; previous recovery changes are committed.
+Older blocked/uncommitted notes below are historical. User requested a small provider
+investigation; Stage 4 remains stopped. No production-code changes.
+
+Four individually approved, one-attempt/32-token/45-second probes: configured Flash
+on Windows native also stalls with no headers; Flash Lite succeeds on Windows
+native (815 ms), Docker native (1337 ms), and Docker existing compatible streaming
+client (922 ms; first token 914 ms). This isolates a working alternative and disproves
+Docker/SDK/compatibility as necessary causes of the original stall. Exact original
+provider cause remains unconfirmed. User's Free-tier project view shows prior RPM
+pressure; 28-day peaks do not establish current remaining quota.
+
+After those controls the user separately approved changing only AI_MODEL_QUESTION
+in both private env files to gemini-3.5-flash-lite and recreating only the app. Running
+Next confirms that model, unchanged R3 32768/1500/2048 budgets, semantic false and
+fallback false. Explain/classify, credentials and other env lines preserved. No
+generation after the configuration change; provider probes stop here.
+
+Provider path is ready for a user-run authenticated Q&A attempt; no full application
+answer-quality/citation acceptance claimed. Explain's earlier model is not recovered
+by this question-only change. [Evidence, quota limits and next task](RUNTIME_RECOVERY.md).
+No commit/push. Exact next task: one authenticated Q&A attempt; no Stage 4 expansion.
+
+## Active work — runtime recovery after authenticated failure (2026-12-13)
+
+Verified `feat/hybrid-graph-rag` at `5625cae`, committed R3, initially clean; older
+R3 uncommitted notes below are historical. User explicitly stopped Stage 4 and
+authorized runtime recovery. Fixed Docker environment wiring/private non-secret
+settings and narrow Next dev-origin allowance; changes uncommitted.
+
+Actual recreated Next process resolves 32768 context / 1500 output / 2048 evidence,
+semantic queries false, fallback false, 26353 operational input tokens. 176 inspected
+source text files match unchanged committed application code. Only app recreated;
+data containers/runtime volume preserved. Ten-second sign-in traffic is Compose's
+healthcheck. localhost/127 dev assets now return 200; unrelated origin stays 403.
+Host `.env.local` and unrelated local settings preserved.
+
+Provider remains blocked: DNS/TCP/verified TLS and authenticated model metadata
+work, but both expressly authorized 32-token streaming controls (SDK/raw HTTPS)
+timed out at 45 seconds without headers/token. Raw control locally flushed at
+335 ms; retrieval/SDK/LangSmith are not necessary causes. Exact provider/project/
+intermediary cause remains unconfirmed. No model, deadline, prompt, ranking,
+embedding or database change. Do not claim end-to-end Q&A readiness.
+
+Full suite, typecheck, lint (53 existing warnings), budgets, build (3 existing
+warnings), isolation and parser packaging pass. [Evidence and next task](RUNTIME_RECOVERY.md).
+Stage 4 stays stopped. Next: provider generation-path/project access/quota
+investigation. Both generation probe approvals consumed; agree on scope before
+another generation call. No commit/push or full authenticated Q&A retry by agent.
+
+## Active work — Stage R3 model/evidence budgets (2026-12-13, uncommitted)
+
+Git reverified `feat/hybrid-graph-rag` at `0992285` (committed R2), initially clean.
+Older R2 uncommitted/next-task notes below are historical. Gravitas deep /
+dependency / impact / no delegation. R1 remains production; R2 stays offline.
+
+Existing context/output overrides now reject unsafe/excessive settings and respect
+known provider-bound limits. New optional `AI_EVIDENCE_TARGET_TOKENS` independently
+bounds the unnumbered package; absent preserves the legacy envelope. Packaging is
+charged once and metadata is retained as complete blocks. Actual numbered/final
+prompt guards remain. Early/generation keys isolate effective profile/output/target;
+indexed facts and semantic cache bypass retain their existing behavior.
+
+Ten default observations exactly equal R1/3D; ten explicit 32768/1500/2048 payloads
+exactly equal R0. No new questions, inference or external generation/embedding calls.
+The two regressions failed before implementation; 11 focused tests now pass. Full
+62-command suite, typecheck, lint (0 errors / 53 existing warnings), prior 330 budget
+checks plus 11 new tests, build (3 existing tracing warnings), artifact isolation
+and parser packaging pass. Details and configuration examples:
+[R3 implementation report](STAGER3_MODEL_BUDGET_IMPLEMENTATION.md).
+
+Reviewable, commit-ready pending explicit user approval; nothing staged/committed/
+pushed. Actual environment and local settings preserved. No known blocking local
+validation failure. Heuristic tokens and incomplete/experimental retrieval quality
+remain limitations; no generated-answer improvement claimed. Stop after R3. Exact
+next task: authenticated application testing with actual developer questions.
+
+## Active work — Stage R2 retrieval simplification (2026-12-13, uncommitted)
+
+Git verified `feat/hybrid-graph-rag` at `542d9b4`, committed R1, initially clean.
+Older R1 uncommitted/next-task statements below are historical. Gravitas deep /
+dependency / impact / no delegation. Approved [contract](specs/stager2-selection.md).
+One offline primary policy, no alternative or parameter sweep; no commit/push.
+
+Independent occurrence identities, verified enclosing declarations, grouped rendered
+cost and an add-only focused merge share the R1 pipeline through external diagnostic
+hooks. Nothing registers the selector in the application. Default discovery,
+ranking/fusion/graph/allocation, budgets, prompts, lexical fallback, cache/routing,
+semantic activation and security/provider/index/parser contracts remain unchanged.
+An optional original-content operation at R1's source boundary revalidates through
+the existing content service on every call; ordinary window access is unchanged.
+
+Frozen 32 jobs / 136 observations compare current and offline-2048 envelopes on
+five Stage 3D questions and exposed 24 controls (20 positive / 4 unknown). No new
+embeddings, inference or external generation/embedding requests. Main current hybrid
+span .20→.25 and 2048 .3333→.5167; main lexical current .20→.05 regresses. Controls
+complete 6→9 and 11→13, but p-limit and Anatomy cache-identity controls regress.
+Main Anatomy completeness stays zero. Mock DB medians fall but control CPU latency
+increases. All final source/prompt budget and coordinate checks pass.
+
+**Retain experimentally; retain committed R1 production policy.** No generated-
+answer improvement or independent acceptance. A post-freeze provenance correction
+removes a stored-edge claim from a component-tested static-call branch; none of
+the 136 observations selected it. Evaluated source/freeze and final source inventory
+are separate. No retuning or new quality sweep follows that invariant correction.
+
+Full 61-command tests, typecheck, lint (0 errors / 53 existing warnings), 330 budgets
+and build (3 existing tracing warnings) pass. Nine focused tests include raw-source
+eligibility, cancellation and provenance. Ten default R1 captures remain exactly
+equal. Native/model/offline artifact isolation and parser packaging pass. Full scope,
+losses and evidence: [R2 report](STAGER2_RETRIEVAL_SIMPLIFICATION.md).
+
+External `stager2` artifacts contain baseline, immutable measured freeze, exact job
+outputs, scored pairs, evaluated source, final inventory, validation logs and complete
+review patch. Local settings preserved. Next: user review/explicit commit decision
+for an offline experimental checkpoint. Independent inputs, partial-body/test-scope
+work and CPU improvements need separate approval. Do not adopt the policy, increase
+budgets, change RPC/stream behavior, start another stage or push automatically.
+
+## Active work — Stage R1 architecture refactor (2026-12-13, uncommitted)
+
+Git reverified `feat/hybrid-graph-rag` at `a7ac98e`, committed R0; its older
+uncommitted/next-task notes below are historical. Initial tree clean. Approved
+Stage R1 request: behavior-preserving refactoring only. Gravitas deep / dependency /
+impact / no delegation. No commit/push, API calls, dependencies, schema, model,
+budget, prompt, ranking/core, graph, allocator-policy or activation-default changes.
+
+Retrieval is now a 52-line orchestration function over explicit discovery,
+expansion, source-access and evidence-selection boundaries, with shared contracts,
+query vocabulary and window comparisons. Coverage separates pure atomic merge,
+coverage/affiliation policy and focused collection; it retains ordered loop state.
+Q&A separates request/cache policy, early cache verification, deterministic source
+lookup and grounded prompt input while retaining caller/publication/error/generation
+boundaries. Prior public entry points and the single early cache remain available.
+Typed diagnostic stages/candidates replace arbitrary record payloads. Lexical and
+semantic cores, fusion ranks, tie breaks and thresholds remain distinct/unchanged.
+
+Ten frozen Stage 3D observations match baseline exactly: ordered candidates,
+source windows, full selected prompts, pass/replacement decisions, events and
+DB/provider/route counts. Timings only are excluded. Twenty-five helper ASTs and
+public retrieval exports match. Full 60-command suite, typecheck, lint (0 errors /
+53 existing warnings), 330 budgets and build (3 existing tracing warnings) pass.
+Final isolation: 13 traces without optional model/native assets, quality files or
+the two formerly leaked shared harnesses; relocated parser assets pass. Details,
+failures corrected and final checks: [R1 report](STAGER1_ARCHITECTURE_REFACTOR.md).
+
+Two explicit tooling/packaging corrections accompany extraction: new evaluation
+freezes include extracted modules, and narrow trace exclusions remove known offline
+helpers. Both have red/green evidence. No historical artifacts/commands are deleted.
+Structured fallback notes remain final-only rather than provisional deltas; the
+new characterization passes against old and new source. RPC casts/shallow external
+validation are documented unchanged, not silently tightened.
+
+External `stager1` artifacts contain baseline archive, exact captures, validation
+logs, contract/structure/ledger and complete review patch. Local settings preserved.
+Merge/commit-ready for user review within this refactor's engineering scope; no
+answer-quality promotion or authenticated app/SQL acceptance claim. Exact next
+task: user review/explicit commit decision. Stage R2, RPC correction, streaming
+correction and budget/profile changes require separate scope. Stop here.
+
+## Active work — Stage R0 context budget audit (2026-12-13)
+
+Git verified `feat/hybrid-graph-rag` at `55ed672`, committed Stage 3D; its earlier
+uncommitted notes below are historical. Initial ordinary Git status clean. R0 is
+diagnostic only: [report](STAGER0_CONTEXT_BUDGET_AUDIT.md), external `stager0` capture
+and analysis scripts/artifacts, no production or repository tooling changes.
+Gravitas compact / dependency / impact / no delegation. No commit/push authorized.
+
+One frozen comparison: five exposed questions × lexical/hybrid × current/2048/
+4096/8192 evidence targets = 40 observations. Zero external API/model/embedding
+calls; reuse corpus/vectors and mock DB. All ten baseline selected model prompts
+exactly match Stage 3D. Current 827–844 package-ledger tokens come from conservative
+custom-model fallback, 8452 system characters, framing and numbering reserves.
+Google documents much larger capacity, but now redirects the configured deprecated
+Gemini identifier; historic backend revision is unknown. No limits are enabled.
+
+Span recall .20/.20 becomes .3833/.40 at 8192. Hybrid complete coverage 0/5 → 1/5
+already at 2048, entirely p-limit; every Anatomy configuration remains 0/4 complete.
+Large amounts of extra source fall outside reference spans. Fixed candidate extents,
+selection, fit competition and coverage limits remain bottlenecks. No generated
+answer-quality improvement is claimed. No further sweep; separately approve any
+validated model-profile/approximately-2048 evidence correction, with exact final
+preflight and unknown-model fallback preserved. Independent acceptance remains pending.
+
+Full tests, typecheck, lint (0 errors / 53 existing warnings), 330 budget checks pass.
+Build and all 536 relative links across 80 documents pass; whitespace checks pass.
+Production hashes match the Stage 3D freeze. Preserve ignored local settings.
+Exact next task: user review of R0; no automatic budget, ranking,
+prompt, model migration, architecture or Stage 4 change.
+
+## Active work — Stage 3D Q&A evaluation (2026-12-12, uncommitted checkpoint)
+
+Git verified `feat/hybrid-graph-rag` at `c3c2f9c`, committed Stage 3C.2 tooling.
+Production retrieval remains `2cb33b6`; earlier uncommitted entries are historical.
+Initial tree unchanged except ignored local settings. Approved
+[evaluation spec](specs/embeddings-stage3d.md). Policy deep / dependency / impact /
+no delegation. No production retrieval/prompt/default changes or commit/push.
+
+Actual configured Gemini `gemini-3.5-flash` generation completed twelve HTTP-200
+requests: five unique exploratory questions plus one repeated lexical/hybrid pair.
+User confirmed free-tier-only; no additional external generation is authorized.
+The production service/prompt/citation path runs with explicitly mock auth/DB and
+cached exact top-40 semantic discovery, not live pgvector or authenticated app Q&A.
+Source/configuration and instrumentation revision r1 are frozen. An earlier import-
+boundary preflight failed before generation (zero transmissions), preserved separately.
+
+Same-agent mode-anonymized source review: lexical mean 7.6/10, hybrid 5.6/10; hybrid
+0 wins / 0 ties / 5 losses on unique questions. Two hybrid material unsupported
+explanations pass physical citation checks but misinterpret runtime/cache evidence.
+All 64 returned citation ranges match actual model source. Both modes leave most
+Anatomy questions incomplete; only p-limit is substantively useful in each mode.
+File Recall@10 .2667/.5333 but source-span recall .20/.20 and complete reference
+coverage zero. **Keep hybrid experimental; no quality improvement/acceptance claim.**
+
+Independent externally authored/human acceptance remains pending. Local Supabase
+port 54321 is unreachable, no authenticated session supplied, dashboard HEAD 404,
+semantic mode disabled and query factory absent. Actual app/DB evaluation is not
+established. No infrastructure was changed or expensive SQL/index matrices repeated.
+Six new query embeddings only, zero document inferences. Effective tracing off;
+credentials/authorization headers are not saved or logged.
+
+An ambiguous symbol factual control falls back and its guard sends zero provider
+requests. Automatic review rejected an additional configured-worker control after
+the cap; no command ran. A safer local-only file control passes with indexed facts,
+13 mock queries and zero provider calls. This is a regression, not mock quality data.
+
+Final typecheck, lint (zero errors / 53 existing warnings), full suite, 330 budgets,
+build and 13 native/model/new-evaluation isolation checks pass. Production lib/app/
+schema/prompts/ranking/defaults are unchanged. Legacy shared testing helpers remain
+over-traced in two pages; no blanket all-test-script isolation claim. Local settings
+are preserved, inference lock absent, no commit/push/publication.
+
+[Full evaluation](STAGE3D_EVALUATION.md) records actual answers, rubric/source
+findings, frozen methodology, transport limitations and manual workflow. External
+stage3d artifacts contain final-ledger.json and stage3d-changes.patch. Next: user
+review, independently authored questions/human judging and operator-restored
+authenticated app evaluation before separately scoped Stage 4 changes. No more
+API calls, automatic optimization or default enablement from this checkpoint.
+
+## Active work — Stage 3C.2 bounded experiment (2026-12-12, uncommitted tooling/report)
+
+Git verified `feat/hybrid-graph-rag` at `2cb33b6`, committed Stage 3C.1. Its
+uncommitted statements below are historical. Initial tree unchanged except ignored
+local settings, which remain preserved. Approved [spec](specs/embeddings-stage3c2.md).
+Policy deep / dependency / impact / no delegation. No commit/push authorized.
+Diagnosed prior K: padded lexical overlap votes distort occurrence ranks; weak
+fragments consume file slots and budget before better semantic regions. New ten-
+question development set embeds only ten queries, reusing all document vectors.
+D independent exact-extent RRF and E interleaving regress development. Standalone
+F direct-first schedule preserves development recall with fewer Anatomy queries,
+but regresses exposed-24 Anatomy span recall .4375 → .3125 despite exposed-70 gains.
+**Stop rule reached: reject D/E/F and retain committed production retrieval.**
+
+Only offline evaluation/metrics, safe arbitrary-question preparation, freeze checks,
+tests and documentation change. No lib/app/schema/model/provider/cache/parser/
+budget/default changes. Existing 22/70/24 are exposed; independent acceptance is
+pending. Final policy-freeze.json pins retained production for future user inputs.
+Source/byte costs, semantic relevant-fragment survival and per-table query deltas
+are recorded. Repeated source-range file validation dominates mock query overhead;
+no authorization checks are bypassed for performance.
+
+Typecheck, lint (zero errors / 53 warnings), full suite including eight quality
+tests, 330 budget checks, production build and 13 isolated traces pass. Actual SQL
+lifecycle 15 / recovery 4 / hybrid authorization 4 and small official FP32 coverage,
+ownership, cancellation, graph and reuse acceptance pass. Eleven disabled-mode
+cases preserve evidence/counts/routing/cache behavior. No source-coordinate or
+budget violations in tested development/exposed packages; local settings untouched.
+
+[Implementation/negative result](STAGE3C2_IMPLEMENTATION.md) records the exact
+metrics, rejected sources, exposed regressions and unfamiliar-input commands.
+External stage3c2 artifacts contain snapshots, traces, final-ledger.json and
+stage3c2-changes.patch. Next: user review of the tooling/report checkpoint, or
+externally authored unfamiliar questions against the frozen retained policy.
+Further allocation experiments require separate scope; no quality promotion.
+
+## Active work — Stage 3C.1 quality recovery (2026-12-12, uncommitted partial checkpoint)
+
+Git verified `feat/hybrid-graph-rag` at committed Stage 3C `23f70a7`; initial
+project tree unchanged except unrelated local settings. Prior sections are
+historical. Approved scope: [quality recovery](specs/embeddings-stage3c1.md).
+Policy deep / dependency / impact / no delegation. No commit/push, dependency,
+migration, provider ownership, answer-cache or deployment changes authorized.
+
+Diagnostic-only baseline and source archive are preserved outside Git in this
+chat's `stage3c1` artifact directory. Eighteen new agent-authored development
+questions span four verified corpora. Exact-input compatible official reference
+vectors were reused; only missing units (27 Anatomy occurrences, not full Anatomy)
+and other small-corpus inputs/queries were embedded locally. New opt-in metadata
+traces record candidate survival without raw production source/question logging.
+
+Implemented explicit fusion rank, verified semantic cores/core-first allocation,
+syntax-aware exact anchors and development-selected equal RRF k=10. Corrected
+leading-blank truncation coordinates and the single-window evidence cap. Opt-in
+metadata traces follow actual final coverage evidence. No repository-specific
+ranking rules or label inputs enter serving.
+
+Selected P on eighteen development questions, then froze source hashes before
+authoring twenty-four fresh agent-authored held-back questions. They are not an
+external independent/blind benchmark. Fresh Anatomy span recall 12.5% → 43.75%,
+complete coverage 12.5% → 25%, still below semantic-only 62.5% / lexical 56.25%.
+Smaller fresh corpora do not regress. Exposed 70-question Anatomy span recall
+regresses 18.75% → 6.25%. **Broad quality acceptance is rejected.** Single-core
+selection after occurrence merging and coverage/budget competition remain unresolved.
+
+After that freeze, real acceptance found omitted packaging/enriched API appendix
+costs. The invariant correction changes retrieval.ts after the original hash freeze;
+ranking was not retuned. Frozen and final accounting replays are retained separately.
+Actual final evidence now passes source-coordinate and total-budget assertions.
+The actual small p-limit hybrid span result is .5833, not the invalid over-cap 1.0.
+
+Final typecheck, lint (zero errors / 53 warnings), full suite including six new
+focused regressions, 330 budget checks, build and 13 trace-isolation checks pass.
+SQL lifecycle/security 15 + recovery 4 + hybrid authorization 4 pass. Actual SQL/
+FP32 coverage, index/reuse, graph, cancellation, concurrency and ownership checks
+pass. Eleven disabled-mode cases preserve evidence/counts/routing/cache behavior.
+The new offline labels initially leaked into two build traces; narrow supported
+exclusions and a red/green isolation check fix this confirmed packaging defect.
+
+[Full report](STAGE3C1_IMPLEMENTATION.md) records metrics, experiments, source
+provenance, red/green evidence and remaining quality limits. External stage3c1
+artifacts contain final-ledger.json and stage3c1-changes.patch. Local settings
+are untouched; no commit/push/dependency/migration occurred. Next: user review
+of this explicitly partial checkpoint. Further occurrence/allocation quality work
+needs a new approved development split and independently authored evaluation.
+Hosted/live Q&A and general quality promotion remain unaccepted.
+
+## Historical work — Stage 3C hybrid retrieval (committed as 23f70a7)
+
+Git reverified: `feat/hybrid-graph-rag` at committed Stage 3B **f2916ca**.
+The prior Stage 3B section's uncommitted statement is superseded by this verified
+commit. Earlier sections below are historical. The initial tree contained only
+unrelated `.claude/settings.local.json`; it remains preserved. No commit/push,
+dependency installation, paid API call, model publication or remote migration.
+
+Implemented explicit default-disabled semantic discovery in the existing Q&A,
+coverage and TargetWindow path: equal RRF, exact-anchor protection, physical source
+admission and existing graph expansion. Request-local reuse includes failures.
+Enabled general answer caches are bypassed; factual caches and disabled behavior
+remain. Local ownership is bounded and gated to one host/shared absolute exclusive
+lock; indexing contention falls back. Remote inference rechecks project/provider
+permission with no HTTP retry. Policy: deep / dependency / impact / no delegation.
+
+Typecheck, all 58 test commands, budgets 330/330 and build pass; lint has zero
+errors / 55 existing warnings. Existing SQL lifecycle/security 15/15 + recovery 4/4
+and new hybrid authorization 4/4 pass. Real FP32/pgvector p-limit acceptance covers
+source admission, graph traversal, identical reimport (zero new/15 reused), turnover,
+four concurrent queries, cancellation/recovery and native resource ownership.
+Thirteen build traces contain zero optional model/runtime assets. Eleven disabled
+benchmark cases preserve evidence/query/provider/cache behavior.
+
+Seventy-question frozen-rank and 22-question reference-vector comparisons are
+separate from real DB/model acceptance. Smaller repositories gain span coverage;
+**Anatomy held-out hybrid span recall remains zero** under matched caps. No broad
+quality promotion or live/production semantic Q&A claim. Stage 2B's cold caveat,
+hosted PostgREST/Clerk, API and live generation acceptance remain unresolved.
+[Full report](STAGE3C_IMPLEMENTATION.md), [spec](specs/embeddings-stage3c.md).
+
+Next: user review/commit decision for the local engineering checkpoint. Quality
+promotion needs a new development split/Stage 3D scope; no automatic commit/push.
+Every modified implementation/test/setup/documentation file belongs to Stage 3C.
+Baseline/evidence: this chat's external `stage3c` artifact directory, as linked in
+the report. Invalidated intermediate adapter/scoring runs are retained and identified.
+
+## Active work — Stage 3B persistent indexing (2026-12-12)
+
+Git reverified: `feat/hybrid-graph-rag` at **e357004**, committed Stage 3A.3.
+The earlier sections below are historical, including their commit/next-task
+statements. Stage 3B is applied but uncommitted; the unrelated untracked
+`.claude/settings.local.json` is preserved. No commit/push/publication, production
+migration, new dependency or production semantic Q&A integration occurred.
+
+Implemented private pgvector storage, publication-bound index/jobs, exact input
+reuse within an organization/project, fenced leases and bounded retries, durable
+file manifests/progress, optional post-seal enqueue, an explicit one-job worker,
+operator-controlled remote scopes, authenticated status/exact candidates and
+bounded retention/GC. It reuses existing physical validation, verified source,
+canonical IR/SemanticFacts, chunking, preparation and provider/batching contracts.
+Policy: deep / dependency / impact / no delegation.
+
+Real isolated SQL acceptance: 34 clean migrations, 15 lifecycle/security checks
+and four additional in-flight cancellation/retry/manifest/resource-recovery
+checks passed. Missing-extension rollback and populated baseline upgrade passed.
+The baseline's attestation FKs blocked sealed owner deletion; the narrow cascade/
+deferred-reference correction preserves authoritative row values and fixes it.
+Real FP32 CLI acceptance on p-limit: initial 15 inputs, identical reimport zero
+new/15 reused, small edit one new/15 reused, rename zero new/16 reused; added and
+deleted file cases also pass. Eight thousand six hundred synthetic stored vectors
+measure exact cosine p50/p95 19.76/20.99 ms and 41,123,840 actual relation bytes.
+
+Final checks after the last code change: typecheck PASS; lint 0 errors / 55 existing
+warnings; all 56 main commands (55 embedding and nine indexing service tests) PASS;
+budgets 330/330; build PASS with three existing tracing warnings. Performance /
+routing / held-out hardening pass 15/15, 15/15 and 8/8. All 11 benchmark cases keep
+baseline evidence/DB/provider/route/cache behavior. Packaging review found optional
+weights in two Next traces; shared metadata-only settings corrected that import
+graph. Red/green trace evidence now shows 13 traces with zero optional assets.
+The enqueue's five-second deadline passes an actual stalled-transport regression.
+
+Evidence/baseline: `C:/Users/thorfinn/.codex/visualizations/2026/12/10/01a2602f-0b93-7ef2-80aa-4be951bce38f/stage3b`.
+The external diff is under its sibling `temp-diffs/stage-3b-changes.patch`.
+Full scope, deployment commands and limits: [Stage 3B report](STAGE3B_IMPLEMENTATION.md).
+Ready for user review/commit as a local Stage 3B checkpoint. Next: user review;
+Stage 3C requires separate authorization. No automatic commit or push. Hosted worker,
+live API/PostgREST/Clerk and SSR responsiveness acceptance remain unverified;
+Stage 2B's cold-latency caveat remains unresolved.
+
+## Active work — Stage 3A.3 offline efficiency (2026-12-11, verified)
+
+Git reverified: `feat/hybrid-graph-rag` at committed Stage 3A.2 `b6fc0be`.
+Only unrelated `.claude/settings.local.json` was initially untracked; preserved.
+The committed source snapshot and measurements live outside Git in the stage
+artifact folder. No commit, push, publication, database or dependency change.
+
+Implemented numeric profiling, exact-source unit/identity sidecars, bounded
+length scheduling, supplied-vector offline reuse and a generic 70-question
+source-span evaluator across Anatomy, Express, Got and p-limit. Corrected child
+env-file/preload inheritance, missing sparse vector rows and an offline mock's
+edge-focus predicate. No application/ingestion/Q&A integration. Policy: deep /
+dependency / impact / no delegation.
+
+Baseline suite: 55 commands, embedding tests 32/32. Final: typecheck PASS; lint
+0 errors / 55 existing warnings; all 55 main commands, embedding tests 55/55;
+budgets 330/330; build PASS (three existing tracing warnings); routing/hardening
+15/15 and 8/8. Actual current-code FP32 acceptance passes on Windows x64 and
+Linux/glibc x64 with no network and a read-only model. Thirteen build traces
+contain no optional model/runtime files. Disabled-mode evidence/DB/provider
+counts match baseline; Stage 2B's cold timing caveat remains unresolved.
+
+Length sorting preserves 70/70 FP32 top-ten rankings and saves about 10–24% in
+matched corpus runs. Conservative grouping saves too few units to adopt by
+default. Actual full committed-source indexing: 387 files, 3,949,920 bytes,
+9,162 chunks / 8,600 inputs, 21.51 minutes at four threads/batch two, peak child
+1.03 GiB. The 10–15 minute target is not met. Older 8,074-chunk statistics came
+from a different snapshot; existing semantic budget sampling changes partitions
+in unchanged files when files are added. Parser/chunker policy is unchanged.
+
+Official-derived INT8 is rejected for numerical/batch instability, remains
+blocked and is not selectable. A DirectML device-one experiment passes six
+reference groups and samples 12.93 inputs/s, but full retrieval/lifecycle GPU
+acceptance is pending; CPU remains primary. Controlled server work stays
+responsive; shared-worker embedding queries wait one document batch. SSR `/`
+still times out before inference; live authenticated Q&A remains unmeasured.
+
+Full [report](STAGE3A3_IMPLEMENTATION.md), [ownership contract](EMBEDDINGS_OWNERSHIP.md)
+and [manual publication steps](EMBEDDINGS_DISTRIBUTION.md). Evidence and baseline:
+`C:/Users/thorfinn/.codex/visualizations/2026/12/10/01a2602f-0b93-7ef2-80aa-4be951bce38f/stage3a3`.
+Stage-only diff is exported outside Git. Next: user review/commit decision for
+this offline checkpoint. Stage 3B persistence/production retrieval, optimized
+model promotion, broader human labels and SSR/authenticated acceptance require
+separate work/authorization. Prior sections below describe historical stages.
+
+## Active work — Stage 3A.2 official FP32 local inference (2026-12-11)
+
+Git verified: `feat/hybrid-graph-rag` at `b3cd801`, the committed Stage 3A.1
+foundation. The workspace initially selected old `main` at `17d49f4`; switched
+to the existing correct branch before changes. The full baseline was copied
+outside Git. `.claude/settings.local.json` remains unrelated/unmodified.
+No staging, commit, push, publication or external account creation occurred.
+Earlier active sections below are historical.
+
+Implemented working optional official CodeRankEmbed FP32: pinned reviewed
+upstream source/weights/tokenizer, reproducible opset-17 export, strict reference
+and actual Node parity, lazy crash-contained CPU child process, exact-token cap,
+cancellation/recovery/shutdown, atomic offline bundle import and explicit optional
+runtime installation. Root app dependencies/lock, default Docker/Compose and live
+Q&A/ingestion/planner/retrieval/caches remain byte-unchanged. No persistent vector
+index, fusion, new parser/language or production semantic retrieval exists.
+
+Source revision `3c4b60807d71f79b43f3c4363786d9493691f8b1`; reproduced graph SHA
+`83c6af49fe1e5bbc1ea25a6897a7d6485e8af14b884510415318d721e81dfe9d`.
+CLS output 768, no added normalization, cap 1,024 model tokens including query
+instruction/specials. Node/reference max error 0.0000095367, exact tokenizer
+parity and 22/22 identical offline top-10 rankings. The initially attempted native
+worker-thread cancellation crashed Node on Windows; child-process containment
+corrects that failure, with real cancellation/recovery subsequently passing.
+
+Final local default: two threads, batch two (max four), one active request,
+bounded pending queue. Short-query p50/p95 about 28.23/29.56 ms; cold session
+request about 1.43 s; idle child about 624.6 MiB; peak at batch two / 1,024 tokens
+about 1.43 GiB versus batch-four 2.25 GiB with little throughput gain. Measured
+runtime files 260,043,373 bytes; six model files 548,599,343 bytes. Optional runtime
+audit is clean after patching its installer archive helper. No weights/native
+packages appear in the eleven inspected ordinary build traces.
+
+Realistic chunks cover all eligible source bytes: Anatomy 381 files / 3,921,912
+bytes / 8,074 chunks; pinned Express 142 / 538,295 / 1,559; Got 68 / 467,271 /
+1,058. No chunk-policy change. Offline retrieval uses 165 Anatomy runtime files /
+2,565 non-whitespace chunks, separate frozen dev/held-out labels. Positive
+held-out labeled Recall@10: lexical/graph 0.30, reference/Node 0.55; MRR 0.2644
+vs 0.6045. Labels/budgets/corpus limits are explicit, not production answer-quality
+evidence. Native corpus embedding took 13.89 minutes at two threads/batch four.
+
+Final gates: typecheck PASS; lint PASS (0 errors / 55 existing warnings); main
+tests PASS all 55 commands, embeddings 32/32; budgets PASS 330/330; build PASS
+(3 existing tracing warnings). Independent routing/hardening 15/15 and 8/8 pass.
+Disabled-mode benchmark evidence/pass/query/provider counts match `b3cd801`;
+factual queries retain zero generation calls. Earlier Stage 2B cold caveat remains
+unresolved. Windows x64 and Linux/glibc x64 Docker real acceptance passes with
+network disabled, read-only model, two CPUs and 3 GiB. Static application traffic
+remains responsive under inference; SSR `/` timed out before inference, so SSR/
+authenticated-Q&A impact is unverified and not attributed to embeddings.
+
+Policy: deep / dependency / impact / no delegation. Full evidence:
+[Stage 3A.2 report](STAGE3A2_IMPLEMENTATION.md),
+[setup/export/distribution guide](EMBEDDINGS_LOCAL.md),
+[spec](specs/embeddings-stage3a2.md). Stage diff is exported outside Git.
+Next: user review/commit decision for a working local FP32 developer checkpoint.
+The verified artifact package is prepared locally but not externally published;
+one-command downloadable collaborator setup awaits manual publication/review.
+API live acceptance lacks separate credentials/authorization; macOS/ARM/musl,
+SSR/authenticated-Q&A impact and broader semantic indexing remain unverified.
+No full downloadable/production-RAG completion is claimed. Stage 3B persistence/
+indexing/fusion/live ingestion requires its own approval.
+
+## Active work — Stage 3A gated embedding foundations (2026-12-10)
+
+Verified Git baseline: `perf/qa-optimization` at `196acda` (Stage 2/2B committed).
+Only `.claude/settings.local.json` was untracked initially; preserved. The full
+tracked baseline was copied outside Git before edits. Earlier active sections
+below are historical. No commit/push or dependency installation was performed.
+
+Implemented standalone structural chunking over validated canonical IR/semantic
+sites and exact verified source bytes, a default-disabled bounded embedding
+contract, explicit-authorized OpenAI-compatible/Voyage adapter, candidate model
+manifest and atomic integrity-gated setup. No live ingestion/Q&A/parser/schema/
+grammar change. API keys, weights and source transfer are not automatically used.
+Held-out provenance remains historical without a permanent whole-planner hash
+assertion; evaluation imports now consistently use the selected checkout.
+
+Local activation is BLOCKED: community CodeRankEmbed INT8 describes mean/L2,
+where upstream uses CLS and has no Normalize module in its published pipeline.
+Export/mask/tokenizer parity, native worker/runtime and real quality/resources
+are not verified. The candidate includes a 273,693,696-byte external weight shard;
+setup fails before download. No working local inference or semantic improvement
+is claimed. See [implementation report](STAGE3A_IMPLEMENTATION.md) and
+[contributor/deployment guide](EMBEDDINGS_FOUNDATIONS.md).
+
+Final validation after implementation: typecheck PASS; lint PASS (0 errors,
+55 existing warnings); main tests PASS all 55 commands, including 25/25 new
+foundation tests; budgets PASS 330/330; build PASS with 3 existing tracing warnings.
+Baseline routing/hardening/performance checks PASS 15/8/15; loader guard confirms
+119 selected-checkout implementation modules without current-checkout leakage.
+Routing and general performance benchmarks: evidence/pass/query/provider counts
+unchanged, factual questions retain zero generation calls. Stage 2B's separate
+cold-latency caveat remains unresolved. Small source files appear in two existing
+broad filesystem traces but are absent from executable embedding imports/bundles.
+
+Chunk benchmarks: 14 fixtures, 65 files, 12,107 bytes fully covered; 309 chunks
+(154 declaration fragments, 155 windows), max 397 bytes. Final 384-target run:
+45.56 ms snapshot validation, 52.87 ms chunk generation, 109 ms sampled CPU,
+146.14 MiB maximum process RSS including parser/TypeScript. Small fixtures do
+not establish optimal token sizing or production memory/inference performance.
+
+Policy: deep planning / dependency context / impact verification / no delegation.
+Spec: [Stage 3A](specs/embeddings-stage3a.md). Scope and test evidence are recorded;
+stage diff is exported outside Git, excluding unrelated settings. Next: user
+review of gated foundations; resolve/approve reproducible local model conversion
+and native acceptance before claiming local support. Stage 3B persistence/indexing,
+rank fusion and production semantic retrieval remain unimplemented and require
+separate approval. No functional/test blocker in the implemented gated subset.
+
+## Active work — Stage 2B routing hardening (2026-12-10)
+
+Git verified: `perf/qa-optimization` at `7d7eff0`; Stage 2 was already present
+as uncommitted changes, not a clean checkout. The full Stage 2 working tree was
+preserved outside Git before this iteration. User authorized focused hardening,
+held-out tests and RAG extension documentation; no commit/push. Preserve
+`.claude/settings.local.json`. Older active sections below are historical.
+
+Confirmed and corrected: transient lookup failures could suppress deterministic
+recovery through an early model hit; a fixed note implied grounded incompleteness;
+fresh indexed completion lacked the final caller check; and valid citation
+coordinates alone could render source-inconsistent symbol/import/route claims.
+Reuse of native IR names/scopes plus source anchors tightens evidence. Existing
+producer semantics, hash/line/citation/publication/RLS checks remain mandatory;
+no new parser, grammar expansion, dependency or semantic retrieval is added.
+Global import-completeness checks remain conservative because no safe scoped
+omission proof exists in the serving projection. Four regression groups fail
+against the preserved Stage 2 snapshot and pass after correction.
+
+Held-out set: 38 post-design questions; 6 verified indexed answers, 32 reaching
+general retrieval, 0 incorrect fast paths. All 29 unrecognized questions reach
+general retrieval, including all 6 evaluator-labeled unrelated questions. Coverage
+6/38 (15.8%) is separate from incorrect routing (0/38). Grammar LF SHA-256
+remains `35117081d006bc3e232c95befa09dfbaa135eb93151d60f0835067f009475ac5`.
+No unfamiliarity/retrieval miss is treated as an unrelatedness classifier.
+Read failures, source eligibility, missing facts, insufficient retrieved evidence
+and provider errors retain separate paths/telemetry.
+
+Final checks after the last code/test change: `pnpm typecheck` PASS;
+`pnpm lint` PASS (0 errors / 55 existing warnings); `pnpm test` PASS all
+54 commands, including Stage 2B 8/8, Stage 2 15/15, Stage 1B 15/15 and
+fixtures 14/14; `pnpm test:budget` PASS 330/330; `pnpm build` PASS with
+3 existing parser filesystem tracing warnings. No remaining test regression.
+
+Both existing five-sample benchmark comparisons pass evidence/pass invariants
+against the preserved Stage 2 tree. Database/provider counts are unchanged;
+the routing workload still makes 3 provider calls (Stage 1B made 6). An idle,
+counterbalanced general-Q&A control records cold 181.43 → 199.31 ms, repeat
+17.02 → 17.46, warm distinct 60.03 → 62.49 and complex 67.44 → 75.31.
+The cold increase is concentrated in the local generation span (40.46 → 61.03
+ms); its cause is not fully diagnosed and no live performance/SLA claim is made.
+The factual symbol/file/provider savings remain; see the full review for all
+timings rather than assuming every request became faster.
+
+Policy: deep planning / dependency context / impact verification / no delegation.
+Contract/review: [Stage 2B spec](specs/qa-stage2b.md),
+[hardening evidence](QA_STAGE2B_HARDENING.md). Future semantic integration is
+documentation only: [Hybrid Graph RAG seams](HYBRID_GRAPH_RAG_EXTENSION_POINTS.md).
+No live provider, hosted DB, real-user browser or additional-language parsing
+acceptance was performed. Final step: user review/commit decision; no functional
+blocker remains, with the documented cold-benchmark caveat. Stage 2B-only and
+combined Stage 2 diff snapshots are exported outside Git, preserving the prior
+Stage 2 snapshot and excluding unrelated local settings.
+
+## Active work — Q&A Stage 2 structured routing (2026-12-10)
+
+Verified branch/HEAD: `perf/qa-optimization` at `7d7eff0` (Stage 1B committed).
+Tracked tree was clean at start; preserve `.claude/settings.local.json`.
+The attached request authorizes Stage 2 implementation, tests and controlled
+comparison. No commit/push is authorized. Earlier active sections are historical.
+
+Implemented narrow anchored forms in the existing planner and a generic IR-fact
+renderer: exact symbols, positive file locations, indexed direct/reverse imports,
+declared dependency ranges, HTTP routes and resolved indexed entry points.
+Only unique/complete applicable indexed facts and authorized verified stored
+source can produce a fast answer. Ambiguity, incomplete/unsupported facts,
+unverifiable citations and oversized lists fall back to existing grounded Q&A.
+Resolved/installed dependency versions remain unsupported because no lockfile
+evidence is indexed; fallback explicitly says declarations do not prove them.
+
+Source/algorithm-separated bounded early caching preserves existing caller,
+tenant, publication, annotation and evidence fences. Hashes, parser line counts,
+preview bounds and shared citation validation precede return/cache admission.
+No fake streamed deltas, inferred/transitive edges, negative absence claims,
+coverage scores or new language/parser support. Generic retrieval budgets and
+targeted passes remain unchanged. No schema/dependency/agent change.
+
+Policy: deep planning / dependency context / impact verification / no delegation.
+Contract and evidence: [Stage 2 spec](specs/qa-stage2.md),
+[routing/performance report](QA_STAGE2_ROUTING.md). Five-sample mixed-workload
+medians (ms, Stage 1B → 2): symbol 148.35 → 33.70, file 67.84 → 22.24,
+qualified symbol 53.23 → 18.12; corresponding mock DB operations 55 → 13,
+43 → 13, 35 → 12. Workload provider calls fall 6 → 3. Identical repeats are
+about unchanged. The first explanation after facts is colder/slower; equivalent
+explanation controls retain identical query counts/evidence/passes, with about
+8 ms cold overhead and close warm timings. These are synthetic local results,
+not a production speedup or SLA claim.
+
+Golden/consumer decisions: 36/36 expected; 12/12 deterministic answers correct
+with zero provider calls; zero incorrect fast paths. Coverage 12/36 (33.3%)
+on these selected fixtures, not a population estimate. New 15-check suite
+covers facts, ambiguity, unsupported relationships/versions, source/citation
+integrity, cache poisoning/source identity, callers/tenants, publication/eligibility,
+NDJSON, cancellation and future language-neutral consumer records. The new
+service regression fails against an isolated unchanged Stage 1B archive.
+
+Final verification after the last code/test change: `pnpm typecheck` PASS;
+`pnpm lint` PASS (0 errors / 55 existing warnings); `pnpm test` PASS all
+53 commands, including Stage 2 15/15, Stage 1B 15/15 and fixtures 14/14;
+`pnpm test:budget` PASS 330/330; `pnpm build` PASS with 3 existing parser
+filesystem tracing warnings. No remaining test regression. No live provider,
+hosted DB, real-user browser or new-language parsing acceptance claimed.
+Documentation verification resolves 387 relative links across 53 Markdown
+files; diff whitespace checks pass.
+
+Changed files and limitations are listed in the report. Every code change
+is verified; no unrelated file was altered. Next task: user review and decision
+whether to authorize a commit. No remaining scoped implementation blocker.
+
+## Active work — Stage 1B Q&A caching (2026-12-10)
+
+Verified branch: `perf/qa-optimization` at `180c5d4` (Stage 1A committed), tracked tree clean
+at start. Preserve untracked `.claude/settings.local.json`. User authorized the
+attached Stage 1B implementation, controlled measurements and validation; no
+commit or push. Older active-task sections below are historical.
+
+Implemented bounded caller/tenant/publication/configuration/exact-question
+early answers after authenticated serving/annotation validation; hits recheck
+serving inputs, eligibility, evidence and citations before returning. Failed
+invariants fall back to normal retrieval. Legacy analyses remain on the normal
+path. The existing evidence cache now preserves exact question casing, with a
+new discriminator invalidating lossy keys. Managed concept construction is
+bounded, fresh-role-gated, caller-scoped and coalesced; failed flights recover.
+Within requests, verified duplicate source windows and enriched symbol reads
+are reused. No depth/budget reduction, schema/dependency/IR/parser change.
+
+Policy: deep planning / dependency context / impact verification / no delegation.
+Spec and full evidence: [Stage 1B](specs/qa-stage1b.md),
+[performance report](QA_STAGE1B_PERFORMANCE.md). Controlled five-sample median
+latencies (Stage 1A → 1B, ms): cold 222.22 → 180.78; identical repeat
+97.10 → 16.96; warm distinct 83.09 → 66.58; complex 84.45 → 72.54.
+Mock DB operation counts: 81 → 55, 74 → 12, 48 → 37, 53 → 42 respectively.
+Ordered evidence paths and targeted-pass counts agree. These are local mocks,
+not live provider/database or large-publication performance claims.
+
+Final verification after the last code change: `pnpm typecheck` passes;
+`pnpm lint` passes (0 errors / 55 existing warnings); `pnpm test` passes all
+52 chained commands, including 15 dedicated Stage 1B checks and 14/14 parser
+fixtures; `pnpm test:budget` passes 330/330; `pnpm build` passes with the same
+3 parser filesystem tracing warnings. Exact-question test
+fails against isolated Stage 1A (`model=1`, lowercased question served as a hit)
+and passes after the change. The isolated baseline test was restored afterward.
+Final link verification resolves 365 relative links across 51 Markdown files;
+diff whitespace checks pass. Git branch/HEAD were rechecked after verification;
+the initial baseline prose's `main` label was corrected to the real branch.
+
+Remaining limits: early answers still pay serving reconstruction and a second
+serving/annotation check; content digests cost CPU. Caches are per process;
+concurrent generation stays independent to preserve stream cancellation.
+Read the report for security boundaries and modified files. No live browser,
+provider, hosted DB integration or production speedup is claimed.
+Next task: user review and commit decision. No remaining scoped blocker.
+
+## Active work — Stage 1 Q&A patch review (2026-12-10)
+
+Verified Git: `main` at `17d49f4` (landing-page PR merged); seven Stage 1
+files were modified when this review started. The older active branch/task
+entries below are historical. Current authorization is review, the fixture
+portability correction, necessary Stage 1 correctness fixes and validation.
+No commit or push is authorized. Preserve `.claude/settings.local.json`.
+
+Review found and fixed one introduced bug: optional symbol/route query errors
+were retained as successful empty snapshot results, starving later passes.
+Failed loads now remain retryable; successful empty tables remain reusable.
+The new recovery regression failed before the correction and passes after it.
+Snapshots stay request-local, bound to the caller DB client, analysis and pin.
+Parallel query failures still propagate; provider deadlines cover generation
+(including the entire stream), not database preparation or verification.
+Other AI tasks keep their retry policy. No new answer cache, retrieval system,
+schema, dependency or language support was introduced.
+
+Fixture failures were Windows CRLF conversion, reproduced on unmodified HEAD:
+12 pass / 2 fail. LF reproduces every expected byte count and SHA-256 in both
+fixtures. `.gitattributes` now pins all fixture `repo` inputs to LF; existing
+CRLF files in those two directories were normalized without changing any
+expected.json or integrity check. Raw source bytes match HEAD after LF
+normalization; Git may still list checkout-only fixture changes until its
+index stat cache is refreshed. Nothing was staged to hide that state.
+
+Verification: all four requested commands pass; lint 0 errors / 55 warnings;
+budgets 330/330; fixtures 14/14; full `pnpm test` executes all 51 commands.
+Independent provider 35/35, retrieval 130/130, retrieval-loop 291/291,
+publication Q&A 11/11, streaming script (including deadline/cancel cases) pass.
+The unmodified HEAD suite also passes with canonical LF inputs. No remaining
+introduced test failures. Production build passes after moving review artifacts
+out of `.next` (3 existing parser tracing warnings); the initial build attempt encountered a locked review log in
+Next's cleanup directory. No live model/browser or performance benchmark claimed.
+
+Audit, file list, exact commands and limitations:
+[Stage 1 review](STAGE1_QA_REVIEW.md). Policy: deep planning / dependency
+context / impact verification / no delegation. Current changes: original seven
+patch files, `.gitattributes`, two additional regression scripts, and these
+review/maintenance documents; fixture checkout normalization has no content diff.
+Next task: user reviews this diff and decides whether to authorize a commit.
+No blocker remains for this scoped patch; live latency remains unmeasured.
+Final documentation verification resolves 356 links across 49 Markdown files;
+diff whitespace checks pass.
+
 ## Active work — public landing page (2026-12-08)
 
 Branch: `feature/landing-page`, based on `dd11d49` (live Q&A checkpoint,

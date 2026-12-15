@@ -12,6 +12,9 @@
 import { createHash } from "node:crypto";
 import { answerQuestion, cacheKey, type Cache } from "../lib/ai/tasks.ts";
 import { CitationError } from "../lib/ai/citations.ts";
+import { resolveModelProfile } from "../lib/ai/budget.ts";
+import { resolveBaseUrl } from "../lib/ai/client.ts";
+import { questionEvidenceIdentity } from "../lib/ai/retrieval-model.ts";
 import {
   QUESTION_SYSTEM,
   EXPLAIN_FILE_SYSTEM,
@@ -44,7 +47,7 @@ const TRUST_MESSAGES = [
 
 function run() {
   // ---- Prompt version -----------------------------------------------------
-  check(PROMPT_VERSION === 5, "PROMPT_VERSION is 5 after concise-answer guidance");
+  check(PROMPT_VERSION === 6, "PROMPT_VERSION is 6 after coverage honesty and implementation-vs-test guidance");
   check(QUESTION_SYSTEM.includes("120-200 words") && QUESTION_SYSTEM.includes("Unless the user explicitly requests more detail"),
     "Q&A defaults to concise complete answers while allowing explicitly requested detail");
 
@@ -80,11 +83,14 @@ function run() {
   const input = { system: QUESTION_SYSTEM, body: "Question: x\n<<<\n>>> \n" };
   const key = cacheKey("answer-question", "m", input);
   const digestOf = (version: number) =>
-    createHash("sha256").update(JSON.stringify({ task: "answer-question", version, model: "m", input })).digest("hex");
+    createHash("sha256").update(JSON.stringify({ task: "answer-question", version, model: "m", input,
+      provider: resolveBaseUrl(), profile: resolveModelProfile("m", resolveBaseUrl()),
+      ...(questionEvidenceIdentity("m", "") ? { evidence: questionEvidenceIdentity("m", "") } : {}) })).digest("hex");
   check(key === digestOf(PROMPT_VERSION), "cacheKey digests exactly the recorded inputs incl. PROMPT_VERSION");
   check([2, 3, 4].every(version => key !== digestOf(version)), "earlier prompt versions cannot match the current cache key");
   const explainKey = cacheKey("explain-file", "m", { path: "a.ts", hash: "h" });
-  const explainDigest = createHash("sha256").update(JSON.stringify({ task: "explain-file", version: PROMPT_VERSION, model: "m", input: { path: "a.ts", hash: "h" } })).digest("hex");
+  const explainDigest = createHash("sha256").update(JSON.stringify({ task: "explain-file", version: PROMPT_VERSION, model: "m", input: { path: "a.ts", hash: "h" },
+    provider: resolveBaseUrl(), profile: resolveModelProfile("m", resolveBaseUrl()) })).digest("hex");
   check(explainKey === explainDigest, "explain-file keys carry PROMPT_VERSION too");
 }
 

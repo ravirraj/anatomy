@@ -1,0 +1,29 @@
+{
+  "authorship":"Fresh agent-authored held-back questions, authored after policy freeze; no external or blind independence claim",
+  "questions":[
+    {"id":"anatomy-fresh-01","corpus":"anatomy","q":"What checks stop corrupted bytes or a wrong stored payload length from being accepted?","evidence":[{"path":"lib/content/store.ts","startLine":137,"endLine":143}]},
+    {"id":"anatomy-fresh-02","corpus":"anatomy","q":"How does the question service catch a repository publication changing before its evidence is used?","evidence":[{"path":"lib/analysis/question-publication.ts","startLine":33,"endLine":39},{"path":"lib/analysis/answer-question.ts","startLine":197,"endLine":201}]},
+    {"id":"anatomy-fresh-03","corpus":"anatomy","q":"How is a cached answer too large for the cache rejected and space reclaimed for an admissible entry?","evidence":[{"path":"lib/analysis/qa-cache.ts","startLine":47,"endLine":56}]},
+    {"id":"anatomy-fresh-04","corpus":"anatomy","q":"What makes a recently read answer become the most recently used cache entry?","evidence":[{"path":"lib/analysis/qa-cache.ts","startLine":40,"endLine":45}]},
+    {"id":"anatomy-fresh-05","corpus":"anatomy","q":"Why are relative source references not globally resolved by filename suffix during citation checking?","evidence":[{"path":"lib/ai/citations.ts","startLine":363,"endLine":371}]},
+    {"id":"anatomy-fresh-06","corpus":"anatomy","q":"Which validation rejects reversed source ranges and inconsistent physical line coordinates?","evidence":[{"path":"lib/semantic/coordinates.ts","startLine":7,"endLine":17}]},
+    {"id":"anatomy-fresh-07","corpus":"anatomy","q":"How are parsed symbols separated by owning file before their canonical names are resolved?","evidence":[{"path":"lib/ir/convert.ts","startLine":169,"endLine":178}]},
+    {"id":"anatomy-fresh-08","corpus":"anatomy","q":"Why does an analysis without a managed publication receive no early answer cache identity?","evidence":[{"path":"lib/analysis/qa-cache.ts","startLine":22,"endLine":25}]},
+    {"id":"anatomy-fresh-unknown","corpus":"anatomy","q":"How are Kubernetes pods replaced during a rolling deployment?","evidence":[]},
+    {"id":"p-limit-fresh-01","corpus":"p-limit","q":"How does an execution slot get released even when the invoked asynchronous function rejects?","evidence":[{"path":"index.js","startLine":23,"endLine":33}]},
+    {"id":"p-limit-fresh-02","corpus":"p-limit","q":"How is the asynchronous caller context retained while a new task waits in the queue?","evidence":[{"path":"index.js","startLine":35,"endLine":42}]},
+    {"id":"p-limit-fresh-03","corpus":"p-limit","q":"How can callers observe the number of running tasks separately from the number still waiting?","evidence":[{"path":"index.js","startLine":62,"endLine":67}]},
+    {"id":"p-limit-fresh-04","corpus":"p-limit","q":"What schedules queued work to resume after the concurrency limit is changed?","evidence":[{"path":"index.js","startLine":76,"endLine":86}]},
+    {"id":"p-limit-fresh-unknown","corpus":"p-limit","q":"How are database savepoints restored after a failed transaction?","evidence":[]},
+    {"id":"express-fresh-01","corpus":"express","q":"How does a numeric proxy trust setting restrict the permitted forwarding hop count?","evidence":[{"path":"lib/utils.js","startLine":192,"endLine":203}]},
+    {"id":"express-fresh-02","corpus":"express","q":"How does the simple query parsing option select the query string parser?","evidence":[{"path":"lib/utils.js","startLine":160,"endLine":173}]},
+    {"id":"express-fresh-03","corpus":"express","q":"How is a redirect location encoded before the Location header is written?","evidence":[{"path":"lib/response.js","startLine":799,"endLine":801}]},
+    {"id":"express-fresh-04","corpus":"express","q":"How is the Vary response header extended while allowing method chaining?","evidence":[{"path":"lib/response.js","startLine":867,"endLine":871}]},
+    {"id":"express-fresh-unknown","corpus":"express","q":"How does the built-in video transcoder distribute GPU encoding jobs?","evidence":[]},
+    {"id":"got-fresh-01","corpus":"got","q":"How are malformed URI references in a Link response header rejected?","evidence":[{"path":"source/core/parse-link-header.ts","startLine":4,"endLine":14}]},
+    {"id":"got-fresh-02","corpus":"got","q":"How can all the registered one-time event handlers be detached from their emitters?","evidence":[{"path":"source/core/utils/unhandle.ts","startLine":25,"endLine":35}]},
+    {"id":"got-fresh-03","corpus":"got","q":"Which URL options are forbidden when a combined path has already been supplied?","evidence":[{"path":"source/core/utils/options-to-url.ts","startLine":23,"endLine":35}]},
+    {"id":"got-fresh-04","corpus":"got","q":"How is a body size of zero returned when an outgoing request has no body?","evidence":[{"path":"source/core/utils/get-body-size.ts","startLine":7,"endLine":14}]},
+    {"id":"got-fresh-unknown","corpus":"got","q":"How does the SQL query planner choose a bitmap index scan?","evidence":[]}
+  ]
+}

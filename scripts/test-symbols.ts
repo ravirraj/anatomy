@@ -361,6 +361,109 @@ function symbolsOf(source: string) {
   }
 }
 
+{
+  const found = symbolsOf([
+    "var res = {};",
+    "res.cookie = function (name, val) {",
+    "  function serialize() { return name + '=' + val; }",
+    "  return serialize();",
+    "};",
+    "res['clearCookie'] = (name) => name;",
+    "function App() {}",
+    "App.prototype.handle = function (req, res) {};",
+    "class Box {",
+    "  get size() { return 1; }",
+    "  set size(v) {}",
+    "}",
+    "Object.defineProperty(App.prototype, 'router', {",
+    "  get: function () { return 1; },",
+    "  set: function (v) { this._r = v; },",
+    "});",
+    "Object.defineProperties(res, {",
+    "  headersSent: { get() { return true; } },",
+    "});",
+    "function attachGetter(obj, name, getter) {",
+    "  Object.defineProperty(obj, name, { configurable: true, get: getter });",
+    "}",
+    "attachGetter(res, 'ip', function ip() { return '127.0.0.1'; });",
+    "const dyn = 'x';",
+    "res[dyn] = () => 1;",
+    "Object.defineProperty(res, dyn, { get: () => 2 });",
+    "module.exports = function main() { return 1; };",
+    "exports.helper = () => 2;",
+  ].join("\n"));
+
+  const names = found.map((s) => s.name);
+  const expected = [
+    "res.cookie",
+    "res.cookie.serialize",
+    "res.clearCookie",
+    "App.prototype.handle",
+    "Box.size",
+    "App.prototype.router",
+    "res.headersSent",
+    "res.ip",
+    "module.exports",
+    "exports.helper",
+  ];
+  for (const name of expected) {
+    if (names.includes(name)) pass(`extracted ${name}`);
+    else fail(`missing ${name} in ${JSON.stringify(names)}`);
+  }
+
+  const keys = found.map((s) => `${s.name}:${s.line}`);
+  if (new Set(keys).size === keys.length) {
+    pass("extended declarations keep unique (name, line) identities");
+  } else {
+    fail(`duplicate (name, line) identity: ${JSON.stringify(keys)}`);
+  }
+
+  const cjsMain = found.find((s) => s.name === "module.exports");
+  const cjsHelper = found.find((s) => s.name === "exports.helper");
+  if (cjsMain?.exported && cjsHelper?.exported) {
+    pass("CommonJS exported functions are marked exported");
+  } else {
+    fail(`CommonJS export flags wrong: ${JSON.stringify({ cjsMain, cjsHelper })}`);
+  }
+
+  if (!names.some((n) => n.endsWith(".dyn"))) {
+    pass("dynamic property keys do not invent symbol declarations");
+  } else {
+    fail(`dynamic key leaked into symbols: ${JSON.stringify(names)}`);
+  }
+}
+
+{
+  const found = symbolsOf([
+    "function attachGetter(obj, name, getter) {",
+    "  Object.defineProperty(obj, name, { get: getter });",
+    "}",
+    "function outer() {",
+    "  const attachGetter = (o, k, fn) => fn;",
+    "  attachGetter({}, 'shadowedProp', () => 1);",
+    "}",
+  ].join("\n"));
+  if (!found.some((s) => s.name.endsWith("shadowedProp"))) {
+    pass("shadowed property-definer helper does not invent declarations");
+  } else {
+    fail(`shadowed helper leaked declaration: ${JSON.stringify(found.map((s) => s.name))}`);
+  }
+}
+
+{
+  const found = symbolsOf([
+    "ns.Foo = class {",
+    "  bar() { return 1; }",
+    "};",
+  ].join("\n"));
+  const bar = found.find((s) => s.name === "ns.Foo.bar");
+  if (bar && found.some((s) => s.name === "ns.Foo")) {
+    pass("property-assigned class expression extracts class and member without duplicated chain");
+  } else {
+    fail(`property-assigned class expression failed: ${JSON.stringify(found.map((s) => s.name))}`);
+  }
+}
+
 console.log("");
 for (const line of results) console.log(line);
 const failed = results.filter((r) => r.startsWith("FAIL")).length;

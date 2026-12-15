@@ -1,0 +1,11 @@
+{
+  "authorship": "Agent-authored Stage 3D exploratory questions after the production freeze; not independent blind acceptance",
+  "questions": [
+    {"id":"real-anatomy-language","corpus":"anatomy","q":"I am new to this project and want to add another source language. How does a repository become parsed facts, and where must a real language implementation be added rather than just recognizing its extensions?","categories":["onboarding","architecture","feature implementation","cross-file flow","implementation limitations"]},
+    {"id":"real-anatomy-authority","corpus":"anatomy","q":"If I change organizations or an analysis is replaced while an answer is being generated, what prevents the answer from using another tenant's files or stale source? Which database and publication checks enforce that?","categories":["authentication","authorization","database interactions","state management","multi-file evidence"]},
+    {"id":"real-anatomy-interruption","corpus":"anatomy","q":"What happens to the displayed answer and its cache entry if generation fails halfway through, the connection closes early, or I cancel the request? How does the system distinguish provisional text from a completed answer?","categories":["error propagation","recovery","state management","lifecycle"]},
+    {"id":"real-anatomy-custom-model","corpus":"anatomy","q":"I want to run this with a different hosted model. Can I just change the model name and expect it to work, or do I need to configure input and output limits? Explain the fallback behavior and what the source cannot establish about deployment.","categories":["configuration","deployment","ambiguous questions","implementation limitations"]},
+    {"id":"real-p-limit-durability","corpus":"p-limit","q":"Can I use this limiter as a durable job queue with cancellation, or is it only in-memory concurrency control? How would a task rejection affect work that is still waiting?","categories":["concurrency","lifecycle","nonexistent features","error recovery","ambiguity"]},
+    {"id":"real-p-limit-factual","corpus":"p-limit","q":"Where is pLimit defined?","kind":"factual-control","categories":["deterministic factual routing"]}
+  ]
+}

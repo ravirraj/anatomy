@@ -3,6 +3,13 @@
 Reproducible setup, the commands that exist, and how to extend each part of
 the system.
 
+Docker development reads `.env.docker.local`, separately from native Next's
+`.env.local`. Budget values must also be wired into Compose's service environment.
+Recreate the app after environment changes; restarting retains its old values.
+The image copies source, so source/config changes need rebuilding too. See
+[runtime recovery](RUNTIME_RECOVERY.md) for app-only recovery, effective R3 values,
+development origins and the unresolved provider generation stall.
+
 For the accepted small-repository workflow, use the
 [Local MVP v1 runbook](LOCAL_MVP_V1.md). It covers local-only migrations,
 validator setup and the browser smoke test.

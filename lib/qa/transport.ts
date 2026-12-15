@@ -4,20 +4,48 @@ import type { QAEvent, QAObserver } from "./progress.ts";
 type Ask = (analysisId: string, question: string, publicationId: string | null,
   observer: QAObserver & { onDelta: (text: string) => void }) => Promise<QAResult>;
 
+function isValidOrigin(request: Request): boolean {
+  const origin = request.headers.get("origin");
+  if (!origin) return false;
+  let source: URL;
+  try {
+    source = new URL(origin);
+  } catch {
+    return false;
+  }
+  if (source.origin !== origin || source.username || source.password) return false;
+  if (source.protocol !== "http:" && source.protocol !== "https:") return false;
+
+  // Prefer an explicitly configured trusted application origin when provided.
+  const configuredOrigin = process.env.ANATOMY_APP_ORIGIN?.trim() || process.env.APP_ORIGIN?.trim();
+  if (configuredOrigin) {
+    try {
+      const trusted = new URL(configuredOrigin);
+      if (trusted.origin === configuredOrigin && source.origin === trusted.origin) return true;
+    } catch {}
+  }
+
+  // Next can construct request.url with its bind address (0.0.0.0 in Docker).
+  // Only honor X-Forwarded-Proto/Host when the operator explicitly opts in via
+  // ANATOMY_TRUSTED_PROXY=true for a TLS-terminating reverse proxy.
+  const destination = new URL(request.url);
+  if (process.env.ANATOMY_TRUSTED_PROXY === "true") {
+    const fwdProto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase();
+    const fwdHost = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
+    const expectedProto = fwdProto === "http" || fwdProto === "https" ? `${fwdProto}:` : destination.protocol;
+    const expectedHost = fwdHost && /^[a-zA-Z0-9.-]+(:\d{1,5})?$/.test(fwdHost)
+      ? fwdHost
+      : (request.headers.get("host") ?? destination.host);
+    if (source.protocol === expectedProto && source.host === expectedHost) return true;
+  }
+
+  return source.protocol === destination.protocol &&
+    source.host === (request.headers.get("host") ?? destination.host);
+}
+
 /** Auth is supplied by the route; ordinary authenticated DB/RLS reads stay in Ask. */
 export async function questionResponse(request: Request, analysisId: string, authorize: () => Promise<boolean>, ask: Ask): Promise<Response> {
-  const origin = request.headers.get("origin");
-  // Next can construct request.url with its bind address (0.0.0.0 in Docker).
-  // The browser's Host header identifies the public destination, as it does
-  // for the existing server-action origin check. Do not trust forwarded-host.
-  const destination = new URL(request.url);
-  let validOrigin = false;
-  try {
-    const source = new URL(origin ?? "");
-    validOrigin = source.origin === origin && source.protocol === destination.protocol &&
-      source.host === (request.headers.get("host") ?? destination.host);
-  } catch {}
-  if (!validOrigin) return new Response("Invalid origin", { status: 403 });
+  if (!isValidOrigin(request)) return new Response("Invalid origin", { status: 403 });
   if (!request.headers.get("content-type")?.startsWith("application/json")) return new Response("Expected JSON", { status: 415 });
   if (!await authorize()) return new Response("Sign in required", { status: 401 });
   if (!/^[a-zA-Z0-9-]{1,100}$/.test(analysisId)) return new Response("Invalid analysis", { status: 400 });

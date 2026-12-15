@@ -11,6 +11,7 @@ services:
       SUPABASE_SERVICES_HOSTNAME: 127.0.0.1
       API_PORT: ${ANATOMY_SUPABASE_PORT:-55421}
       DATABASE_PORT: ${ANATOMY_DATABASE_PORT:-55422}
+      ANATOMY_PUBLICATION_VALIDATOR_PASSWORD: "${ANATOMY_PUBLICATION_VALIDATOR_PASSWORD:-}"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - runtime:/runtime
@@ -37,10 +38,27 @@ services:
       AI_MODEL_QUESTION: ${AI_MODEL_QUESTION:-gemini-3.5-flash}
       AI_CONTEXT_WINDOW_TOKENS: "${AI_CONTEXT_WINDOW_TOKENS:-}"
       AI_MAX_OUTPUT_TOKENS: "${AI_MAX_OUTPUT_TOKENS:-}"
+      AI_EVIDENCE_TARGET_TOKENS: "${AI_EVIDENCE_TARGET_TOKENS:-}"
+      EMBEDDING_QUERY_ENABLED: "${EMBEDDING_QUERY_ENABLED:-false}"
+      EMBEDDING_MODE: "${EMBEDDING_MODE:-disabled}"
+      EMBEDDING_MODEL: "${EMBEDDING_MODEL:-}"
+      EMBEDDING_MODEL_DIR: "${EMBEDDING_MODEL_DIR:-/app/.cache/anatomy-embeddings}"
+      EMBEDDING_RUNTIME_DIR: "${EMBEDDING_RUNTIME_DIR:-/app/tools/embeddings/runtime}"
+      EMBEDDING_RESOURCE_LOCK: "${EMBEDDING_RESOURCE_LOCK:-/app/.cache/anatomy-embeddings/inference.lock}"
+      EMBEDDING_QUERY_TOPOLOGY: "${EMBEDDING_QUERY_TOPOLOGY:-single-host-shared-lock}"
+      EMBEDDING_QUERY_MODULE: "${EMBEDDING_QUERY_MODULE:-/app/lib/embeddings/config.ts}"
       LANGSMITH_TRACING: "false"
+      WATCHPACK_POLLING: "true"
+      PNPM_STORE_DIR: "/pnpm-store"
+    command: ["pnpm", "exec", "next", "dev", "--webpack", "--hostname", "0.0.0.0", "--port", "3000"]
     ports:
       - "127.0.0.1:${ANATOMY_HTTP_PORT:-3000}:3000"
     volumes:
+      - .:/app
+      - node_modules:/app/node_modules
+      - embedding_runtime_node_modules:/app/tools/embeddings/runtime/node_modules
+      - pnpm_store:/pnpm-store
+      - next_cache:/app/.next
       - runtime:/runtime:ro
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/sign-in',{redirect:'manual'}).then(r=>process.exit(r.status<500?0:1)).catch(()=>process.exit(1))"]
@@ -57,3 +75,7 @@ networks:
 
 volumes:
   runtime:
+  node_modules:
+  embedding_runtime_node_modules:
+  pnpm_store:
+  next_cache:

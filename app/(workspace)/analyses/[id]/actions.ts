@@ -41,6 +41,7 @@ export type QAResult =
       cached: boolean;
       tracing: TracingStatus;
       citations: ParsedCitation[];
+      answerSource?: "indexed" | "model";
       retrieval: {
         totalCharacters: number;
         files: { fileId: string; path: string; totalLines: number; contentHash: string }[];
@@ -48,7 +49,7 @@ export type QAResult =
         /** Category counts from the coverage evaluation of the final package. */
         coverage: { found: number; partial: number; unknown: number };
         /** Why the bounded retrieval loop stopped. */
-        stoppedBecause: IterativeRetrievalResult["stoppedBecause"];
+        stoppedBecause: IterativeRetrievalResult["stoppedBecause"] | "structured-lookup";
         passes: number;
       };
       sourceIdentity?: Pick<CitationSourceTarget, "revision" | "startedAt" | "finishedAt">;

@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "note": "Labels authored before model results on 2026-12-11. Offline file-evidence retrieval only; unknown cases have no positive labels. Held-out cases must never select chunk policy or numerical thresholds.",
+  "questions": [
+    {"split":"development","q":"Where is getFileContent implemented?","relevant":["lib/content/read.ts"]},
+    {"split":"development","q":"Where do answers get checked for valid source citations?","relevant":["lib/ai/citations.ts","lib/ai/tasks.ts"]},
+    {"split":"development","q":"How does a question stop when the user cancels?","relevant":["lib/analysis/answer-question.ts","lib/qa/transport.ts"]},
+    {"split":"development","q":"What combines additional evidence when the first search misses important categories?","relevant":["lib/ai/retrieval-loop.ts"]},
+    {"split":"development","q":"How are source byte coordinates verified?","relevant":["lib/semantic/coordinates.ts"]},
+    {"split":"development","q":"Where are model specific prompt budgets computed?","relevant":["lib/ai/budget.ts"]},
+    {"split":"development","q":"How are completed answers cached without crossing organizations?","relevant":["lib/analysis/qa-cache.ts","lib/analysis/answer-question.ts"]},
+    {"split":"development","q":"Which code reconstructs canonical symbol scopes?","relevant":["lib/ir/convert.ts"]},
+    {"split":"development","q":"How are repository imports converted into graph connections?","relevant":["lib/parser/resolve.ts","lib/parser/extract.ts"]},
+    {"split":"development","q":"How is a model embedding response checked for finite values?","relevant":["lib/embeddings/provider.ts"]},
+    {"split":"heldout","q":"A source row changes during generation. What prevents an old result from being delivered?","relevant":["lib/analysis/answer-question.ts","lib/analysis/question-publication.ts"]},
+    {"split":"heldout","q":"Which safeguards keep a stranger from reading another team's analyzed files?","relevant":["lib/content/read.ts","lib/analysis/answer-question.ts"]},
+    {"split":"heldout","q":"Why can a real filename mentioned in prose still fail grounding?","relevant":["lib/ai/citations.ts"]},
+    {"split":"heldout","q":"Where does an unfamiliar question go if the factual shortcut cannot understand it?","relevant":["lib/analysis/answer-question.ts","lib/ai/planner.ts"]},
+    {"split":"heldout","q":"How does the application know a downloaded source has not been silently modified?","relevant":["lib/content/store.ts","lib/content/read.ts"]},
+    {"split":"heldout","q":"What avoids repeatedly querying the same metadata while searching deeper?","relevant":["lib/ai/retrieval.ts","lib/ai/retrieval-loop.ts"]},
+    {"split":"heldout","q":"Which component records why some programming constructs were not indexed?","relevant":["lib/semantic/types.ts","lib/parser/types.ts"]},
+    {"split":"heldout","q":"A backend returns fewer numerical representations than requested. Where is that rejected?","relevant":["lib/embeddings/provider.ts","lib/embeddings/remote.ts"]},
+    {"split":"heldout","q":"What prevents local numeric inference from blocking the application's event loop?","relevant":["lib/embeddings/local.ts","lib/embeddings/local-worker.mjs"]},
+    {"split":"heldout","q":"How can users see incremental draft text without treating it as a verified answer?","relevant":["lib/qa/progress.ts","lib/qa/transport.ts"]},
+    {"split":"heldout","q":"Which algorithm computes a cryptocurrency mining reward?","relevant":[]},
+    {"split":"heldout","q":"Where is the unimplemented persistent semantic vector index?","relevant":[]}
+  ]
+}

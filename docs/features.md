@@ -1,5 +1,168 @@
 # Feature catalogue
 
+### Real retrieval evidence recovery — implemented, uncommitted (2026-12-13)
+
+The real sealed p-limit scheduling implementation survives the complete R1 retrieval
+and numbered packaging pipeline at the unchanged R3 evidence target. Bounded
+verified executable owners, implementation priority, enriched appendix reservation,
+priority eviction and standalone/type-test classification have focused regressions.
+Explicit tests and cross-file questions remain retrievable. Behavioral coverage
+verification is still deferred; frozen evidence breadth changes are documented.
+No authenticated generation acceptance is claimed. [Results](RETRIEVAL_EVIDENCE_RECOVERY.md).
+
+### Stage R3 — explicit model/evidence budgets (2026-12-13)
+
+Implemented optional `AI_EVIDENCE_TARGET_TOKENS`, independent of configured model
+capacity, with safe reduction for smaller contexts. Existing context/output overrides
+are validated; unknown fallback and absent-target envelope remain. Packaging is
+charged once, final actual prompt checks remain, and both cache layers isolate
+effective configuration. R1 selection stays production; R2 remains offline. Frozen
+payload/local gate validation passes; authenticated application quality remains
+unverified. [Supported examples and limits](STAGER3_MODEL_BUDGET_IMPLEMENTATION.md).
+
+### Stage R2 — offline selection prototype, not adopted (2026-12-13)
+
+One verified declaration-packet/cost-aware policy preserves independent occurrences
+before presentation and uses monotonic focused additions. Exposed final-evidence
+gains coexist with material regressions; committed retrieval stays unchanged.
+Original-content source access is available for verified byte spans, with existing
+authority checks. No application toggle, default/model/budget change or generated-
+answer quality promotion. [Results and limits](STAGER2_RETRIEVAL_SIMPLIFICATION.md).
+
+### Stage R1 — behavior-preserving architecture refactor (2026-12-13)
+
+Internal retrieval, coverage and Q&A responsibilities have explicit boundaries,
+with precise diagnostic types and existing public entry points. Exact frozen
+service outputs and full local gates pass; new evaluation freezes cover stages
+and known offline harness leaks are excluded from deployment traces. No feature,
+ranking, prompt, budget, model or default change and no quality promotion.
+[Architecture and validation](STAGER1_ARCHITECTURE_REFACTOR.md).
+
+### Stage 3D — actual generation evaluation, experimental quality (2026-12-12)
+
+Opt-in frozen, paired evaluation uses the existing Q&A service with actual Gemini
+generation, mock auth/DB and cached semantic candidates. Twelve authorized requests
+completed; source-grounded same-agent judging finds no hybrid quality improvement.
+Valid physical citations still accompany two materially unsupported hybrid claims.
+Independent human and authenticated app/pgvector evaluation remain pending. Manual
+workflow and local-only judging artifacts are available; no production behavior or
+semantic default changes. [Results and boundaries](STAGE3D_EVALUATION.md).
+
+### Stage 3C.2 — bounded negative experiment (2026-12-12)
+
+No production retrieval change is adopted. Independent occurrence/interleaving
+policies regress development; direct-first scheduling has an exposed span regression.
+Offline tooling adds unique/redundant source-byte, survival and DB metrics, plus
+safe arbitrary-question input with freeze validation. Required local/actual SQL-FP32
+checks pass. Independent blind acceptance and quality recovery remain pending.
+[Results and stop decision](STAGE3C2_IMPLEMENTATION.md).
+
+### Stage 3C.1 quality correction — partial checkpoint (2026-12-12)
+
+Implemented explicit fusion order, semantic-core compaction, syntax-aware anchors,
+source-consistent coverage truncation, total evidence accounting and opt-in survival
+traces. Required local/isolated actual-runtime checks pass. Fresh agent-authored
+Anatomy span recall is 43.75% versus semantic-only 62.5%; the exposed 70-question
+Anatomy set regresses. Independent blind acceptance and broad quality promotion are
+not achieved. Default-disabled semantics and existing security/resource/cache behavior
+remain. [Measured results and limits](STAGE3C1_IMPLEMENTATION.md). Earlier stage
+numbers below describe their historical checkpoints.
+
+### Stage 3C optional hybrid Q&A — local engineering acceptance (2026-12-12)
+
+Default-disabled semantic discovery enters existing source-verified retrieval,
+RRF seed fusion, graph expansion, coverage and citations after deterministic
+answers. Actual isolated PostgreSQL/official FP32 acceptance and required gates
+pass. Ownership is gated to one host/shared exclusive lock; hosted/live Q&A is
+unverified. Broader mocked-transport comparisons retain a material limitation:
+Anatomy held-out source-span recall remains zero; quality promotion is not accepted.
+[Measured scope and setup](STAGE3C_IMPLEMENTATION.md).
+
+### Stage 3B — optional persistent indexing (2026-12-12)
+
+Implemented publication-bound pgvector storage and durable jobs, explicit leased
+executor, exact-input persisted reuse within tenant/project, current source
+occurrences, operator-gated remote indexing, authenticated internal status/exact
+candidates and bounded reference-safe GC. Real SQL/RLS/concurrency/recovery and
+FP32 incremental acceptance and all required gates pass. Ordinary-build traces
+contain no optional model/runtime after a confirmed tracing correction. Production Q&A remains
+lexical/graph/deterministic; semantic retrieval/fusion and automatic worker
+deployment are planned, not implemented. [Scope and evidence](STAGE3B_IMPLEMENTATION.md).
+
+### Stage 3A.3 — offline efficiency and generalization (2026-12-11)
+
+Standalone exact-source identities, bounded length scheduling and supplied-vector
+reuse have model-free regressions and actual FP32 measurements. Seventy frozen
+agent-authored questions exercise four repositories with source-span scoring;
+they are not a blind external or final-answer benchmark. Full-source CPU indexing
+takes 21.51 minutes. INT8 is rejected; DirectML is experimental. Child startup
+and sparse response validation are hardened. Live ingestion/Q&A and persistent
+vectors remain unchanged. [Scope, failures and results](STAGE3A3_IMPLEMENTATION.md).
+
+### Stage 3A.2 — optional official local FP32 (2026-12-11)
+
+Explicit local mode performs real CPU embeddings through a verified official
+CodeRankEmbed conversion and isolated process. Numerical/tokenizer/ranking,
+cancellation/recovery and Windows/Linux-container acceptance are measured;
+defaults remain disabled. Optional runtime install and verified bundle import
+work, but the graph is not publicly hosted, so downloadable one-command model
+setup is pending. API live and SSR/authenticated-Q&A impact are unverified.
+No production RAG or answer-quality improvement is claimed.
+[Actual scope and results](STAGE3A2_IMPLEMENTATION.md).
+
+### Stage 3A — gated standalone embedding foundations (2026-12-10)
+
+Validated structural chunks preserve exact source coverage/provenance. Optional
+provider tooling supports disabled mode and explicit-authorized API calls, with
+typed bounded failures and strict vector/index validation. Model setup is
+integrity-gated. CodeRankEmbed local inference remains blocked by unverified
+export/pooling behavior; no native backend or production semantic retrieval is
+implemented. Ordinary contributors require no model/key/runtime. See
+[actual verification and limitations](STAGE3A_IMPLEMENTATION.md).
+
+### Stage 2B — routing hardening, no new grammar (2026-12-10)
+
+Unfamiliar and conversational questions retain general retrieval access.
+Transient lookup failures retry on later requests; source-inconsistent facts
+and caller changes fail closed, while failed shortcuts do not label a successful
+grounded answer incomplete. Held-out results and remaining precision/performance
+limits are recorded in the [review](QA_STAGE2B_HARDENING.md). Hybrid Graph RAG
+is documented as a future extension only; no embeddings or new parsers exist.
+
+### Q&A Stage 2 — verified factual lookup (2026-12-10)
+
+Narrow exact question forms can answer symbol definitions, positive file
+locations, direct/reverse file imports, declared dependency ranges, HTTP routes
+and resolved indexed entry points from verified publication facts without a
+model call. Ambiguous, partial, unsupported or source-ineligible lookups fall
+back to normal grounded Q&A; explanatory/investigative budgets stay unchanged.
+All answers retain citation/publication/security checks and streaming completion
+contracts. Resolved dependency versions have no lockfile-backed index and remain
+unsupported. See the [Stage 2 report](QA_STAGE2_ROUTING.md) for syntax, finite
+evaluation results, performance trade-offs and remaining limits.
+
+### Stage 1B Q&A caching — controlled local verification (2026-12-10)
+
+Identical managed-publication questions can skip concept/retrieval work after
+authenticated serving validation. Bounded entries include exact question,
+caller/tenant/publication, prompt/model/provider and fresh annotation identity;
+hits revalidate evidence and citations. Managed concepts share bounded
+construction work only after fresh file/role checks. Legacy analyses retain
+the existing path. Duplicate verified source slices and enriched symbols are
+reused inside a request. Controlled mock measurements and security regressions
+are in the [performance report](QA_STAGE1B_PERFORMANCE.md); live performance
+and browser acceptance remain unclaimed.
+
+### Stage 1 Q&A preparation — locally verified (2026-12-10)
+
+Independent concept metadata queries run concurrently; coverage passes reuse
+request-local metadata without retaining failed reads. Q&A generation stops
+after 45 seconds or caller cancellation and makes one provider attempt. Other
+AI tasks retain their retry behavior. Timing logs separate publication pinning,
+serving load, retrieval, preparation, generation and first streamed token.
+Local mock/full-suite verification passes; live latency improvement is not yet
+measured. See [Stage 1 review](STAGE1_QA_REVIEW.md).
+
 ### Public landing page — implemented; browser acceptance pending (2026-12-08)
 
 `/` renders a public landing page (`app/page.tsx`,

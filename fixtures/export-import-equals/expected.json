@@ -117,6 +117,16 @@
       "file": "lib/bridge.js"
     },
     {
+      "name": "module.exports.url",
+      "kind": "function",
+      "line": 5,
+      "endLine": 7,
+      "exported": true,
+      "exportKind": "named",
+      "signature": "module.exports.url = function url() {",
+      "file": "lib/bridge.js"
+    },
+    {
       "name": "Connection",
       "kind": "class",
       "line": 3,
@@ -239,7 +249,7 @@
   "nonCodeCandidates": [
     {
       "path": "package.json",
-      "absolutePath": "C:\\Users\\thorfinn\\projects\\cartograph\\fixtures\\export-import-equals\\repo\\package.json",
+      "absolutePath": "<repo>/package.json",
       "module": ".",
       "content": "{\n  \"name\": \"export-import-equals\",\n  \"version\": \"1.0.0\",\n  \"private\": true\n}\n",
       "bytes": 78,

@@ -4,7 +4,17 @@ import { assertEnv } from "./lib/env";
 assertEnv();
 
 const nextConfig: NextConfig = {
+  // Next already permits localhost. Docker is also accessed by literal loopback.
+  allowedDevOrigins: ["127.0.0.1"],
   serverExternalPackages: ["web-tree-sitter", "pg"],
+  // Parser path discovery can over-trace repository files. Quality labels and
+  // offline evaluation helpers are never serving inputs.
+  outputFileTracingExcludes: {
+    "/*": [
+      "./scripts/*hybrid-quality*.mjs", "./scripts/*hybrid-quality*.ts", "./scripts/fixtures/hybrid-quality-*.json",
+      "./scripts/qa-performance-harness.mjs", "./scripts/embedding-lexical-evaluation.mjs",
+    ],
+  },
   // Future Node parser workers use module-relative assets. Keep this scope
   // literal and bounded: manifest-derived directory scans over-trace in Turbopack.
   outputFileTracingIncludes: {

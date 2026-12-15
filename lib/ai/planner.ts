@@ -16,7 +16,7 @@ import {
   identifierSubtokens,
   isOnboardingQuery,
   tokenVariants,
-} from "./retrieval.ts";
+} from "./retrieval-query.ts";
 import type { ConceptIndex } from "./concepts/types.ts";
 
 export const INTENTS = [
@@ -45,6 +45,7 @@ export type PlannedConcept = {
 };
 
 export type QuestionPlan = {
+  structured?: StructuredQuestion;
   query: string;
   isOnboarding: boolean;
   intent: QuestionIntent;
@@ -348,6 +349,7 @@ export function planQuestion(query: string, conceptIndex?: ConceptIndex): Questi
   }
 
   return {
+    structured: structuredQuestion(query),
     query,
     isOnboarding,
     intent,
@@ -357,6 +359,35 @@ export function planQuestion(query: string, conceptIndex?: ConceptIndex): Questi
     expectedEvidence,
     isAnswerable: concepts.length > 0,
   };
+}
+
+export type StructuredQuestion =
+  | { kind: "symbol"; name: string; file?: string }
+  | { kind: "file" | "imports" | "importers"; file: string }
+  | { kind: "declared-version" | "resolved-version"; name: string; manifest?: string }
+  | { kind: "routes"; method?: string; pattern?: string; file?: string }
+  | { kind: "entry-points" };
+
+/** Exact grammar only. Captures retain case; keywords alone are not intent. */
+export function structuredQuestion(query: string): StructuredQuestion | undefined {
+  const q = query.trim().replace(/[?]$/, "");
+  const atom = "(?:`([^`\\r\\n]+)`|([\\p{L}\\p{N}_$@./:+*^~<>=!|{}%#-]+))";
+  const symbol = q.match(new RegExp(`^(?:where is (?:the symbol )?${atom} defined|find (?:the )?definition of ${atom})(?: in (?:file )?${atom})?$`, "iu"));
+  if (symbol) return { kind: "symbol", name: symbol[1] ?? symbol[2] ?? symbol[3] ?? symbol[4], file: symbol[5] ?? symbol[6] };
+  const file = q.match(new RegExp(`^(?:where is (?:the )?file ${atom}(?: located)?|does (?:the )?file ${atom} exist|find (?:the )?file ${atom})$`, "iu"));
+  if (file) return { kind: "file", file: file[1] ?? file[2] ?? file[3] ?? file[4] ?? file[5] ?? file[6] };
+  const imports = q.match(new RegExp(`^(?:what files does ${atom} (?:directly )?import|list (?:the )?direct imports of ${atom})$`, "iu"));
+  if (imports) return { kind: "imports", file: imports[1] ?? imports[2] ?? imports[3] ?? imports[4] };
+  const importers = q.match(new RegExp(`^(?:which files (?:directly )?import ${atom}|list (?:the )?direct importers of ${atom})$`, "iu"));
+  if (importers) return { kind: "importers", file: importers[1] ?? importers[2] ?? importers[3] ?? importers[4] };
+  const version = q.match(new RegExp(`^what is (?:the )?(declared|resolved) (?:version|version range) (?:of|for) (?:dependency|package) ${atom}(?: in ${atom})?$`, "iu"));
+  if (version) return { kind: version[1].toLowerCase() === "declared" ? "declared-version" : "resolved-version", name: version[2] ?? version[3], manifest: version[4] ?? version[5] };
+  const routes = q.match(new RegExp(`^list (?:all )?(?:indexed )?(?:api|http) routes(?: in (?:file )?${atom})?$`, "iu"));
+  if (routes) return { kind: "routes", file: routes[1] ?? routes[2] };
+  const route = q.match(/^(?:which file handles|where is (?:the )?(?:api|http) route) (GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|ALL) (`[^`\r\n]+`|\/[^\s`]+)$/i);
+  if (route) return { kind: "routes", method: route[1].toUpperCase(), pattern: route[2].replace(/^`|`$/g, "") };
+  if (/^(?:list (?:the )?(?:explicitly )?indexed entry points|what are the indexed entry points)$/i.test(q)) return { kind: "entry-points" };
+  return undefined;
 }
 
 function expectedEvidenceFor(variants: PlannedVariant[]): string[] {

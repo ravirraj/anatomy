@@ -551,7 +551,7 @@ t.test("unsupported declaration shapes are counted and the capability says parti
       "}",
       "export const handler = { route() { return 1; } };",
       "const named = function functionName() {};",
-      "setTimeout(() => {}, 0);",
+      "setTimeout(function callbackName() {}, 0);",
       "",
     ].join("\n"),
   });
@@ -559,17 +559,108 @@ t.test("unsupported declaration shapes are counted and the capability says parti
     const facts = factsOf(root);
     const declarations = facts.assessments[0]!.capabilities.declarations;
     assert.equal(declarations.status, "partial");
-    assert(declarations.emitted >= 2, "W, handler, named, doubled-set bindings still emit");
-    assert(declarations.omitted !== null && declarations.omitted >= 3, "accessors, the object-literal method and the named expression are counted");
+    assert(declarations.emitted >= 5, "W, accessors, handler, route, named bindings emit");
+    assert(declarations.omitted !== null && declarations.omitted >= 1, "unassigned named function expression is counted");
     const joined = declarations.reasons.join("\n");
-    assert(joined.includes("accessor declarations"), "the accessor policy must be named");
-    assert(joined.includes("object-literal methods"), "the object-literal policy must be named");
     assert(joined.includes("function and class expressions"), "the expression policy must be named");
     const handler = findDeclaration(facts, "handler", "constant");
     assert.equal(handler.exported, true, "an exported binding is captured even when its initializer is not");
+    const route = findDeclaration(facts, "route", "method");
+    assert.equal(route.owner, handler.id);
+    const accessors = facts.declarations.filter((d) => d.name === "doubled" && d.kind === "method");
+    assert.equal(accessors.length, 2, "getter and setter both emit with distinct identities");
+    assert.notEqual(accessors[0]!.id, accessors[1]!.id);
+    assert.deepEqual(
+      accessors.map((a) => (a.details as { accessor?: { role?: string } } | undefined)?.accessor?.role).sort(),
+      ["getter", "setter"],
+    );
     const named = findDeclaration(facts, "named", "constant");
     assert.equal(named.exported, false);
-    assert.equal(facts.declarations.filter((d) => d.name === "functionName").length, 0, "the named expression itself is not emitted");
+    assert.equal(facts.declarations.filter((d) => d.name === "callbackName").length, 0, "unassigned expression itself is not emitted");
+    revalidate(root, facts);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+t.test("property-assigned, prototype, defineProperty/Properties, CommonJS, and verified helper declarations", () => {
+  const root = repo({
+    "express-like.js": [
+      "const res = {};",
+      "res.cookie = function (name, value) {",
+      "  function inner() { return name; }",
+      "  return inner();",
+      "};",
+      "res['clearCookie'] = (name) => name;",
+      "function App() {}",
+      "App.prototype.use = function (fn) { return fn; };",
+      "Object.defineProperty(App.prototype, 'router', {",
+      "  get: function () { return 1; },",
+      "  set: function (v) { this._r = v; },",
+      "});",
+      "Object.defineProperties(res, {",
+      "  headersSent: { get() { return true; } },",
+      "});",
+      "function attachGetter(obj, name, getter) {",
+      "  Object.defineProperty(obj, name, { configurable: true, get: getter });",
+      "}",
+      "attachGetter(res, 'ip', function ip() { return '127.0.0.1'; });",
+      "const dynKey = 'x';",
+      "res[dynKey] = () => 1;",
+      "Object.defineProperty(res, dynKey, { get: () => 2 });",
+      "module.exports = function createApp() { return new App(); };",
+      "exports.helper = () => 42;",
+      "",
+    ].join("\n"),
+  });
+  try {
+    const facts = factsOf(root);
+    const res = findDeclaration(facts, "res", "constant");
+    const app = findDeclaration(facts, "App", "function");
+    const cookie = findDeclaration(facts, "cookie", "method");
+    assert.equal(cookie.owner, res.id);
+    const inner = findDeclaration(facts, "inner", "function");
+    assert.equal(inner.owner, cookie.id);
+    const clearCookie = findDeclaration(facts, "clearCookie", "method");
+    assert.equal(clearCookie.owner, res.id);
+    const protoUse = findDeclaration(facts, "prototype.use", "method");
+    assert.equal(protoUse.owner, app.id);
+    const routerAccessors = facts.declarations.filter((d) => d.name === "prototype.router" && d.kind === "method");
+    assert.equal(routerAccessors.length, 2);
+    assert.notEqual(routerAccessors[0]!.id, routerAccessors[1]!.id);
+    const headersSent = findDeclaration(facts, "headersSent", "method");
+    assert.equal(headersSent.owner, res.id);
+    assert.equal((headersSent.details as { accessor?: { role?: string } } | undefined)?.accessor?.role, "getter");
+    const ipGetter = findDeclaration(facts, "ip", "method");
+    assert.equal(ipGetter.owner, res.id);
+    assert.equal((ipGetter.details as { accessor?: { role?: string } } | undefined)?.accessor?.role, "getter");
+    const cjsMain = findDeclaration(facts, "module.exports", "function");
+    assert.equal(cjsMain.exported, true);
+    const cjsHelper = findDeclaration(facts, "exports.helper", "function");
+    assert.equal(cjsHelper.exported, true);
+    assert.equal(facts.declarations.filter((d) => d.name === "dynKey" && d.kind === "method").length, 0, "dynamic keys must not invent declarations");
+    revalidate(root, facts);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+t.test("shadowed property-definer helper does not invent declarations", () => {
+  const root = repo({
+    "shadow.js": [
+      "function attachGetter(obj, name, getter) {",
+      "  Object.defineProperty(obj, name, { get: getter });",
+      "}",
+      "function outer() {",
+      "  function attachGetter() { return 0; }",
+      "  attachGetter({}, 'shadowedProp', () => 1);",
+      "}",
+      "",
+    ].join("\n"),
+  });
+  try {
+    const facts = factsOf(root);
+    assert.equal(facts.declarations.filter((d) => d.name === "shadowedProp").length, 0);
     revalidate(root, facts);
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -609,6 +700,22 @@ t.test("the snapshot validates against the contract with the raw bytes attached"
   try {
     const facts = factsOf(root);
     assert.throws(() => validateSemanticFacts({ ...facts, semanticVersion: 2 }), SemanticContractError);
+    revalidate(root, facts);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+t.test("no-substitution template literal member names match unquoted extract.ts names", () => {
+  const root = repo({
+    "a.ts": "export class C {}\nObject.defineProperty(C.prototype, `bar`, { value() { return 1; } });\n",
+  });
+  try {
+    const envelope = envelopeOf(root);
+    const facts = factsSectionOf(envelope);
+    const barDecl = facts.declarations.find((d) => d.name === "prototype.bar");
+    assert(barDecl, `expected unquoted declaration name 'prototype.bar', got ${JSON.stringify(facts.declarations.map((d) => d.name))}`);
+    assert(envelope.base.symbols.some((s) => s.name === "C.prototype.bar"));
     revalidate(root, facts);
   } finally {
     rmSync(root, { recursive: true, force: true });

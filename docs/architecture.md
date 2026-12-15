@@ -1,5 +1,223 @@
 # Architecture
 
+## Hybrid CodeRankEmbed integration & adaptive expansion (2026-12-14)
+
+Docker mounts a dedicated Linux `embedding_runtime_node_modules` volume and bind-mounts `.cache/anatomy-embeddings` with `EMBEDDING_QUERY_TOPOLOGY=single-host-shared-lock`. `createSemanticRequest` logs `{ status, candidates, queryEmbeddingMs, semanticSearchMs, totalMs }` and uses `20s`/`25s` timeouts in `local` mode (`4s`/`5s` in `api` mode). In `selectEvidence`, when `1..totalLines` exceeds the budget after evicting support windows, adaptive expansion grows the served implementation window outward to the largest fitting contiguous subregion (`RETRIEVAL_VERSION = "verified-executable-evidence-4"`).
+
+## Q&A quality and performance recovery (2026-12-13)
+
+`discoverCandidates` resolves `resolveQuestionOwnerRegion` for `parameter`, `variable`, `constant`, `property`, `field`, `function`, and `method` declarations, retaining complete executable blocks (<= 160 lines, <= 4800 chars) or query-scored subregions for larger declarations, while running symbol and route discovery concurrently and caching `analyses`, `entry_points`, and `edges` in `readMetadata`. `expandCandidates` skips support/benchmark neighbors unless explicitly requested. `selectEvidence` skips redundant packaging loads on iterative passes and adaptively expands fragmented/matched implementation files (<= 220 lines) to complete source when they fit the rendered budget. `groundedQuestionInput` filters test/support-only hits out of `coverage.verified` (`PROMPT_VERSION = 6`, `RETRIEVAL_VERSION = "verified-executable-evidence-3"`).
+
+## Verified retrieval evidence recovery (2026-12-13)
+
+The existing R1 discovery path resolves admitted parameter matches through
+retrieval-owner.ts using explicit indexed executable ownership and physical byte/
+line/hash validation. It retains bounded implementation cores, preserving match
+provenance and existing publication authority. Allocation permits those stronger
+cores ahead of weaker breadth preferences. Existing enriched symbols are loaded
+before admission; all live appendices and numbered headers/source/package costs
+share the original caps. Overflow evicts by retained priority. Optional appendix
+omission travels with the served window so iterative symbol reload cannot restore
+unreserved metadata. The existing early-cache retrieval version changes with this
+packing policy; generation-cache payload identity remains intact. No parser, IR, schema, embedding or R2-selector changes.
+Coverage is still lexical; its found-to-verified synthesis mapping remains a
+separate limitation. [Replay and validation](RETRIEVAL_EVIDENCE_RECOVERY.md).
+
+Stage R3 (2026-12-13): model capacity/output resolves through the existing budget
+module. `resolveQuestionEvidenceBudget` supplies one optional package-target envelope
+to lexical/hybrid selection and focused coverage. Prompt reservations exclude
+packaging; selection/merge own its single package charge. Whole source/API blocks
+remain bound by character/token/file/window caps. Task presentation checks actual
+numbered strings, retains unnumbered input if needed and asserts the final prompt
+before dispatch. Early and generation cache identities include effective profile/
+output/package caps; semantic bypass and deterministic factual routing remain.
+No R1 ranking/graph or R2 registration change.
+[Budget ownership and examples](STAGER3_MODEL_BUDGET_IMPLEMENTATION.md).
+
+Stage R2 (2026-12-13): production retrieval remains the R1 flow below. An offline,
+unregistered selector uses typed independent occurrences, hash-bound enclosing
+declaration packets, grouped presentation cost and monotonic focused additions.
+External test hooks reuse the existing entry/discovery/admission/coverage/formatting
+pipeline; no second application engine or API toggle. Experimental results are
+mixed, so no legacy production selection controls are removed.
+
+The source-access seam additionally offers original verified content for physical
+byte-span validation. Each call delegates to existing content authority with the
+expected hash/publication; it does not cache authorization/failure. The experiment
+keeps a bounded request-only physical source map and rechecks used files per pass.
+Default window reads, final caller/publication/citation checks and all provider/
+index/parser contracts remain. TypeScript experiment files are excluded from
+ordinary deployment traces and pinned by their own measured/final inventories.
+[Data flow, source contract and non-adoption](STAGER2_RETRIEVAL_SIMPLIFICATION.md).
+
+Stage R1 (2026-12-13): the existing `retrieveGroundedContext` entry point now
+orchestrates internal discovery, indexed/derived expansion and bounded evidence
+selection. Query vocabulary is independent of the engine and shared directly with
+planner, packaging and concept consumers. Model/result contracts and rendering,
+scoped metadata/source access and existing window comparisons have explicit seams.
+Selection owns its allocation/compaction/rescue maps; only its selected ledger and
+windows reach enrichment/final assembly. No second retrieval engine or allocator.
+
+Coverage keeps request snapshot/provenance/pass state, calling extracted coverage
+policy, focused collection and pure atomic merge. Q&A keeps caller/publication,
+generation/verification and error/metric boundaries, with request/cache policy,
+early-cache verification, factual source lookup and input projection in `qa-request`.
+The early cache is one singleton re-exported at the existing service entry point.
+Diagnostic event types are precise and server opt-in; their payloads are unchanged.
+Public entry points, ranking/cores, source/citation/auth/cache and budget behavior
+are preserved. New evaluation freezes include stages; narrow build exclusions keep
+known shared offline harnesses out of ordinary traces.
+[Dependency diagram, exact equivalence and limits](STAGER1_ARCHITECTURE_REFACTOR.md).
+
+Stage 3D (2026-12-12): production architecture unchanged. Opt-in offline workers
+exercise the existing Q&A service, prompt packing, actual configured generation
+and citation verifier with explicit mock auth/DB and cached verified semantic
+candidates. Each paired worker has isolated caches; exact outgoing model messages,
+source windows and metrics are saved locally without headers/credentials. Frozen
+hashes, request caps, anonymized judging and a material-claim veto are evaluation
+tools, not new endpoints, answerability gates or product defaults. Authenticated
+app/real-pgvector quality acceptance is still pending.
+[Measured scope and results](STAGE3D_EVALUATION.md).
+
+Stage 3C.2 (2026-12-12): no production data-flow or evidence representation change.
+Occurrence and scheduling alternatives are rejected; committed Stage 3C.1 remains.
+Offline evaluation now measures unique/redundant UTF-8 source coverage, relevant
+semantic labeled-fragment survival and per-table DB deltas. Optional unfamiliar
+question preparation pins labels to existing corpus bytes and embeds only missing
+queries. Preparation and scoring enforce frozen source hashes; labels/helpers stay
+outside serving and ordinary build artifacts. [Results](STAGE3C2_IMPLEMENTATION.md).
+
+Stage 3C.1 (2026-12-12): the same retrieval path now carries explicit RRF fusion
+rank through downstream sorting/rescue and a physically verified semantic core
+through overlapping/adjacent merging. Core-first serving retains existing padding,
+bounded graph/derived hints and coverage affiliation/replacement. It retains one
+best-ranked semantic core per merged window; independent occurrence conservation
+remains unresolved. Coverage truncation preserves blank-line coordinates. Packaging,
+source headers and enriched API appendices share the final evidence cost envelope;
+last-window overflow is rejected. Metadata-only survival traces are observer opt-in,
+with no raw query/source text or UI transport. Quality labels and offline helpers
+are outside serving inputs/build traces. Default-disabled activation, deterministic
+routing, auth/source/citation validation, provider ownership and cache policy remain.
+[Partial quality results and post-freeze invariant fix](STAGE3C1_IMPLEMENTATION.md).
+
+Stage 3C (2026-12-12): after deterministic routing misses, the existing question
+service optionally creates one request-scoped semantic discovery. Authenticated
+ready-index status, query provider and authorized exact search overlap lexical
+seed discovery. Current source/hash/UTF-8 span validation admits TargetWindows;
+RRF feeds existing bounded graph/coverage/serving and citation/final authorization
+checks. Occurrence references remain diagnostic provenance, separate from citations.
+
+Metadata imports remain backend-free. An explicitly deployed native factory supplies
+one retained bounded process query owner. Local app/worker providers share exclusive
+filesystem ownership until native exit; unsupported topology/contention falls back.
+Current project remote permission is exposed through the existing status RPC.
+Enabled general answer caches are bypassed; factual caches and disabled behavior
+remain. Actual small-corpus acceptance is separate from broader mocked-transport
+quality, whose Anatomy span target remains unmet. [Report](STAGE3C_IMPLEMENTATION.md).
+
+Stage 3B (2026-12-12): the existing managed publication seal optionally performs
+one durable enqueue. `semantic_indexing.indexes` is both the publication/model/
+preparation identity and job. An explicit restricted-login executor reads the
+current sealed publication through existing physical reconstruction/validation,
+verifies existing source bytes, prepares canonical IR/SemanticFacts chunks and
+single units, reuses project-scoped vectors and embeds bounded missing batches.
+Fenced SQL functions atomically persist vectors/current occurrences and complete
+exact per-file manifests. A database-wide advisory lock owns one model executor;
+inference never holds a database transaction. The application imports metadata-only
+embedding settings; backend/model construction remains executor-owned.
+
+Private RLS tables contain derived data and no duplicate raw source. Existing
+organization/project/analysis/publication/file owners remain authoritative.
+Authenticated internal status/exact candidate functions require current publication
+and source eligibility; they are not called by Q&A. Explicit bounded GC follows
+existing reference-safe retention patterns. Stage 3C can admit these references
+at the existing TargetWindow seed seam and coordinate work between batches, while
+preserving source/citation/final authorization contracts. [Implementation](STAGE3B_IMPLEMENTATION.md).
+
+Stage 3A.3 (2026-12-11, offline): authoritative source chunking is unchanged.
+Standalone preparation retains exact source occurrences separately from reusable
+input identities; bounded length scheduling carries original result indices.
+Supplied-vector reuse is a pure offline operation, with no storage/cache. Numeric
+child diagnostics profile verification/tokenization/execution/IPC residuals.
+The native process no longer inherits parent Node env-file/preload arguments.
+Generic multi-repository evaluation reuses existing lexical/graph retrieval and
+verified source coordinates; no live ingestion/retrieval connection is added.
+See [resource ownership and Stage 3B boundaries](EMBEDDINGS_OWNERSHIP.md).
+The [Stage 3A.3 report](STAGE3A3_IMPLEMENTATION.md) records actual full-source CPU
+cost, unchanged FP32 rankings, rejected INT8, experimental GPU and the existing
+coverage-dependent partition changes relevant to future incremental jobs.
+
+Stage 3A.2 (2026-12-11): the standalone embedding contract now has an optional
+official FP32 local backend. It verifies a pinned artifact bundle, then lazily
+hosts CPU ONNX/tokenization in one owned child process with bounded queue/batch/
+threads and deadline/cancellation termination. Failure evicts initialization;
+later calls can recover after the old process exits. The child receives no API/
+answer credentials. Exact query/document preprocessing, raw CLS output and
+model-specific identity are preserved. Optional packages have a separate lock;
+the main install/start/build is model-free. No ingestion/Q&A/vector-store/fusion
+connection is added. [Implementation/evidence](STAGE3A2_IMPLEMENTATION.md),
+[contributor/platform/distribution limits](EMBEDDINGS_LOCAL.md).
+
+Stage 3A (2026-12-10): `lib/embeddings` is a standalone, unconnected foundation.
+The chunker consumes validated analysis/IR/semantic sites and exact bytes through
+the existing source-index contract. An optional typed provider bounds requests,
+queues, deadlines and vectors; explicit API mode is separately authorized.
+Default disabled mode has no external effects. Candidate artifact setup verifies
+staged files before atomic activation, but local inference is blocked pending
+CodeRankEmbed export/pooling parity. There is no live ingestion/retrieval/vector
+store/fusion change. [Architecture/results](STAGE3A_IMPLEMENTATION.md),
+[configuration/deployment limits](EMBEDDINGS_FOUNDATIONS.md).
+
+Stage 2B Q&A (2026-12-10): the unchanged planner grammar remains an optional
+optimization. General retrieval always follows an unknown or unsupported lookup.
+Stable lookup misses may reuse early model entries; transient source/read failures
+cannot suppress later deterministic recovery. Indexed, cached and model paths
+assert the original caller before final return/admission/rechecks. The fact
+renderer verifies source anchors using native canonical symbol/scope metadata
+from the existing compatibility converter; it does not add syntax parsing.
+New `evidenceOutcome` telemetry separates retrieval evidence from recognition
+and infrastructure/provider failures. See [review](QA_STAGE2B_HARDENING.md) and
+[future Hybrid Graph RAG seams](HYBRID_GRAPH_RAG_EXTENSION_POINTS.md); the latter
+documents integration inside the existing retrieval engine without implementing it.
+
+Q&A Stage 2 (2026-12-10): after authorized managed serving validation, the
+shared service uses the existing planner's lightweight structured grammar.
+The new factual renderer consumes a structural view of the existing IR and
+validated compatibility facts, with no syntax/language-specific selection.
+It reads eligible source through the normal RLS/hash-verifying content service
+and uses the shared citation verifier and final publication/file fences. Unique
+complete facts can return without coverage retrieval or provider generation;
+other questions use the existing pipeline and budgets. The bounded early cache
+distinguishes indexed/model source and algorithm revision, with unchanged live
+eligibility checks. NDJSON still returns a verified complete result; optional
+answer-source/structured-stop metadata avoids fake coverage or streaming.
+See [Stage 2 data flow, tests and limits](QA_STAGE2_ROUTING.md).
+
+Stage 1B Q&A (2026-12-10): the shared question service first authenticates,
+pins and loads the validated managed publication with fresh model annotations.
+It hashes those inputs with caller, configuration and exact question for a
+bounded local early-answer cache. Hits re-read authenticated serving state and
+annotations, evidence eligibility/hash ownership and citations, then recheck
+the current publication/session. Misses use the existing retrieval/evidence
+cache. Legacy analyses bypass new cross-request reuse. Concept construction
+uses fresh files/roles plus validated scope before bounded coalesced reuse.
+The request snapshot additionally retains successful hash-bound source slices
+and enriched symbols; final publication/evidence fences remain. Numeric stage
+and query metrics stay internal. Limits and data flow are recorded in the
+[Stage 1B report](QA_STAGE1B_PERFORMANCE.md).
+
+Stage 1 Q&A preparation (2026-12-10): concept discovery reads symbols, routes
+and edges concurrently through the same authorized, publication-pinned pager.
+Each coverage loop creates its own metadata snapshot for files, seed symbols
+and routes; it is bound to that DB client, analysis and exact publication pin.
+Rejected or failed optional loads are evicted; valid empty results are retained.
+Source windows still use the hash-verifying content service. Q&A provider
+generation has a 45-second deadline across the stream and no automatic retries;
+other AI tasks retain their policies. Caller cancellation is combined with the
+deadline. This is not an end-to-end database/preparation timeout. Timing logs
+contain analysis identity, durations, counts and state only. See the
+[review](STAGE1_QA_REVIEW.md) for verification and limits.
+
 Live Q&A transport (2026-12-08): `lib/analysis/answer-question.ts` owns the
 shared question pipeline used by the server action and
 `app/api/analyses/[id]/question/route.ts`. The route authenticates user/org,

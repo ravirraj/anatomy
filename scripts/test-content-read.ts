@@ -29,6 +29,7 @@ import {
   IntegrityError,
   getFileContent,
   getFileLines,
+  prefetchFileContents,
   sliceLines,
   type BackfillDeps,
 } from "../lib/content/read.ts";
@@ -627,6 +628,23 @@ async function main(): Promise<void> {
     check("files.lines, the parser's count, is exactly the read service's EOF boundary", spanning === parsed.files.length);
 
     fixture.cleanup();
+  }
+
+  {
+    const errDb = {
+      from: () => ({
+        select: () => ({
+          in: async () => ({ data: null, error: { message: "connection lost" } }),
+        }),
+      }),
+    } as unknown as Db;
+    let threw = false;
+    try {
+      await prefetchFileContents(errDb, [{ fileId: "f1", contentHash: "a".repeat(64) }]);
+    } catch (e) {
+      threw = e instanceof Error && e.message.includes("connection lost");
+    }
+    check("prefetchFileContents propagates database query errors instead of silently skipping", threw);
   }
 }
 

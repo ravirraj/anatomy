@@ -1,10 +1,198 @@
 # TODO
 
+## Current — focused real retrieval recovery; stop before generation
+
+- [x] Red/green exact imported p-limit regression and actual sealed replay.
+- [x] Bounded executable owners, implementation allocation, enriched appendix accounting,
+  priority eviction, standalone/type-test classification and cross-file regression.
+- [x] Full local gates and ten existing frozen controls; record changed evidence breadth.
+- [x] Reproduce superficial coverage and document its unchanged synthesis verified mapping.
+- [ ] Separate behavioral coverage contract/design; no broad redesign in this patch.
+- [ ] Review/rebuild the app before separately authorizing authenticated generation.
+
+[Evidence, metrics, limitations and commit readiness](docs/RETRIEVAL_EVIDENCE_RECOVERY.md).
+No commits, pushes, API inference or Stage 4 work. Older current entries are historical.
+
+## Current — provider path ready for authenticated Q&A attempt
+
+Approved Flash Lite controls succeed on Windows native, Docker native and Docker
+compatible streaming. User separately approved changing only AI_MODEL_QUESTION in
+both local env files; running Next now uses gemini-3.5-flash-lite with unchanged
+R3 budgets. Stop generation probes. Next: one user-run authenticated Q&A attempt,
+checking actual answer/citations; Stage 4 stays stopped. Older blocked entries below
+are historical. [Provider evidence and quota caveats](docs/RUNTIME_RECOVERY.md).
+
+## Current approved work — runtime recovery; Stage 4 stopped
+
+Docker R3 profile and localhost/127 dev assets corrected in the running app. Provider
+Q&A remains blocked: two explicitly authorized generation probes time out before
+headers, including raw HTTPS. Do not repeat full p-limit Q&A or start Stage 4.
+Next: provider generation access/quota/compatibility/path investigation; agree on
+any additional bounded generation control first. No blind timeout/model change.
+[Evidence and readiness](docs/RUNTIME_RECOVERY.md).
+
+## Current approved addition — Stage R3 model/evidence budgets
+
+Implemented and verified the [R3 correction](docs/STAGER3_MODEL_BUDGET_IMPLEMENTATION.md)
+over committed R2 `0992285`. Explicit model/output validation, independent optional
+package target, single packaging charge, final prompt guards and both cache layers
+are covered by regressions/frozen comparisons and required local gates. R1 remains
+production, semantic remains experimental/disabled by default, R2 remains offline.
+Reviewable/uncommitted; no automatic commit/push. Stop after R3. Next: authenticated
+application testing with actual developer questions. No new budget/quality sweep.
+
+## Current approved addition — Stage R2 offline simplification
+
+Implemented one primary policy and completed the [bounded comparison](docs/STAGER2_RETRIEVAL_SIMPLIFICATION.md).
+Baseline `542d9b4` is committed; R2 is reviewable/uncommitted. Retain experimentally,
+keep R1 production behavior. Gains do not excuse current p-limit/lexical and cache-
+identity regressions, CPU overhead or missing independent acceptance. Source/prompt
+invariants and required gates pass. No generated-answer claim, API calls, reembedding,
+automatic adoption, budget correction, new stage, commit or push. Next: user review.
+
+## Current approved addition — Stage R1 architecture refactor
+
+Implemented and verified the behavior-preserving [R1 refactor](docs/STAGER1_ARCHITECTURE_REFACTOR.md).
+Committed baseline `a7ac98e`; current changes are reviewable/uncommitted. Exact
+frozen outputs and required gates pass. No retrieval quality improvement, ranking,
+core, budget, prompt or semantic default change. New evaluation freezes include
+stages; confirmed offline trace leaks are removed. Preserve final-only structured
+fallback notes and current RPC acceptance; any correction needs separate scope.
+Next: user review/explicit commit decision. Do not begin Stage R2 or budget/profile
+optimization, make external API calls, commit or push automatically.
+
+## Current approved addition — Stage R0 context budget audit
+
+Completed the single offline comparison and [audit](docs/STAGER0_CONTEXT_BUDGET_AUDIT.md).
+Stage 3D is committed at `55ed672`; older uncommitted sections are historical.
+No production or repository tooling change. Current cap is reconciled; 2048 is
+the smallest tested hybrid evidence improvement, but no Anatomy question has
+complete reference coverage even at 8192. No answer-quality promotion, API calls,
+more optimization sweeps, default changes, commits or pushes. Next: user review;
+explicit model-profile/evidence correction requires separate scope/approval.
+
+## Current approved addition — Stage 3D real-world Q&A evaluation
+
+The authorized twelve-request actual-generation sample, frozen transport/model/
+source identities and source-based judging are recorded in
+[the evaluation](docs/STAGE3D_EVALUATION.md). Tooling/report are reviewable and
+uncommitted. Keep hybrid experimental; no quality improvement or broad acceptance.
+Production selection/prompts/defaults remain frozen. No more API calls authorized.
+Next: user review and independent unfamiliar questions/human judging, plus operator
+restoration of authenticated local app/DB/index prerequisites. Stage 4 reasoning/
+evidence corrections need a separate revision and evaluation. No automatic commit,
+push, publication or semantic enablement. Preserve unrelated local settings.
+
+## Current approved addition — Stage 3C.2 bounded experiment
+
+The bounded experiment and verification are recorded in
+[the report](docs/STAGE3C2_IMPLEMENTATION.md). Reject D/E/F and retain production
+at committed `2cb33b6`; occurrence recovery is not achieved. Offline metrics,
+unfamiliar-input freeze tooling/tests and documentation are reviewable/uncommitted.
+No independent externally authored acceptance was available; it is pending and
+can use the documented frozen-input commands. Stop policy tuning on exposed sets.
+Next: user review or new unfamiliar questions. More allocation research needs
+separate scope. Preserve local settings; no automatic commit or push.
+
+## Current approved addition — Stage 3C.1 quality recovery
+
+Implementation, final-loop evaluation, controlled ablations, fresh agent-authored
+held-back questions, exposed 22/70 replay and all required local/actual SQL-FP32
+checks are recorded in [the report](docs/STAGE3C1_IMPLEMENTATION.md). Post-freeze
+budget accounting correction is disclosed and replayed without ranking retuning.
+The checkpoint is reviewable and uncommitted; **the quality target remains unmet**.
+Anatomy fresh span recall 43.75% < semantic 62.5%, complete coverage 25%, and exposed
+70-question recall regresses. Preserve default-disabled semantics and local settings.
+Next: user review of this partial checkpoint; no automatic commit/push. Separately
+approved future work should address independent occurrence conservation and coverage
+allocation using a new development split and externally authored evaluation. Earlier
+stage next-task statements below are historical.
+
+## Current approved addition — Stage 3C optional hybrid retrieval
+
+Local integration and required regression/isolated SQL/official FP32 acceptance
+are verified in [the Stage 3C report](docs/STAGE3C_IMPLEMENTATION.md). Preserve
+default-disabled activation, deterministic bypass, caller/publication/source checks,
+bounded ownership and lexical fallback. Enabled general answers bypass caches;
+factual caches remain. Next: user review/commit decision. Broad quality promotion
+is not accepted: Anatomy held-out span recall remains zero. New development-split
+quality work, Stage 3D and hosted/live acceptance remain separately scoped.
+No automatic commit/push.
+
+## Current approved addition — Stage 3B durable semantic indexing
+
+Implementation and real SQL/FP32 acceptance are recorded in
+[the Stage 3B report](docs/STAGE3B_IMPLEMENTATION.md). Required regression gates,
+19 real SQL regressions and final artifact-isolation checks pass. Preserve
+default-disabled ingestion/Q&A, private tenant/project reuse, exact manifest/
+lease fences, per-project remote authorization and explicit executor/GC operation.
+Next: user review/commit decision. Stage 3C production semantic
+retrieval/fusion/scheduling, hosted acceptance and broader quality evaluation are
+separate work. No automatic commit/push/model publication.
+
+## Current approved addition — Stage 3A.3 offline efficiency
+
+Verified checkpoint: [complete report](docs/STAGE3A3_IMPLEMENTATION.md).
+Bounded scheduling preserves FP32 ranks; full-source indexing measures 21.51
+minutes, so the 10–15 minute CPU target remains unmet. Provider response/startup
+guards, generic span evaluation and pure identity reuse are verified. INT8 is
+rejected; GPU remains experimental. All required regression gates pass.
+Next: user review/commit decision. Production persistence/semantic retrieval,
+GPU promotion, broader human/span labels and SSR/authenticated acceptance are
+separate work. No commit, push or publication is automatically authorized.
+
+## Current approved addition — Stage 3A.2 local FP32
+
+Working local developer checkpoint verified: official source/export/parity,
+optional CPU process lifecycle, offline ranking/resources and all regression
+gates. [Full acceptance table](docs/STAGE3A2_IMPLEMENTATION.md),
+[setup/distribution](docs/EMBEDDINGS_LOCAL.md). Next: user review/commit decision.
+Manual artifact publication is pending; live API credentials/authorization,
+SSR/authenticated-Q&A impact and untested platforms remain explicit gaps.
+Production persistence/indexing/fusion/semantic Q&A belongs to Stage 3B and is
+not implemented. No commit, push or publication is authorized automatically.
+
+## Current approved addition — Stage 3A foundations
+
+Standalone chunk/provider/API/integrity foundations pass local validation.
+Local inference acceptance is blocked, not complete: resolve pinned export,
+CLS/pooling/normalization, mask/tokenizer, license/runtime and real CPU/retrieval
+acceptance first. [Detailed state](docs/STAGE3A_IMPLEMENTATION.md),
+[setup instructions](docs/EMBEDDINGS_FOUNDATIONS.md). User review/commit decision
+is next. Stage 3B persistence/indexes and production semantic retrieval remain
+unimplemented; no automatic commit/push is authorized.
+
+## Current approved addition — Stage 2B hardening
+
+Focused implementation and validation complete: held-out generalization,
+transient-cache recovery, equivalent caller checks and source consistency.
+See [review](docs/QA_STAGE2B_HARDENING.md) and
+[future RAG seams](docs/HYBRID_GRAPH_RAG_EXTENSION_POINTS.md). Next: user review
+and commit decision. Semantic retrieval remains planned and unimplemented.
+
+## Current approved addition — Q&A Stage 2
+
+Implemented and locally verified: conservative structured routing and cited
+indexed factual answers, with normal grounded fallback and unchanged budgets.
+See [Stage 2 evidence](docs/QA_STAGE2_ROUTING.md) and
+[current project state](docs/PROJECT_STATE.md). Next: user review/commit decision.
+No new-language parser, lockfile ingestion or additional implementation is
+authorized by this scoped task; no commit or push was performed.
+
+## Current approved addition — Stage 1B Q&A caching
+
+Implemented for controlled local validation: bounded exact-question and managed
+concept reuse with fresh authorization/annotation gates, request-local source
+reuse and stage/query instrumentation. See the
+[Stage 1B report](docs/QA_STAGE1B_PERFORMANCE.md) and
+[current project state](docs/PROJECT_STATE.md) for verification and next task.
+No parser/language expansion or commit is authorized by this task.
+
 ## Current approved addition — live Q&A
 
 **Needs verification (browser acceptance):** implementation on
-`feature/qa-live-progress`; terminal/mock checks pass, full-suite fixture CRLF
-failures remain documented in [project state](docs/PROJECT_STATE.md).
+`feature/qa-live-progress` (historical branch); terminal/mock checks pass and
+fixture normalization is verified in [project state](docs/PROJECT_STATE.md).
 User acceptance: refresh the local preview, submit an uncached question, observe
 real stages/file highlights/edge motion and draft chunks, Stop then retry,
 confirm final citation links, and check reduced-motion behavior. User authorized committing this checkpoint; push/merge remain unrequested. Contract: [live Q&A](docs/specs/qa-live-progress.md).

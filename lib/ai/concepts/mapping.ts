@@ -21,7 +21,7 @@
  *   - Each ConceptMatch records exactly why it matched — fully explainable.
  */
 
-import { identifierSubtokens, sameFamily, tokenVariants } from "../retrieval.ts";
+import { identifierSubtokens, sameFamily, tokenVariants } from "../retrieval-query.ts";
 import type {
   ConceptIndex,
   ConceptMatch,

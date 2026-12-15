@@ -22,6 +22,7 @@ export {
   type ModelContextProfile,
 };
 import { resolveBaseUrl } from "./client.ts";
+import { questionEvidenceIdentity } from "./retrieval-model.ts";
 import {
   CLASSIFY_SYSTEM,
   classifyMessage,
@@ -110,6 +111,18 @@ export type QuestionAnswer = { body: string; model: string; cached: boolean; cit
 export const INSUFFICIENT_EVIDENCE_ANSWER =
   "No relevant code snippets or repository evidence were found in the stored analysis for this query.";
 
+export function verifySavedQuestionAnswer(body: string, files: QuestionInput["files"], options: {
+  allAnalysisFiles?: Set<string>; manifestsByPath?: Map<string, ManifestFile>; analysisId?: string;
+}) {
+  const allowed = new Map<string, FileEvidence>();
+  for (const file of files) {
+    if (!isContentHash(file.contentHash)) throw new IntegrityError("Invalid cached evidence hash");
+    allowed.set(file.path, { lines: file.totalLines, contentHash: file.contentHash, windows: file.windows });
+  }
+  verifyCitationsEvidence(body, allowed, options.allAnalysisFiles, options.manifestsByPath, options.analysisId);
+  return extractCitations(body, options);
+}
+
 // The source is only fetched on a miss: a hit answers from the stored hash alone.
 export type SourceOf = () => Promise<string>;
 
@@ -118,8 +131,11 @@ export type SourceOf = () => Promise<string>;
 const MAX_SOURCE_CHARS = 120_000;
 const EXCERPT_LINES = 60;
 
-export function cacheKey(task: Task, model: string, input: unknown): string {
-  return createHash("sha256").update(JSON.stringify({ task, version: PROMPT_VERSION, model, input })).digest("hex");
+export function cacheKey(task: Task, model: string, input: unknown, question = ""): string {
+  const provider = resolveBaseUrl();
+  const profile = resolveModelProfile(model, provider);
+  const evidence = task === "answer-question" ? questionEvidenceIdentity(model, question) : undefined;
+  return createHash("sha256").update(JSON.stringify({ task, version: PROMPT_VERSION, model, input, provider, profile, ...(evidence ? { evidence } : {}) })).digest("hex");
 }
 
 export async function explainFile(input: FileInput, deps: { cache: Cache; source: SourceOf }): Promise<Explanation> {
@@ -196,6 +212,7 @@ export async function answerQuestion(
     signal?: AbortSignal;
     onDelta?: (text: string) => void;
     onStage?: (stage: "generating" | "verifying") => void;
+    onTiming?: (stage: "cacheMs" | "packingMs" | "generationMs" | "verificationMs", ms: number) => void;
   },
 ): Promise<QuestionAnswer> {
   const model = MODELS.question;
@@ -245,9 +262,7 @@ export async function answerQuestion(
     // hashes untouched still change the key. The task's old files list is not
     // in the payload: everything citable is rendered into the message, whose
     // window headers name each file and its hash. The question is keyed in
-    // lower case — the model still receives the original text — so a casing
-    // difference keeps hitting the same answer, as before. Both renders come
-    // from the same questionMessage; only the question field differs.
+    // its exact form: case-sensitive identifiers and literals must never merge.
     const profile = resolveModelProfile(model, resolveBaseUrl());
     let system = QUESTION_SYSTEM;
     if (deps.numberedContext !== undefined) {
@@ -258,20 +273,27 @@ export async function answerQuestion(
         system = numberedSystem;
       }
     }
+    const packingStarted = performance.now();
     const key = cacheKey("answer-question", model, {
+      questionIdentity: "exact-v1",
       system,
       body: questionMessage({
         ...question,
-        question: question.question.trim().toLowerCase(),
+        question: question.question,
       }),
       ...(deps.cacheScope ? { publication: deps.cacheScope } : {}),
-    });
+    }, question.question);
 
+    deps.onTiming?.("packingMs", performance.now() - packingStarted);
     await deps.recheck?.();
+    const cacheStarted = performance.now();
     const hit = await deps.cache.read(key);
+    deps.onTiming?.("cacheMs", performance.now() - cacheStarted);
     if (hit !== null) {
       try {
+        const verificationStarted = performance.now();
         verifyCitationsEvidence(hit, allowedEvidence, deps.allAnalysisFiles, deps.manifestsByPath, deps.analysisId);
+        deps.onTiming?.("verificationMs", performance.now() - verificationStarted);
         await deps.recheck?.();
         deps.signal?.throwIfAborted();
         return {
@@ -313,11 +335,15 @@ export async function answerQuestion(
     await deps.recheck?.();
     deps.signal?.throwIfAborted();
     deps.onStage?.("generating");
+    const generationStarted = performance.now();
     const body = await completer(model, system, user);
+    deps.onTiming?.("generationMs", performance.now() - generationStarted);
     deps.signal?.throwIfAborted();
     deps.onStage?.("verifying");
     await deps.recheck?.();
+    const verificationStarted = performance.now();
     verifyCitationsEvidence(body, allowedEvidence, deps.allAnalysisFiles, deps.manifestsByPath, deps.analysisId);
+    deps.onTiming?.("verificationMs", performance.now() - verificationStarted);
     deps.signal?.throwIfAborted();
     await deps.cache.write({ key, task: "answer-question", model, body });
     return {
@@ -483,10 +509,20 @@ async function complete(
   const taskTarget = options.maxTokens ?? (options.task ? TASK_MAX_OUTPUT_TOKENS[options.task] : 3500);
   const max_completion_tokens = Math.min(profile.maxOutputTokens, taskTarget);
 
+  // Q&A is interactive: cap generation across the entire stream and avoid
+  // multiplying SDK retries by the outer retry loop. Other tasks keep their
+  // existing retry policy. Caller cancellation remains authoritative.
+  const interactive = options.task === "answer-question";
+  const deadline = interactive ? AbortSignal.timeout(45_000) : undefined;
+  const signal = deadline && options.signal
+    ? AbortSignal.any([deadline, options.signal])
+    : deadline ?? options.signal;
+  const requestOptions = { signal, ...(interactive ? { maxRetries: 0 } : {}) };
+
   // Provisional text only: the caller still verifies citations and publication
   // identity before returning a final result or writing its cache.
   if (options.onDelta) {
-    options.signal?.throwIfAborted();
+    signal?.throwIfAborted();
     const response = await ai().chat.completions.create({
       model,
       messages: [{ role: "system", content: system }, { role: "user", content: user }],
@@ -495,11 +531,11 @@ async function complete(
       ...deterministicSamplingParams(model, profile.provider),
       ...openAIOnly(),
       stream: true,
-    }, { signal: options.signal });
+    }, requestOptions);
     let body = "", reason: string | null = null;
     try {
       for await (const chunk of response) {
-        options.signal?.throwIfAborted();
+        signal?.throwIfAborted();
         const choice = chunk.choices.find(c => c.index === 0);
         if (!choice) continue;
         if (choice.delta.tool_calls?.length || choice.delta.function_call) throw new Error("Unexpected tool call in answer stream.");
@@ -512,7 +548,7 @@ async function complete(
           options.onDelta(text);
         }
       }
-      options.signal?.throwIfAborted();
+      signal?.throwIfAborted();
       if (!reason) throw new Error("Answer connection ended without a completion status; please retry.");
       return takeCompletion(model, { message: { content: body }, finish_reason: reason }, max_completion_tokens);
     } finally {
@@ -525,6 +561,7 @@ async function complete(
     attempts++;
     const t0 = performance.now();
     try {
+      signal?.throwIfAborted();
       const response = await ai().chat.completions.create({
         model,
         messages: [
@@ -535,7 +572,8 @@ async function complete(
         max_completion_tokens,
         ...deterministicSamplingParams(model, profile.provider),
         ...openAIOnly(),
-      });
+      }, requestOptions);
+      signal?.throwIfAborted();
       const elapsed = Math.round(performance.now() - t0);
       if (response.usage) {
         const usage = response.usage;
@@ -562,7 +600,7 @@ async function complete(
       }
       const status = (err as { status?: number })?.status;
       const isTransient = status === 503 || status === 429 || status === 502;
-      if (isTransient && attempts <= 3) {
+      if (!interactive && isTransient && attempts <= 3) {
         const delayMs = attempts * 3000;
         console.warn(`[AI complete] Transient ${status} error, retrying attempt ${attempts}/3 in ${delayMs}ms...`);
         await new Promise((resolve) => setTimeout(resolve, delayMs));

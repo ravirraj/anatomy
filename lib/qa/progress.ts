@@ -1,4 +1,5 @@
 import type { QAResult } from "../../app/(workspace)/analyses/[id]/actions.ts";
+import type { RetrievalTraceEvent } from './retrieval-trace.ts';
 
 export type QAStage = "searching" | "reading" | "generating" | "verifying";
 export type QAActivity =
@@ -7,7 +8,10 @@ export type QAActivity =
   | { type: "read"; path: string }
   | { type: "traversal"; source: string; target: string };
 export type QAEvent = QAActivity | { type: "delta"; text: string } | { type: "complete"; result: QAResult };
-export type QAObserver = { signal?: AbortSignal; onActivity?: (event: QAActivity) => void };
+export type QAObserver = { signal?: AbortSignal; onActivity?: (event: QAActivity) => void;
+  /** Opt-in server-side diagnostics only; never transported or logged by default. */
+  onRetrievalTrace?: (event: RetrievalTraceEvent)=>void;
+  onMetric?: (name: string, value: number) => void };
 export type QAOverlay = { paths: string[]; active: string | null; traversals: { source: string; target: string }[]; pending: boolean };
 export const EMPTY_OVERLAY: QAOverlay = { paths: [], active: null, traversals: [], pending: false };
 export const MAX_DRAFT = 64 * 1024;

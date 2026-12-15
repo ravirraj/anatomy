@@ -34,6 +34,7 @@ yarn-error.log*
 .env.local
 .env.remote.local
 .env*.local
+.env*.bak*
 
 # vercel
 .vercel
@@ -53,3 +54,8 @@ next-env.d.ts
 
 # pnpm store
 .pnpm-store/
+
+# Optional embedding artifacts (never part of an ordinary installation)
+/.cache/anatomy-embeddings/
+/tools/embeddings/runtime/node_modules/
+.cache/stage3c/

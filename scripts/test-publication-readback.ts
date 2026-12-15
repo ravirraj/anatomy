@@ -97,7 +97,7 @@ await check("read-back releases physical row graphs before bounded replanning", 
 await check("shared framework heap is not attributed to a publication; isolated validation retains the heap cap", async () => {
   const original = process.memoryUsage;
   let calls = 0;
-  process.memoryUsage = Object.assign(() => ({ ...original(), heapUsed: calls++ === 0 ? 10 * 1024 * 1024 : 512 * 1024 * 1024 }),
+  process.memoryUsage = Object.assign(() => ({ ...original(), heapUsed: calls++ === 0 ? 10 * 1024 * 1024 : READBACK_LIMITS.memoryBytes + 1 }),
     { rss: original.rss });
   try {
     assert.equal((await validateFrozenPublication(physical().reader, scope)).status, "validated");
@@ -244,5 +244,11 @@ await check("malformed attestation and mismatched seal responses reject", async 
   const invalid = publicationAttestor(reader, async () => ({ ...receipt, attestationId: "invalid" }));
   await assert.rejects(invalid.validateAndAttest(scope), /invalid attestation response/);
   await assert.rejects(invalid.seal(scope, receipt), /invalid seal response/);
+});
+await check("validator memory budgets cover indexBytes and reconstructionBytes coherently", async () => {
+  assert.equal(READBACK_LIMITS.indexBytes, 128 * 1024 * 1024);
+  assert.equal(READBACK_LIMITS.reconstructionBytes, 384 * 1024 * 1024);
+  assert.equal(READBACK_LIMITS.memoryBytes, 512 * 1024 * 1024);
+  assert(READBACK_LIMITS.indexBytes + READBACK_LIMITS.reconstructionBytes <= READBACK_LIMITS.memoryBytes);
 });
 console.log(`Publication attestation unit: ${passed - startAttestation} passed, 0 failed`);

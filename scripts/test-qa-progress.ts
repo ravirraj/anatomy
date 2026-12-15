@@ -85,3 +85,65 @@ test("only real directed edges glow; folded groups count exact matched files", (
   assert.deepEqual([...actual.traversed], view.edges.map(e => e.id));
   assert.equal(projectQAOverlay(view, edges, EMPTY_OVERLAY).counts.size, 0);
 });
+test("origin validation covers direct HTTPS, trusted proxy, spoofed headers, malicious and malformed origins", async () => {
+  const keys = ["ANATOMY_APP_ORIGIN", "APP_ORIGIN", "ANATOMY_TRUSTED_PROXY"];
+  const saved = Object.fromEntries(keys.map(k => [k, process.env[k]]));
+  const okAsk = async () => final.result;
+  const makeReq = (url: string, headers: Record<string, string>) => new Request(url, {
+    method: "POST",
+    headers: { "content-type": "application/json", ...headers },
+    body: JSON.stringify({ question: "What starts?", publicationId: null }),
+  });
+  try {
+    for (const k of keys) delete process.env[k];
+
+    // 1. Direct HTTPS succeeds.
+    const directHttps = await questionResponse(makeReq("https://app.example.com/api/analyses/a/question", { host: "app.example.com", origin: "https://app.example.com" }), "a", async () => true, okAsk);
+    assert.equal(directHttps.status, 200);
+    await directHttps.text();
+
+    // 2. Spoofed X-Forwarded-* headers are rejected when ANATOMY_TRUSTED_PROXY is not enabled.
+    const spoofed = await questionResponse(makeReq("http://localhost:3000/api/analyses/a/question", {
+      host: "localhost:3000", origin: "https://app.example.com", "x-forwarded-proto": "https", "x-forwarded-host": "app.example.com",
+    }), "a", async () => true, okAsk);
+    assert.equal(spoofed.status, 403);
+
+    // 3. Missing, malformed, null, or malicious origins are rejected.
+    for (const badOrigin of [undefined, "not-a-url", "null", "http://user:pass@localhost:3000", "http://localhost:3000.evil.example", "https://evil.example"]) {
+      const h: Record<string, string> = { host: "localhost:3000" };
+      if (badOrigin !== undefined) h.origin = badOrigin;
+      const res = await questionResponse(makeReq("http://localhost:3000/api/analyses/a/question", h), "a", async () => true, okAsk);
+      assert.equal(res.status, 403, `expected 403 for origin=${String(badOrigin)}`);
+    }
+
+    // 4. Explicit ANATOMY_APP_ORIGIN allows HTTPS behind a TLS-terminating proxy.
+    process.env.ANATOMY_APP_ORIGIN = "https://app.example.com";
+    const configuredProxy = await questionResponse(makeReq("http://127.0.0.1:3000/api/analyses/a/question", {
+      host: "127.0.0.1:3000", origin: "https://app.example.com",
+    }), "a", async () => true, okAsk);
+    assert.equal(configuredProxy.status, 200);
+    await configuredProxy.text();
+    const wrongForConfigured = await questionResponse(makeReq("http://127.0.0.1:3000/api/analyses/a/question", {
+      host: "127.0.0.1:3000", origin: "https://evil.example",
+    }), "a", async () => true, okAsk);
+    assert.equal(wrongForConfigured.status, 403);
+    delete process.env.ANATOMY_APP_ORIGIN;
+
+    // 5. Explicit ANATOMY_TRUSTED_PROXY=true allows matching X-Forwarded-Proto/Host while rejecting mismatched origins.
+    process.env.ANATOMY_TRUSTED_PROXY = "true";
+    const trustedProxy = await questionResponse(makeReq("http://0.0.0.0:3000/api/analyses/a/question", {
+      host: "0.0.0.0:3000", origin: "https://proxy.example.com", "x-forwarded-proto": "https", "x-forwarded-host": "proxy.example.com",
+    }), "a", async () => true, okAsk);
+    assert.equal(trustedProxy.status, 200);
+    await trustedProxy.text();
+    const maliciousWithTrustedProxy = await questionResponse(makeReq("http://0.0.0.0:3000/api/analyses/a/question", {
+      host: "0.0.0.0:3000", origin: "https://evil.example", "x-forwarded-proto": "https", "x-forwarded-host": "proxy.example.com",
+    }), "a", async () => true, okAsk);
+    assert.equal(maliciousWithTrustedProxy.status, 403);
+  } finally {
+    for (const k of keys) {
+      if (saved[k] === undefined) delete process.env[k];
+      else process.env[k] = saved[k];
+    }
+  }
+});

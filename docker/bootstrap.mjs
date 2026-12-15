@@ -51,12 +51,14 @@ async function configureProject() {
 
 async function validatorCredential(adminUrl) {
   const file = "/runtime/validator-password";
+  const provided = process.env.ANATOMY_PUBLICATION_VALIDATOR_PASSWORD?.trim();
+  const initialPassword = provided || randomBytes(32).toString("hex");
   try {
-    await writeFile(file, randomBytes(32).toString("hex"), { flag: "wx", mode: 0o600 });
+    await writeFile(file, initialPassword, { flag: "wx", mode: 0o600 });
   } catch (error) {
     if (error.code !== "EEXIST") throw error;
   }
-  const password = await readFile(file, "utf8");
+  let password = (await readFile(file, "utf8")).trim();
   const admin = new Client({ connectionString: adminUrl.href });
   await admin.connect();
   try {
@@ -76,8 +78,17 @@ async function validatorCredential(adminUrl) {
   const url = new URL(adminUrl);
   url.username = login;
   url.password = password;
-  const validator = new Client({ connectionString: url.href });
-  await validator.connect();
+  let validator = new Client({ connectionString: url.href });
+  try {
+    await validator.connect();
+  } catch (error) {
+    if (!provided || provided === password) throw error;
+    url.password = provided;
+    validator = new Client({ connectionString: url.href });
+    await validator.connect();
+    await writeFile(file, provided, { mode: 0o600 });
+    password = provided;
+  }
   try {
     const { rows: [role] } = await validator.query(`
       select r.rolcanlogin and r.rolinherit and

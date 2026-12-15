@@ -1,5 +1,238 @@
 # Decisions ledger
 
+Hybrid CodeRankEmbed integration & adaptive expansion (2026-12-14):
+- Keep CodeRankEmbed weights and Linux inference runtime outside the default Docker image via a dedicated `embedding_runtime_node_modules` volume and bind-mounted `.cache/anatomy-embeddings` (`single-host-shared-lock`).
+- Allow `20s`/`25s` local query embedding/discovery timeouts in `lib/embeddings/query.ts` to accommodate ~13–15s Docker ONNX cold start while keeping `4s`/`5s` for API mode.
+- Expand served primary implementation windows outward (`sLine--`/`eLine++`) in `selectEvidence` when `1..totalLines` exceeds the `2048`-token envelope alongside packaging, preserving fused ranking and `semanticCore` invariants; bump `RETRIEVAL_VERSION` to `verified-executable-evidence-4`.
+
+Q&A quality and performance recovery (2026-12-13):
+- Retain complete executable declarations (<= 160 lines, <= 4800 chars) and query-scored subregions for larger declarations via `resolveQuestionOwnerRegion` (`lib/ai/retrieval-owner.ts`), keeping `resolveExecutableOwner` for existing unit contract.
+- Penalize benchmark/example/fixture files in `supportFilePenalty` (`lib/ai/retrieval-windows.ts`) and skip support-file neighbors in `expandCandidates` unless the query explicitly asks for tests/benchmarks.
+- Expand fragmented or declaration/semantic-matched primary implementation files (<= 220 lines) to complete source when they fit the rendered evidence envelope (`lib/ai/retrieval-evidence.ts`), evicting lower-priority support windows if needed.
+- Never place test/support-only lexical hits into `coverage.verified` (`lib/analysis/qa-request.ts`); bump `PROMPT_VERSION` to `6` and `RETRIEVAL_VERSION` to `verified-executable-evidence-3`.
+- Reuse `analyses`, `entry_points`, and `edges` via `readMetadata`, run symbol/route discovery concurrently, and skip redundant `loadPackagingEvidence` on iterative passes.
+
+Real evidence recovery (2026-12-13): use existing indexed parameter ownership plus
+verified physical source to retain a bounded implementation prefix (80 lines/2400
+characters, complete child boundary where possible). Ambiguity falls back; no
+parser/IR/schema/index or R2-policy adoption. Soft breadth cannot demote a stronger
+verified owner core behind weaker support. Reserve actual enriched appendices before
+admission and share numbered source/header/package costs across the existing caps;
+evict by retained priority. Bump the existing retrieval cache identity for this packing
+change so the old insufficient answer cannot mask it; no data deletion. Optional appendices may be omitted atomically while a
+verified core survives, and that choice persists through symbol reload. Coverage
+remains vocabulary-based; do not claim behavioral proof. Its synthesis mapping
+requires separate review under section F. [Evidence and tradeoffs](RETRIEVAL_EVIDENCE_RECOVERY.md).
+
+Provider follow-up (2026-12-13): after a configured-model Windows native timeout,
+four bounded, individually approved controls establish Flash Lite generation on
+host/Docker/native/compatible paths. User separately approved only the local Q&A
+model change to gemini-3.5-flash-lite. Keep other task models, R3 budgets, provider
+ownership and deadline unchanged. Peak quota warnings do not prove a timeout cause;
+successful controls do not establish full-answer quality. Stop probes; authenticated
+Q&A is next, without starting Stage 4. [Evidence and scope](RUNTIME_RECOVERY.md).
+
+Runtime recovery (2026-12-13): keep Docker's dedicated `.env.docker.local` explicit;
+wire optional R3 target/semantic keys through Compose instead of loading host secrets
+into images or adding another configuration system. Recreate only the app for this
+recovery; preserve data/runtime volumes. Permit literal 127.0.0.1 only for Next dev
+assets; retain auth/API-origin checks. Do not extend the deadline or switch model to
+mask the reproduced pre-response stall. Exact provider/intermediary cause is open.
+[Runtime evidence](RUNTIME_RECOVERY.md).
+
+Stage R3 (2026-12-13): retain one explicit context/output mechanism and add only
+`AI_EVIDENCE_TARGET_TOKENS` for the complete unnumbered package. Separate known
+provider capacity from operator assertions and operational reserves; unknown
+supported input/output remains unknown. Preserve fallback and absent-target service
+reserves. Configured targets use bounded intersections plus actual final prompt
+preflight; numbering falls back intact when necessary. Packaging belongs to the
+package ledger once, with complete metadata blocks. Version packaging cache policy
+and key generation by effective profile/provider/caps, canonicalizing equivalent
+configuration. No profile aliases, automatic model migration or R2 adoption.
+[Contract, accounting and verification](STAGER3_MODEL_BUDGET_IMPLEMENTATION.md).
+
+Stage R2 (2026-12-13): keep occurrence identity separate from presentation. The
+offline primary groups verified declaration context before applying slot/cost caps,
+uses one marginal utility/rendered-cost decision and an add-only focused merge.
+Do not register it in production: mixed final evidence includes current p-limit
+and lexical regressions despite control gains. Retain R1 defaults and the frozen
+experiment, with independent acceptance pending. No alternative or tuning sweep.
+
+Original byte spans require original verified content, not normalized line-window
+text. Add a source-boundary operation using existing authority checks on every
+call, without persistent caching or changes to ordinary window access. A static
+call fact does not establish a stored edge row: preserve its own provenance and
+explicitly disclose the post-freeze correction of that unselected branch. No RPC,
+stream, model/profile or default budget correction is bundled into this stage.
+[R2 measurements and limitations](STAGER2_RETRIEVAL_SIMPLIFICATION.md).
+
+Stage R1 (2026-12-13): keep one production retrieval entry point, but separate
+query vocabulary/contracts, scoped source access, discovery, expansion, evidence
+allocation/enrichment and coverage policy/merge by responsibility. Allocation's
+mutable transaction state remains private; do not introduce a giant shared request
+context. Preserve lexical/semantic core distinctions, score/fusion ranks and every
+existing ordering/threshold/cap. Keep public compatibility exports and one early
+cache singleton. Centralize request cache-mode policy without changing identity.
+
+Require exact stable before/after captures and unchanged algorithm AST evidence.
+New policy freezes must include extracted modules. Exclude confirmed offline
+harness leaks from deployment traces with red/green checks. Preserve the confirmed
+final-only fallback note and existing shallow RPC acceptance until separately
+approved correctness fixes; no covert validation or streaming changes.
+[R1 evidence and remaining debt](STAGER1_ARCHITECTURE_REFACTOR.md).
+
+Stage R0 (2026-12-13): preserve production limits and unknown-model safety.
+One offline budget comparison identifies fallback plus long instructions and
+framing/numbering margins; conditional packaging double reservation is inactive
+in the tested corpus. Additional context recovers some spans, but no complete
+Anatomy proof set at 8192. Stop after this comparison. Recommend only a separately
+approved explicit validated profile and approximately-2048 package target with
+exact final prompt checks; do not infer hosted/local capacity from model names,
+adopt large defaults, retune selection or claim generated-answer improvement.
+[Measured evidence and provider-documentation limits](STAGER0_CONTEXT_BUDGET_AUDIT.md).
+
+Stage 3D (2026-12-12): freeze production selection, prompts, grammar, budgets,
+model configuration and source identities for evaluation; do not optimize against
+the exploratory answers. Distinguish actual generation from mocked authorization/
+DB/cached-vector transport. User-authorized free-tier sample is capped at twelve
+requests and exhausted. Keep hybrid experimental: more filename evidence does not
+establish better answers, and valid line citations do not prove claim entailment.
+Apply material-unsupported-claim veto separately from the 4/3/2/1 score. Independent
+human/authenticated app acceptance remains pending. Stage 4 needs both essential
+evidence and source-role/control-flow reasoning, under a new evaluation revision.
+[Evidence and limitations](STAGE3D_EVALUATION.md).
+
+Stage 3C.2 (2026-12-12): retain committed `2cb33b6` production selection after
+three bounded alternatives fail consistent quality acceptance. Exact occurrence
+identity alone passes a component invariant but loses useful context and exhausts
+file slots before relevant spans; direct-first cost gains do not excuse the
+exposed-24 regression. No additional packing heuristic or RRF sweep. Keep all
+security/source/publication checks and caps. Offline diagnostics distinguish
+source overlap, complete coverage, relevant labeled-fragment survival and cost;
+supplied-question preparation/evaluation checks frozen hashes. Independent
+externally authored acceptance stays pending. [Evidence](STAGE3C2_IMPLEMENTATION.md).
+
+Stage 3C.1 (2026-12-12): supersede the Stage 3C k=60 score projection with
+development-selected equal RRF k=10, explicit fusion rank and syntax-aware exact
+anchors. Keep verified semantic cores separate from symbol-core unions and allocate
+them before context. Preserve lexical fallback when the semantic channel is empty.
+Rejected development alternatives include breadth bypass, distinct-occurrence
+fusion and balanced padding. Freeze ranking before fresh scoring; no tuning from
+exposed regressions. The subsequent real-runtime envelope-accounting correction
+is disclosed separately from the original full-source hash freeze. Packaging and
+enriched appendices share the existing cap, and offline labels/helpers are excluded
+from app traces after a confirmed leak. Feature remains disabled by default; provider
+ownership/cache/security contracts remain. Partial recovery does not authorize broad
+quality promotion. [Evidence, regression and limits](STAGE3C1_IMPLEMENTATION.md).
+
+Stage 3C (2026-12-12): user-authorized optional semantic candidates supersede D1's
+blanket prohibition only behind explicit default-disabled activation. Keep one
+existing Q&A/planner/retrieval/graph/citation path. Freeze equal RRF k=60 and protect
+exact anchors; no held-out tuning or repository-specific rules. Bypass enabled
+general answer caches so transient lexical fallback cannot suppress later hybrid
+retrieval; preserve factual caches. Keep discovery extents separate from citations.
+
+Use an explicit bounded process query owner, native crash containment and idle/
+explicit close. Accepted local app/worker processes share one absolute exclusive
+lock; contention falls back and crash residue needs verified manual cleanup.
+This is not multi-host/serverless acceptance or a priority scheduler. Load optional
+native configuration from an operator-supplied external module to preserve ordinary
+traces. Recheck project/provider permission before remote transmission; interactive
+HTTP adapters do not retry. Keep the feature disabled and do not promote quality
+after the observed Anatomy span failure. [Report](STAGE3C_IMPLEMENTATION.md).
+
+Stage 3B (2026-12-12): use variable-dimension pgvector with exact cosine in the
+existing PostgreSQL instance, private normalized tables and full model/input/
+preparation identity. Reuse is restricted to one organization/project. Attach
+indexes/jobs to the existing sealed publication; do not create another publication
+lifecycle. An explicit one-job executor uses existing providers, a database-wide
+advisory resource lock, lease fencing, exact file manifests and short transactions.
+No inference runs in Next requests or DB transactions. Remote processing needs
+operator permission for each project as well as provider configuration.
+
+The trusted worker role has global source SELECT but no table DML; narrow definer
+functions enforce writes, and authenticated candidate/status functions enforce
+caller/current-publication/source eligibility. Seven-day historical/inactive job
+retention and one-day unreferenced-vector grace use bounded explicit maintenance.
+Baseline attestation FKs blocked sealed owner deletion: cascade the receipt owner
+and defer its historical prior-reference check until the cascade finishes.
+
+Keep configuration/identity reading separate from inference backend construction.
+The enqueue import initially traced optional model assets into ordinary pages;
+shared metadata-only settings and a trace regression address that confirmed issue.
+No production retrieval or query scheduling is introduced. [Report](STAGE3B_IMPLEMENTATION.md).
+
+Stage 3A.3 (2026-12-11): keep exact authoritative chunks and raw document input.
+Adopt bounded length scheduling for offline indexing; conservative grouping is
+experimental because its unit savings are small. Keep two threads/batch two
+balanced, with a measured four-thread/batch-two offline option. Reject dynamic
+INT8 for reference/batch instability; no silent model replacement. GPU remains
+an explicit benchmark until full retrieval/lifecycle acceptance. Input reuse
+is pure and supplied-vector-only; no persistent cache or production retrieval
+is introduced. Existing semantic size-budget coverage changes must be included
+in future indexing completeness/invalidation. [Evidence](STAGE3A3_IMPLEMENTATION.md).
+
+Stage 3A.2 decision (2026-12-11): user approved official CodeRankEmbed FP32 over
+the blocked community INT8 conversion. Use reviewed, hash-pinned source and
+safetensors with strict loading; export final hidden-state CLS with no extra
+normalization. Query instruction/raw-document and complete model-space identity
+remain explicit. A child **process**, rather than a thread, contains native
+cancellation faults observed on Windows. Measured memory/throughput favors two
+CPU threads/batch two (max four). Keep the 1,024-token operational cap and reject
+oversized input. Native dependencies and model setup are opt-in, separate from
+the root app install. An unpublished graph requires verified local import;
+do not advertise a download URL or silently switch providers/models. Production
+lexical/graph retrieval and D1/D2 contracts remain unchanged.
+[Measured rationale and remaining acceptance](STAGE3A2_IMPLEMENTATION.md).
+
+Stage 3A decision (2026-12-10): D1's production lexical/graph retrieval remains
+unchanged. Optional chunk/embedding foundations exist outside ingestion/Q&A only;
+semantic retrieval itself still requires a future stage. Exact raw-byte source
+and tenant/publication occurrence identity remain separate from reusable input
+and complete model/vector-space identity. No persistent reuse is implemented.
+Remote processing requires explicit configuration/authorization and a separate
+embedding key. Local model activation requires reviewed pinned artifacts plus
+numerical/tokenizer/export validation, not just matching download hashes.
+Community mean/L2 versus upstream CLS blocks CodeRankEmbed INT8 activation;
+no runtime install, replacement model or speculative local inference is added.
+[Evidence and remaining acceptance](STAGE3A_IMPLEMENTATION.md).
+
+Stage 2B clarification (2026-12-10): deterministic recognition is never a
+repository-relevance gate. Insufficient retrieval is not evidence of unrelatedness,
+and read/provider failures are not no-evidence answers. Early model reuse for a
+recognized lookup requires a stable publication-bound fallback reason; transient
+failures remain retryable. Final caller checks and canonical-name/source anchors
+protect completion without another parser. Global completeness guards stay until
+a scoped proof exists. No broad incomplete-answer note follows a failed shortcut.
+See [hardening evidence](QA_STAGE2B_HARDENING.md).
+
+Q&A Stage 2 decision (2026-12-10): extend the existing planner with exact,
+whole-question forms and resolve only authoritative indexed facts with verified
+source. No competing retrieval/planner pipeline or routing model is introduced.
+Unsupported lockfile-resolved versions, ambiguity, partial indexes and source
+contradictions fall back. Indexed/model sources and answer algorithm versions
+participate in cache identity. No generic budget reduction is justified by the
+finite evaluation, so ordinary and investigative retrieval stay unchanged.
+See [routing evidence](QA_STAGE2_ROUTING.md). D1/D2 remain in force.
+
+Stage 1B cache decision (2026-12-10): supersedes the request-only metadata
+restriction below only for managed concept indexes behind fresh authenticated
+serving inputs and files/roles. Caller, tenant, sealed freeze identity and
+current annotation/input digests gate bounded reuse; publication ID alone is
+insufficient. Legacy metadata stays request-local. Early answers have the same
+gates plus exact question/configuration identity and final citation/evidence
+revalidation. Exact question identity replaces the old evidence-cache casing
+fold. D1 deterministic retrieval and D2 fail-closed citations are preserved.
+See [Stage 1B evidence](QA_STAGE1B_PERFORMANCE.md).
+
+Stage 1 review clarification (2026-12-10): retrieval metadata reuse is local
+to one coverage-loop invocation and its caller-authorized client/analysis/pin.
+Failures must never be retained as successful empty metadata. The 45-second
+deadline and disabled provider retries apply only to Q&A generation, with caller
+cancellation preserved; D1/D2 retrieval and citation guarantees are unchanged.
+Fixture portability is enforced at Git checkout, preserving raw-byte integrity
+checks and expected results. See [review evidence](STAGE1_QA_REVIEW.md).
+
 The important technical decisions behind Anatomy, with reasons, trade-offs,
 and the alternatives that were rejected. Deep background lives in
 [project-doc.md](project-doc.md) and [architecture/decisions/](architecture/decisions/);
@@ -34,16 +267,18 @@ all three gates (implemented, uncommitted).
 
 ## Adopted
 
-### D1. Retrieval is deterministic — no LLM, no embeddings
+### D1. Default retrieval is lexical/graph; optional Stage 3C semantic candidates
 - **Code:** `lib/ai/retrieval.ts`, `lib/ai/planner.ts`, `lib/ai/coverage.ts`,
   `lib/ai/retrieval-loop.ts`.
 - **Reason:** the retrieval path must be reproducible, inspectable and
   cheap; the model only ever writes prose over evidence already selected by
   deterministic code.
-- **Trade-off / rejected alternative:** no semantic/embedding retrieval —
+- **Trade-off / original rejected alternative:** no semantic/embedding retrieval —
   recorded in [coverage-audit.md](coverage-audit.md) §6: phase 3 of that plan
   stays lexical/symbol/path/role. Cost: recall is bounded by vocabulary
   matching (e.g. the `authorize`/`authorization` prefix leak).
+  Stage 3C above supersedes the absolute embedding prohibition. Disabled mode
+  remains the original path; no LLM planner or semantic answerability gate is added.
 
 ### D2. Every citation is hash-bound and fail-closed
 - **Code:** `lib/ai/citations.ts`; enforced in `lib/ai/tasks.ts`

@@ -1,0 +1,23 @@
+{
+  "authorship": "Agent-authored development questions and source-line labels; never a blind benchmark",
+  "questions": [
+    {"id":"anatomy-dev-01","corpus":"anatomy","q":"How are offsets that split a Unicode character refused during physical source indexing?","path":"lib/semantic/coordinates.ts","startLine":27,"endLine":31},
+    {"id":"anatomy-dev-02","corpus":"anatomy","q":"How is the first uncovered gap in a source citation reported?","path":"lib/ai/citations.ts","startLine":480,"endLine":488},
+    {"id":"anatomy-dev-03","corpus":"anatomy","q":"What prevents queued embedding requests from exceeding the pending capacity?","path":"lib/embeddings/provider.ts","startLine":49,"endLine":53},
+    {"id":"anatomy-dev-04","corpus":"anatomy","q":"What happens when a file claims to be stored but its immutable content row is missing?","path":"lib/content/read.ts","startLine":139,"endLine":150},
+    {"id":"anatomy-dev-05","corpus":"anatomy","q":"How are truncated model responses prevented from being served or cached?","path":"lib/ai/tasks.ts","startLine":637,"endLine":644},
+    {"id":"anatomy-dev-06","corpus":"anatomy","q":"What keeps an iterative evidence pass from serving a duplicate or overlapping slice again?","path":"lib/ai/retrieval-loop.ts","startLine":440,"endLine":448},
+    {"id":"p-limit-dev-01","corpus":"p-limit","q":"What prevents the next queued task from starting when every execution slot is busy?","path":"index.js","startLine":9,"endLine":15},
+    {"id":"p-limit-dev-02","corpus":"p-limit","q":"What operation discards work that has not started yet?","path":"index.js","startLine":68,"endLine":72},
+    {"id":"p-limit-dev-03","corpus":"p-limit","q":"How is a callable wrapped so all its later invocations share a concurrency limit?","path":"index.js","startLine":93,"endLine":98},
+    {"id":"p-limit-dev-04","corpus":"p-limit","q":"How are invalid execution limits rejected?","path":"index.js","startLine":100,"endLine":104},
+    {"id":"express-dev-01","corpus":"express","q":"How does a HEAD response finish without transmitting its response body?","path":"lib/response.js","startLine":214,"endLine":220},
+    {"id":"express-dev-02","corpus":"express","q":"Where are acceptable response media types chosen from the client's request headers?","path":"lib/request.js","startLine":131,"endLine":134},
+    {"id":"express-dev-03","corpus":"express","q":"How does a synchronous view rendering error reach the completion callback?","path":"lib/application.js","startLine":625,"endLine":631},
+    {"id":"express-dev-04","corpus":"express","q":"What rejects noninteger and out-of-range HTTP status codes?","path":"lib/response.js","startLine":64,"endLine":70},
+    {"id":"got-dev-01","corpus":"got","q":"How is the delay before retrying an HTTP request calculated?","path":"source/core/calculate-retry-delay.ts","startLine":5,"endLine":44},
+    {"id":"got-dev-02","corpus":"got","q":"How is an explicitly declared content length used to determine request body size?","path":"source/core/utils/get-body-size.ts","startLine":7,"endLine":14},
+    {"id":"got-dev-03","corpus":"got","q":"How are events from one emitter forwarded to another?","path":"source/core/utils/proxy-events.ts","startLine":6,"endLine":16},
+    {"id":"got-dev-04","corpus":"got","q":"How does destroying a request stop retries and clean up timeout listeners?","path":"source/core/index.ts","startLine":515,"endLine":522}
+  ]
+}

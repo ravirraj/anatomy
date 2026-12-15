@@ -1,0 +1,31 @@
+import assert from 'node:assert/strict';
+import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
+import path from 'node:path';
+import {createRequire} from 'node:module';
+import {parseRepositoryEnvelope} from '../lib/parser/index.ts';
+import {createChunker,digest} from '../lib/embeddings/chunks.ts';
+import {prepareEmbeddingUnits,planEmbeddingReuse} from '../lib/embeddings/units.ts';
+import {createLocalBackend} from '../lib/embeddings/local.ts';
+import {createEmbeddingProvider,vectorSpaceId} from '../lib/embeddings/provider.ts';
+import {codeRankFp32} from '../lib/embeddings/model-manifest.ts';
+if(process.env.EMBEDDING_LOCAL_ACCEPTANCE!=='true')throw Error('Explicit local acceptance required');
+const [source,output]=process.argv.slice(2),root=path.resolve(output);mkdirSync(root,{recursive:false});
+const {Tokenizer}=createRequire(path.resolve('tools/embeddings/runtime/package.json'))('@huggingface/tokenizers'),model=process.env.EMBEDDING_EXPORT_DIR;
+const tokenizer=new Tokenizer(JSON.parse(readFileSync(path.join(model,'tokenizer.json'))),JSON.parse(readFileSync(path.join(model,'tokenizer_config.json')))),count=text=>tokenizer.encode(text).ids.length;
+const sourceEnvelope=parseRepositoryEnvelope(source),original=new Map(sourceEnvelope.base.files.map(f=>[f.path,readFileSync(path.join(source,f.path),'utf8')]));
+const prepare=(name,files,target=384)=>{const directory=path.join(root,name);mkdirSync(directory);for(const [file,text]of files){mkdirSync(path.dirname(path.join(directory,file)),{recursive:true});writeFileSync(path.join(directory,file),text);}const scope={organizationId:'offline-reuse',analysisId:'reused-analysis',publicationId:name,repositoryKey:'sindresorhus/p-limit',revision:name},envelope=parseRepositoryEnvelope(directory,{repositoryKey:scope.repositoryKey,revision:scope.revision}),chunker=createChunker(scope,envelope,target),chunks=[];for(const f of envelope.base.files){const r=chunker.chunk({...scope,fileId:f.path,path:f.path,contentHash:f.hash,raw:readFileSync(path.join(directory,f.path)),status:'eligible'});assert.equal(r.ok,true);chunks.push(...r.chunks);}return prepareEmbeddingUnits(chunks,{tokenCount:count,group:false});};
+const base=prepare('baseline',original),backend=createLocalBackend({modelDirectory:model,runtimeDirectory:path.resolve('tools/embeddings/runtime'),threads:2,batchSize:2,manifest:codeRankFp32}),provider=createEmbeddingProvider(backend,{timeoutMs:120000}),space=vectorSpaceId(codeRankFp32.identity),previous=[];
+try{for(let i=0;i<base.length;i+=2){const batch=base.slice(i,i+2),r=await provider.embed({kind:'document',inputs:batch.map(u=>u.text)});assert.equal(r.ok,true);batch.forEach((u,j)=>previous.push({organizationId:'offline-reuse',spaceId:space,inputId:u.inputId,policy:u.policy,vector:r.vectors[j]}));}}finally{await provider.close();}
+const scenarios=[['identical',new Map(original)],['implementation',new Map(original)],['declaration',new Map(original)],['added',new Map(original)],['deleted',new Map(original)],['renamed',new Map(original)]];
+scenarios[1][1].set('index.js',original.get('index.js').replace('let activeCount = 0','let activeCount = 1'));
+scenarios[2][1].set('index.js',original.get('index.js').replaceAll('validateConcurrency','validateLimit'));
+scenarios[3][1].set('added.js','export function added(){ return "new source"; }\n');
+scenarios[4][1].delete('index.js');scenarios[5][1].set('Renamed.js',scenarios[5][1].get('index.js'));scenarios[5][1].delete('index.js');
+const rows=[];function score(name,units,identity=space){const plan=planEmbeddingReuse(units,previous,'offline-reuse',identity,768),reused=plan.filter(x=>x.vector);rows.push({scenario:name,units:units.length,reused:reused.length,inferenceRequired:units.length-reused.length,reuseRate:units.length?reused.length/units.length:1,avoidedTokens:reused.reduce((n,r)=>n+r.unit.tokens,0),occurrences:units.reduce((n,u)=>n+u.occurrences.length,0)});}
+for(const [name,files]of scenarios)score(name,prepare(name,files));
+score('model-changed',base,vectorSpaceId({...codeRankFp32.identity,artifact:'other-model'}));
+const changedPolicy=(u,suffix)=>{const policy=u.policy+suffix;return {...u,policy,id:digest([policy,u.occurrences.map(c=>c.id)]),inputId:digest([policy,[...new Set(u.occurrences.map(c=>c.provenance.policy))].sort(),u.text])};};
+score('context-template-changed',base.map(u=>changedPolicy(u,'/context-v2')));
+score('chunk-policy-changed',base.map(u=>changedPolicy(u,'/chunk-policy-v2')));
+assert.equal(rows.find(r=>r.scenario==='identical').inferenceRequired,0);assert.equal(rows.find(r=>r.scenario==='renamed').inferenceRequired,0);assert.ok(rows.find(r=>r.scenario==='implementation').inferenceRequired>0);for(const name of ['model-changed','context-template-changed','chunk-policy-changed'])assert.equal(rows.find(r=>r.scenario===name).reused,0);
+const result={actualSuppliedFp32Vectors:previous.length,durableCache:false,contextAndPolicyChanges:'identity invalidation probes; no synthetic context or new chunk policy implemented',rows};writeFileSync(path.join(root,'results.json'),JSON.stringify(result,null,2));console.log(JSON.stringify(result));

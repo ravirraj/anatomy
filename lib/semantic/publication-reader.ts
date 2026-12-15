@@ -20,7 +20,11 @@ const identifier = (column: string) => {
   return column;
 };
 
-export function scopedPublicationReader(query: PublicationQuery): PublicationReader {
+export function scopedPublicationReader(query: PublicationQuery, mode: "frozen-candidate" | "current-sealed" = "frozen-candidate"): PublicationReader {
+  // The optional trusted indexing reader shares the same reconstruction and
+  // commitment validation. Default validator/candidate behavior is unchanged.
+  const eligibility = mode === "current-sealed" ? eligible.replace("p.state = 'frozen'", "p.state = 'sealed'")
+    .replace("a.candidate_publication_id=p.publication_id", "a.active_publication_id=p.publication_id and a.status='complete'") : eligible;
   let buffered: { table: string; afterKey: string; rows: SqlRow[]; exhausted: boolean } | null = null;
   return {
     async frozen(scope) {
@@ -31,7 +35,7 @@ export function scopedPublicationReader(query: PublicationQuery): PublicationRea
           jsonb_build_array('anatomy.publication.plan.v1',p.organization_id,p.analysis_id,p.publication_id,
             p.attempt,p.envelope_digest,p.expected_manifest)::text
         end as plan_preimage
-        from public.analysis_publications p where ${eligible}`, values(scope), 9 * 1024 * 1024);
+        from public.analysis_publications p where ${eligibility}`, values(scope), 9 * 1024 * 1024);
       if (rows.length === 0) return null;
       if (rows.length !== 1) throw Error("ambiguous frozen publication");
       const r = rows[0];
@@ -91,7 +95,7 @@ export function scopedPublicationReader(query: PublicationQuery): PublicationRea
             row_number() over (${recordOrder}) as rn
           from lateral (select ${definition.columns.map(k => `t.${identifier(k)}`).join(",")}
             from ${relation} where t.organization_id=$1::text and ${ownership}
-            and exists (select 1 from public.analysis_publications p where ${eligible}) ${cursor}
+            and exists (select 1 from public.analysis_publications p where ${eligibility}) ${cursor}
             ${order.length ? "order by " + order.join(",") : ""} limit $5::integer) record
         ) batched where rn = 1 or running_bytes <= 2097152 order by rn`,
         [...values(scope), batchLimit, ...(after ?? [])], 3 * 1024 * 1024 + 1024);

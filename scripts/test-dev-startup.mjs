@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { readFileSync } from "node:fs";
-import { prepareNativeDevelopment, prepareDockerDevelopment } from "./dev-startup.mjs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { ensureLocalBackendCredentials, prepareNativeDevelopment, prepareDockerDevelopment, sqlLiteral } from "./dev-startup.mjs";
 
 const env = { NEXT_PUBLIC_SUPABASE_URL: "http://localhost:54321" };
 const quiet = () => {};
@@ -67,14 +69,54 @@ test("production and malformed endpoints never run migrations", async () => {
   await assert.rejects(prepareNativeDevelopment({ ...env, NODE_ENV: "production" }, () => assert.fail("CLI must not run"), quiet));
 });
 
-test("Docker stops old app and always runs the existing bootstrap before starting app", async () => {
+test("Docker reuses existing images and container on normal startup", async () => {
   const calls = [];
-  await prepareDockerDevelopment(async args => { calls.push(args); }, ["-p", "test-stack"]);
+  await prepareDockerDevelopment(async args => { calls.push(args); }, ["-p", "test-stack"], {
+    imagesExist: async () => true,
+  });
+  assert.deepEqual(calls.map(args => args.slice(5)), [
+    ["run", "--rm", "--no-deps", "bootstrap"],
+    ["up", "--no-deps", "--wait", "-d", "anatomy"],
+  ]);
+  assert(calls.every(args => !args.includes("down") && !args.includes("reset") && !args.includes("build")));
+});
+
+test("Docker builds only when images are missing on normal startup", async () => {
+  const calls = [];
+  await prepareDockerDevelopment(async args => { calls.push(args); }, ["-p", "test-stack"], {
+    imagesExist: async () => false,
+  });
+  assert.deepEqual(calls.map(args => args.slice(5)), [
+    ["build"],
+    ["run", "--rm", "--no-deps", "bootstrap"],
+    ["up", "--no-deps", "--wait", "-d", "anatomy"],
+  ]);
+});
+
+test("Docker explicit rebuild stops old app, rebuilds, runs bootstrap and recreates app", async () => {
+  const calls = [];
+  await prepareDockerDevelopment(async args => { calls.push(args); }, ["-p", "test-stack"], {
+    rebuild: true,
+    imagesExist: async () => true,
+  });
   assert.deepEqual(calls.map(args => args.slice(5)), [
     ["stop", "anatomy"], ["build"], ["run", "--rm", "--no-deps", "bootstrap"],
     ["up", "--no-deps", "--force-recreate", "--wait", "-d", "anatomy"],
   ]);
   assert(calls.every(args => !args.includes("down") && !args.includes("reset")));
+});
+
+test("Docker refresh-deps syncs dependencies and recreates app without rebuilding image", async () => {
+  const calls = [];
+  await prepareDockerDevelopment(async args => { calls.push(args); }, ["-p", "test-stack"], {
+    refreshDeps: true,
+    imagesExist: async () => true,
+  });
+  assert.deepEqual(calls.map(args => args.slice(5)), [
+    ["run", "--rm", "--no-deps", "bootstrap"],
+    ["run", "--rm", "--no-deps", "-e", "ANATOMY_REFRESH_DEPS=1", "anatomy", "--deps-only"],
+    ["up", "--no-deps", "--force-recreate", "--wait", "-d", "anatomy"],
+  ]);
 });
 
 test("Docker bootstrap failure blocks app, successful retry reruns bootstrap", async () => {
@@ -84,7 +126,71 @@ test("Docker bootstrap failure blocks app, successful retry reruns bootstrap", a
     if (args.includes("run")) throw Error("migration failure");
   }), /migration failure/);
   assert(!calls.some(args => args.includes("up")));
-  await prepareDockerDevelopment(async args => { calls.push(args); });
+  await prepareDockerDevelopment(async args => { calls.push(args); }, [], { imagesExist: async () => true });
   assert.equal(calls.filter(args => args.includes("run")).length, 2);
   assert.equal(calls.filter(args => args.includes("up")).length, 1);
+});
+
+test("ensureLocalBackendCredentials provisions missing credentials once and preserves them on subsequent runs", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "anatomy-creds-"));
+  try {
+    writeFileSync(path.join(dir, ".env.local"), "NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:55421\n", "utf8");
+    writeFileSync(path.join(dir, ".env.docker.local"), "AI_MODEL_QUESTION=gemini-2.5-flash-lite\nANATOMY_DATABASE_PORT=56422\n", "utf8");
+    const sqlRuns = [];
+    const first = await ensureLocalBackendCredentials({
+      cwd: dir,
+      runSql: async (sql) => { sqlRuns.push(sql); },
+    });
+    assert.equal(first.updated, true);
+    assert.equal(sqlRuns.length, 1);
+    assert(sqlRuns[0].includes("NOINHERIT"));
+    const localAfterFirst = readFileSync(path.join(dir, ".env.local"), "utf8");
+    const dockerAfterFirst = readFileSync(path.join(dir, ".env.docker.local"), "utf8");
+    assert(localAfterFirst.includes("ANATOMY_PUBLICATION_VALIDATOR_DATABASE_URL=postgres://anatomy_publication_validator_login:"));
+    assert(localAfterFirst.includes("@127.0.0.1:56422/postgres"));
+    assert(localAfterFirst.includes("ANATOMY_EMBEDDING_DATABASE_URL=postgres://anatomy_embedding_worker_login:"));
+    assert(dockerAfterFirst.includes("ANATOMY_EMBEDDING_DATABASE_URL=postgres://anatomy_embedding_worker_login:"));
+    assert(dockerAfterFirst.includes("@host.docker.internal:56422/postgres"));
+
+    const second = await ensureLocalBackendCredentials({
+      cwd: dir,
+      runSql: async (sql) => { sqlRuns.push(sql); },
+    });
+    assert.equal(second.updated, false);
+    assert.equal(sqlRuns.length, 1, "existing credentials must not be rotated");
+    assert.equal(readFileSync(path.join(dir, ".env.local"), "utf8"), localAfterFirst);
+    assert.equal(readFileSync(path.join(dir, ".env.docker.local"), "utf8"), dockerAfterFirst);
+
+    writeFileSync(path.join(dir, ".env.local"), "ANATOMY_PUBLICATION_VALIDATOR_DATABASE_URL=postgres://v:p@127.0.0.1:56422/postgres\nANATOMY_EMBEDDING_DATABASE_URL=not-a-valid-url\n", "utf8");
+    writeFileSync(path.join(dir, ".env.docker.local"), "AI_MODEL_QUESTION=gemini-2.5-flash-lite\n", "utf8");
+    await assert.rejects(ensureLocalBackendCredentials({ cwd: dir, runSql: async () => {} }), /malformed/i);
+
+    assert.equal(sqlLiteral("plain"), "'plain'");
+    assert.equal(sqlLiteral("qu'ote"), "'qu''ote'");
+    assert.equal(sqlLiteral("a'b\\c; DROP ROLE postgres;--$1"), "E'a''b\\\\c; DROP ROLE postgres;--$1'");
+
+    // Existing embedding credential in .env.local is copied to .env.docker.local without rotation or SQL execution.
+    writeFileSync(path.join(dir, ".env.local"), "ANATOMY_PUBLICATION_VALIDATOR_DATABASE_URL=postgres://v:p@127.0.0.1:56422/postgres\nANATOMY_EMBEDDING_DATABASE_URL=postgres://anatomy_embedding_worker_login:keep%27me%5C1@127.0.0.1:56422/postgres\n", "utf8");
+    writeFileSync(path.join(dir, ".env.docker.local"), "ANATOMY_DATABASE_PORT=56422\n", "utf8");
+    let copySqlCount = 0;
+    const copied = await ensureLocalBackendCredentials({ cwd: dir, runSql: async () => { copySqlCount++; } });
+    assert.equal(copied.updated, true);
+    assert.equal(copySqlCount, 0);
+    assert(readFileSync(path.join(dir, ".env.docker.local"), "utf8").includes("keep'me%5C1@host.docker.internal:56422/postgres"));
+
+    // Docker bootstrap validator password is adopted into .env.local without executing ALTER ROLE.
+    writeFileSync(path.join(dir, ".env.local"), "NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:55421\nANATOMY_EMBEDDING_DATABASE_URL=postgres://anatomy_embedding_worker_login:embpass@127.0.0.1:56422/postgres\n", "utf8");
+    writeFileSync(path.join(dir, ".env.docker.local"), "ANATOMY_DATABASE_PORT=56422\nANATOMY_EMBEDDING_DATABASE_URL=postgres://anatomy_embedding_worker_login:embpass@host.docker.internal:56422/postgres\n", "utf8");
+    let adoptedSqlCount = 0;
+    const adopted = await ensureLocalBackendCredentials({
+      cwd: dir,
+      readDockerValidatorPassword: async () => "docker-bootstrap-val-pw",
+      runSql: async () => { adoptedSqlCount++; },
+    });
+    assert.equal(adopted.updated, true);
+    assert.equal(adoptedSqlCount, 0, "adopting Docker validator password must not run SQL rotation");
+    assert(readFileSync(path.join(dir, ".env.local"), "utf8").includes("anatomy_publication_validator_login:docker-bootstrap-val-pw@127.0.0.1:56422/postgres"));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

@@ -1,5 +1,162 @@
 # Roadmap
 
+Hybrid CodeRankEmbed integration & adaptive expansion (2026-12-14), over `3d5d7a2`: wired Linux `embedding_runtime_node_modules` volume, cold-start-safe local query timeouts (`20s`/`25s`), `[Semantic retrieval]` latency/readiness instrumentation, outward subregion expansion in `selectEvidence`, and `RETRIEVAL_VERSION=verified-executable-evidence-4`. Indexed `p-limit` locally (`62` units, `768` dims, `ready`); all 3 authenticated hybrid `p-limit` questions pass. Next: larger-repository validation on `expressjs/express` (`142` files, `564,484` bytes; needs local CodeRankEmbed indexing).
+
+Q&A quality and performance recovery (2026-12-13), over `6bec5fa`: implemented `resolveQuestionOwnerRegion` (complete blocks <= 160 lines/4800 chars, query-scored subregions for larger declarations), benchmark/support penalties and expansion filtering, adaptive complete-file retention and bounded subregion fallback in `selectEvidence`, honest `coverage.verified` filtering (`qa-request.ts`), `PROMPT_VERSION=6`, `RETRIEVAL_VERSION=verified-executable-evidence-3`, and request-local DB metadata reuse (`analyses`, `entry_points`, `edges`, iterative packaging skip). `p-limit` retains `index.js` on all direct questions lexically (verified in authenticated Docker Q&A) and all 5 questions (including held-out `clearQueue`) with local CodeRankEmbed FP32. Full `pnpm test`, `pnpm typecheck`, `pnpm lint`, `pnpm test:budget`, `pnpm test:qa-eval`, and `pnpm build` pass. Docker dev workflow optimized for image reuse, bind-mounted Webpack polling hot reload, and persistent `node_modules`/pnpm-store/`.next` caching. Next: local CodeRankEmbed indexing for `p-limit` and hybrid authenticated testing.
+
+Focused runtime-quality recovery (2026-12-13), baseline 76d1721: real p-limit
+evidence loss is corrected and replayed through final numbered packaging at the
+unchanged R3 target. R1 remains production; R2 stays offline. Full gates pass;
+frozen breadth tradeoffs and the separate behavioral coverage limitation remain
+explicit. Uncommitted, no inference calls, no Stage 4. Running app image is not
+updated by this diagnostic. [Results and next boundary](RETRIEVAL_EVIDENCE_RECOVERY.md).
+
+Provider follow-up (2026-12-13), baseline `76d1721`: configured Flash also times out
+on Windows native; separately approved Flash Lite succeeds on Windows native, Docker
+native and Docker compatible streaming. User approved a question-model-only local
+configuration change; running app now uses Flash Lite with unchanged R3 budgets.
+Provider transport ready for one user-run authenticated Q&A test. Older blocked
+notes below are historical; Stage 4 remains stopped. [Evidence](RUNTIME_RECOVERY.md).
+
+Runtime recovery (2026-12-13), after committed R3 `5625cae`: Docker profile injection
+and literal-loopback dev assets fixed in the running container. Provider generation
+remains blocked: SDK/raw HTTPS controls receive no headers before the unchanged
+45-second deadline despite working TLS/model metadata. No Stage 4 or quality claim.
+Next is provider-path recovery under bounded call authorization.
+[Confirmed causes, fixes and limits](RUNTIME_RECOVERY.md).
+
+Stage R3 (2026-12-13): production model-profile/evidence-budget correction is
+implemented over committed R2 `0992285`, reviewable/uncommitted. One optional
+unnumbered package target, validated explicit context/output, single packaging
+charge and effective cache isolation retain final payload guards and R1 selection.
+Default frozen behavior and explicit R0-2048 payloads match; required gates pass.
+No semantic quality promotion or R2 adoption. Stop; next is authenticated application
+testing with actual developer questions, after review/explicit commit decision.
+[Configuration, measurements and readiness](STAGER3_MODEL_BUDGET_IMPLEMENTATION.md).
+
+Stage R2 (2026-12-13): one declaration-packet/rendered-cost policy is implemented
+offline over committed R1 `542d9b4`. Matched current/2048 diagnostics show actual
+final-evidence gains and material regressions; retain experimentally and keep R1
+production selection. No ranking sweep, default budget change or answer-quality
+promotion. Independent acceptance remains pending. Required gates and default-
+behavior equivalence pass; review this checkpoint before any commit/future scope.
+[Contract, paired results and stop decision](STAGER2_RETRIEVAL_SIMPLIFICATION.md).
+
+Stage R1 (2026-12-13): behavior-preserving architecture refactor over committed
+R0 `a7ac98e`, reviewable/uncommitted. Explicit retrieval stages, coverage policy/
+merge/focused collection and Q&A cache/lookup/input phases replace intertwined
+orchestration. Ten frozen service observations, 25 unchanged helper ASTs and all
+required gates pass; build isolation also removes two known offline helper leaks.
+New evaluation freezes cover extracted code. Ranking, cores, budgets, prompts,
+source/auth/cache/default contracts remain unchanged. Keep hybrid experimental;
+review before any commit or separately approved Stage R2.
+[Architecture, equivalence and readiness](STAGER1_ARCHITECTURE_REFACTOR.md).
+
+Stage R0 (2026-12-13): one diagnostic context-budget comparison completed over
+the committed Stage 3D checkpoint `55ed672`. Fallback/long-prompt accounting
+explains the small evidence cap; larger context partially improves overlap,
+but complete Anatomy coverage remains zero. Hybrid's only complete proof set
+is p-limit, already at 2048. Keep hybrid experimental. No production change,
+API/inference request or additional sweep. A minimal explicit-profile/evidence
+correction needs separate approval; selection remains unresolved.
+[Accounting, measurements and stop decision](STAGER0_CONTEXT_BUDGET_AUDIT.md).
+
+Stage 3D (2026-12-12): twelve authorized actual Gemini requests evaluate five
+exploratory unfamiliar questions plus a repeat using the frozen production service
+with mock auth/DB and cached semantic candidates. Same-agent source review gives
+7.6 lexical / 5.6 hybrid mean, with two hybrid material interpretation failures.
+**Keep hybrid experimental; quality improvement is not demonstrated.** Independent
+human and authenticated app/pgvector acceptance remain pending. Local validation
+passes; production retrieval/prompts/defaults stay unchanged. Stage 3C.2 tooling is
+committed at `c3c2f9c`; earlier uncommitted notes are historical.
+[Actual scope, results and Stage 4 recommendation](STAGE3D_EVALUATION.md).
+
+Stage 3C.2 (2026-12-12): bounded occurrence/interleaving/direct-first experiments
+are rejected for development or exposed source-span regressions. Stop rule reached;
+production remains committed Stage 3C.1 `2cb33b6`. Added offline cost/survival/DB
+diagnostics and frozen unfamiliar-question input tooling. Required local/actual
+SQL-FP32 checks pass; independent acceptance and the quality objective remain
+pending. No new delivery phase, infrastructure or retrieval promotion.
+[Negative results and handoff](STAGE3C2_IMPLEMENTATION.md). Earlier uncommitted
+statements describe historical checkpoints; Stage 3C.1 is committed.
+
+Stage 3C.1 (2026-12-12): explicit fusion rank, semantic cores and corrected evidence
+accounting pass local engineering/actual SQL-FP32 checks. Fresh agent-authored
+Anatomy span recall improves 12.5% → 43.75% but remains below semantic-only 62.5%;
+exposed 70-question Anatomy regresses 18.75% → 6.25%. **Quality recovery target is
+not complete; no broad promotion.** Post-freeze budget correction and final replays
+are disclosed. Independent blind evaluation is outstanding. Reviewable uncommitted
+partial checkpoint; Stage 3C is committed at `23f70a7`. Earlier next-task/commit
+statements are historical. [Results and remaining bottleneck](STAGE3C1_IMPLEMENTATION.md).
+
+Stage 3C (2026-12-12): optional semantic candidates now enter existing Q&A,
+coverage and graph retrieval through verified windows and frozen RRF. Bounded
+ownership, remote authorization and actual PostgreSQL/official FP32 acceptance pass;
+disabled behavior/build isolation remain. Ready for local engineering review,
+**not broad quality promotion**: Anatomy held-out span recall is still zero.
+Hosted/live/multi-host acceptance is unclaimed. Stage 3B is committed at `f2916ca`;
+earlier review/commit statements below are historical. [Report](STAGE3C_IMPLEMENTATION.md).
+
+Stage 3B (2026-12-12): optional durable publication-bound pgvector indexing,
+tenant/project-scoped persisted reuse, fenced explicit executor, authorized exact
+candidate/status primitives and retention are implemented with real SQL/local
+FP32 acceptance. Full required gates and ordinary-build isolation pass after a
+confirmed tracing correction. Ready for review/commit as a local checkpoint.
+No production semantic Q&A/fusion, new parser, model promotion or hosted deployment
+is included. [Evidence and deployment limits](STAGE3B_IMPLEMENTATION.md).
+
+Stage 3A.3 (2026-12-11): verified offline profiling, bounded length scheduling,
+source/input identity reuse, generic span evaluation and provider corrections.
+Actual full-source FP32 indexing takes 21.51 minutes; the 10–15 minute CPU target
+is not met. INT8 is rejected, GPU remains experimental, and live semantic
+retrieval/persistence is not implemented. [Results](STAGE3A3_IMPLEMENTATION.md).
+
+Stage 3A.2 (2026-12-11): official FP32 local inference, repeatable export/parity,
+CPU process isolation/recovery, exact-token bounds, optional runtime/setup and
+real offline retrieval/resources are verified. This is a working developer
+checkpoint: the artifact is not published, API live and SSR/authenticated-Q&A
+impact remain unverified. No production semantic retrieval/index/fusion or new
+delivery-programme phase is declared complete. [Evidence](STAGE3A2_IMPLEMENTATION.md).
+
+Stage 3A Q&A foundations (2026-12-10): standalone source chunks, optional bounded
+embedding contract/API adapter and integrity-gated model setup are locally
+verified. Live ingestion/retrieval is unchanged. Local CodeRankEmbed inference
+remains blocked by export/pooling verification; no semantic answer improvement
+or full local-inference completion is claimed. [Results](STAGE3A_IMPLEMENTATION.md).
+
+Stage 2B Q&A hardening (2026-12-10): locally verified corrections to transient
+fallback caching, caller consistency, misleading notes and fact/source consistency.
+The grammar is frozen; held-out evaluation has 0/38 incorrect fast paths and
+6/38 deterministic coverage, with every unrecognized question retaining general
+retrieval. Existing completeness guards, budgets and provider/query savings
+remain. Cold timing caveats and results are in the
+[review](QA_STAGE2B_HARDENING.md). [Hybrid Graph RAG extension points](HYBRID_GRAPH_RAG_EXTENSION_POINTS.md)
+are documented only; no RAG or new delivery-programme phase is implemented.
+
+Q&A Stage 2 (2026-12-10): locally verified conservative structured routing
+reuses the existing planner, validated fact projection, source reader, citation
+checks, early cache and NDJSON contract. Eligible factual lookups avoid a model;
+ambiguous/unsupported/incomplete requests keep existing retrieval budgets.
+Controlled precision/call/latency evidence and the cold-explanation trade-off
+are recorded in the [Stage 2 report](QA_STAGE2_ROUTING.md). No new parser,
+language, infrastructure or delivery-programme phase is declared complete.
+
+Stage 1B Q&A caching (2026-12-10): scoped early exact-question reuse and managed
+concept reuse follow fresh authenticated serving/annotation validation.
+Request-local source/symbol reuse reduces duplicate reads without changing
+evidence budgets or depth. Controlled medians/query counts improve in all four
+measured scenarios; no live speedup is claimed. See the
+[performance report](QA_STAGE1B_PERFORMANCE.md). No parser, language, database
+schema or additional delivery phase was introduced.
+
+Stage 1 Q&A performance patch (2026-12-10): reviewed on `main` at `17d49f4`.
+Parallel concept reads, request-local retrieval metadata reuse, generation
+deadlines and timing instrumentation pass local verification after correcting
+failed optional snapshot loads. Fixture inputs now use LF across platforms.
+Full patched and LF-normalized baseline suites pass. See the
+[review evidence](STAGE1_QA_REVIEW.md). No additional delivery phase, live
+latency result, early answer caching or new language support is declared.
+
 Landing page (2026-12-08): implemented on `feature/landing-page`; `/` serves a
 public landing page with a static example dependency map and source-cited Q&A
 specimen, while the authenticated dashboard moves to `/dashboard`. Typecheck,

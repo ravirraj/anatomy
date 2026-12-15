@@ -1,0 +1,433 @@
+{
+  "note": "Agent-authored source labels frozen before model scoring. This visible local holdout is not an external blind benchmark. Markers are used only to pin exact source-byte labels, never by retrieval.",
+  "corpora": {
+    "anatomy": [
+      [
+        "development",
+        "lib/content/read.ts",
+        "export async function getFileContent",
+        "Where does getFileContent verify stored repository bytes?"
+      ],
+      [
+        "development",
+        "lib/embeddings/provider.ts",
+        "export function validateVectors",
+        "Where is a malformed numerical model response refused?"
+      ],
+      [
+        "development",
+        "lib/embeddings/local.ts",
+        "const env:",
+        "How does native inference avoid inheriting service credentials?"
+      ],
+      [
+        "development",
+        "lib/embeddings/chunks.ts",
+        "export function createChunker",
+        "What establishes the source partitioning contract?"
+      ],
+      [
+        "development",
+        "lib/analysis/qa-cache.ts",
+        "export function earlyAnswerKey",
+        "Where is exact question reuse isolated by caller and publication?"
+      ],
+      [
+        "development",
+        "lib/semantic/coordinates.ts",
+        "export function createSourceIndex",
+        "Which component checks physical source coordinates?"
+      ],
+      [
+        "development",
+        "lib/ai/retrieval-loop.ts",
+        "export async function",
+        "How does retrieval look for evidence missing from its first pass?"
+      ],
+      [
+        "development",
+        "lib/qa/transport.ts",
+        "export async function",
+        "What consumes the live answer transport?"
+      ],
+      [
+        "heldout",
+        "lib/embeddings/local-worker.mjs",
+        "async function verify",
+        "Before inference starts, how is a tampered model rejected?"
+      ],
+      [
+        "heldout",
+        "lib/embeddings/provider.ts",
+        "const drain=",
+        "How does queued numerical work resume when an execution slot is released?"
+      ],
+      [
+        "heldout",
+        "lib/embeddings/local.ts",
+        "const stop=",
+        "A native operation is interrupted. What tears down its process?"
+      ],
+      [
+        "heldout",
+        "lib/embeddings/setup.ts",
+        "await rename(staging,destination)",
+        "How does an offline model bundle become active without a partial installation?"
+      ],
+      [
+        "heldout",
+        "lib/analysis/answer-question.ts",
+        "export async function answerRepositoryQuestion",
+        "Where does an unfamiliar factual question retain access to the general answer flow?"
+      ],
+      [
+        "heldout",
+        "lib/analysis/question-publication.ts",
+        "export async function checkQuestionPublication",
+        "Which boundary rechecks a publication during answer generation?"
+      ],
+      [
+        "heldout",
+        "lib/parser/resolve.ts",
+        "export function createResolver",
+        "How are imported modules resolved to repository files?"
+      ],
+      [
+        "heldout",
+        "lib/ai/citations.ts",
+        "export function verifyCitations",
+        "Where are claimed source references checked?"
+      ],
+      [
+        "heldout",
+        null,
+        null,
+        "How does this repository train a weather forecasting neural network?"
+      ],
+      [
+        "heldout",
+        null,
+        null,
+        "Where is the persistent semantic vector database already implemented?"
+      ]
+    ],
+    "express": [
+      [
+        "development",
+        "lib/express.js",
+        "function createApplication",
+        "How is a new Express application assembled?"
+      ],
+      [
+        "development",
+        "lib/request.js",
+        "req.header = function",
+        "Where are incoming header names normalized and validated?"
+      ],
+      [
+        "development",
+        "lib/response.js",
+        "res.status = function",
+        "How is an invalid HTTP status rejected?"
+      ],
+      [
+        "development",
+        "lib/response.js",
+        "res.json = function",
+        "Where is an object serialized into a JSON response?"
+      ],
+      [
+        "development",
+        "lib/application.js",
+        "app.use = function",
+        "Where is middleware mounted onto the router?"
+      ],
+      [
+        "development",
+        "lib/application.js",
+        "app.engine = function",
+        "How is a custom view rendering engine registered?"
+      ],
+      [
+        "development",
+        "lib/request.js",
+        "req.accepts = function",
+        "Where are acceptable response media types negotiated?"
+      ],
+      [
+        "development",
+        "lib/response.js",
+        "res.redirect = function",
+        "Which method constructs an HTTP redirect?"
+      ],
+      [
+        "heldout",
+        "lib/request.js",
+        "case 'referer':",
+        "Do the two common spellings of the referring-page header work the same way?"
+      ],
+      [
+        "heldout",
+        "lib/response.js",
+        "res.clearCookie = function",
+        "How does clearing a browser cookie make it expire?"
+      ],
+      [
+        "heldout",
+        "lib/application.js",
+        "app.param = function",
+        "How is a callback registered for a named route parameter?"
+      ],
+      [
+        "heldout",
+        "lib/application.js",
+        "app.render = function",
+        "When producing a page, where are application and request-local values combined?"
+      ],
+      [
+        "heldout",
+        "lib/request.js",
+        "defineGetter(req, 'ip'",
+        "How is the visitor address derived when reverse proxies are involved?"
+      ],
+      [
+        "heldout",
+        "lib/response.js",
+        "res.append = function",
+        "How are repeated outgoing header values preserved?"
+      ],
+      [
+        "heldout",
+        "lib/view.js",
+        "View.prototype.lookup",
+        "How does a template name become a path on disk?"
+      ],
+      [
+        "heldout",
+        "lib/application.js",
+        "app.handle = function",
+        "Which application layer dispatches a request and installs a final error handler?"
+      ],
+      [
+        "heldout",
+        null,
+        null,
+        "Where does Express verify OAuth passwords against its own user database?"
+      ],
+      [
+        "heldout",
+        null,
+        null,
+        "Which built-in module executes SQL schema migrations?"
+      ]
+    ],
+    "got": [
+      [
+        "development",
+        "source/core/calculate-retry-delay.ts",
+        "const calculateRetryDelay",
+        "How is calculateRetryDelay computed?"
+      ],
+      [
+        "development",
+        "source/core/response.ts",
+        "export const parseBody",
+        "Where is a response decoded as JSON, text or bytes?"
+      ],
+      [
+        "development",
+        "source/core/response.ts",
+        "export const isResponseOk",
+        "How are successful response statuses determined?"
+      ],
+      [
+        "development",
+        "source/as-promise/index.ts",
+        "onCancel(() => {",
+        "How is promise cancellation connected to the request stream?"
+      ],
+      [
+        "development",
+        "source/core/errors.ts",
+        "export class HTTPError",
+        "Where is an unsuccessful HTTP response represented as an error?"
+      ],
+      [
+        "development",
+        "source/core/index.ts",
+        "_destroy(",
+        "Where are active request resources cleaned up on destruction?"
+      ],
+      [
+        "development",
+        "source/core/parse-link-header.ts",
+        "export default function",
+        "Which function parses pagination link headers?"
+      ],
+      [
+        "development",
+        "source/core/options.ts",
+        "createNativeRequestOptions() {",
+        "How do configured client options become native HTTP request options?"
+      ],
+      [
+        "heldout",
+        "source/core/calculate-retry-delay.ts",
+        "if (attemptCount > retryOptions.limit)",
+        "What stops repeated attempts once their configured allowance is exhausted?"
+      ],
+      [
+        "heldout",
+        "source/core/calculate-retry-delay.ts",
+        "if (retryAfter > computedValue)",
+        "Will the client sleep longer than the allowed delay when the server asks it to?"
+      ],
+      [
+        "heldout",
+        "source/core/calculate-retry-delay.ts",
+        "if (error.response.statusCode === 413)",
+        "Does an oversized payload error get another attempt by default?"
+      ],
+      [
+        "heldout",
+        "source/core/response.ts",
+        "rawBody.length === 0",
+        "What happens when an otherwise JSON response has an empty body?"
+      ],
+      [
+        "heldout",
+        "source/core/response.ts",
+        "export class ParseError",
+        "How does a decoding exception retain information about the failed response?"
+      ],
+      [
+        "heldout",
+        "source/core/response.ts",
+        "const limitStatusCode",
+        "Does the acceptable status range change when redirects are disabled?"
+      ],
+      [
+        "heldout",
+        "source/as-promise/index.ts",
+        "const hooks = options.hooks.afterResponse",
+        "Where can application callbacks inspect and replace a completed response?"
+      ],
+      [
+        "heldout",
+        "source/as-promise/index.ts",
+        "reject(new CancelError",
+        "How does cancelling a promise communicate cancellation to its caller?"
+      ],
+      [
+        "heldout",
+        "source/core/index.ts",
+        "_beforeError(error:",
+        "Before surfacing a failure, where is its response body gathered?"
+      ],
+      [
+        "heldout",
+        "source/core/errors.ts",
+        "export class TimeoutError",
+        "Which typed failure records the event that exceeded its time allowance?"
+      ],
+      [
+        "heldout",
+        null,
+        null,
+        "Where does Got authenticate repository collaborators with GitHub organization membership?"
+      ],
+      [
+        "heldout",
+        null,
+        null,
+        "How does the client render a React dashboard?"
+      ]
+    ],
+    "p-limit": [
+      [
+        "development",
+        "index.js",
+        "export default function pLimit",
+        "Where is a new concurrency limiter constructed?"
+      ],
+      [
+        "development",
+        "index.js",
+        "const resumeNext",
+        "What starts queued work only when capacity is available?"
+      ],
+      [
+        "development",
+        "index.js",
+        "const next =",
+        "How does finishing work release a slot?"
+      ],
+      [
+        "development",
+        "index.js",
+        "activeCount:",
+        "How can a caller inspect the number of running tasks?"
+      ],
+      [
+        "development",
+        "index.js",
+        "pendingCount:",
+        "Which property reports waiting work?"
+      ],
+      [
+        "development",
+        "index.js",
+        "function validateConcurrency",
+        "Where are invalid concurrency values rejected?"
+      ],
+      [
+        "heldout",
+        "index.js",
+        "clearQueue:",
+        "Can waiting jobs be removed without executing them?"
+      ],
+      [
+        "heldout",
+        "index.js",
+        "set(newConcurrency)",
+        "When the limit grows, how do waiting tasks resume?"
+      ],
+      [
+        "heldout",
+        "index.js",
+        "export function limitFunction",
+        "How can one function be wrapped with its own concurrency allowance?"
+      ],
+      [
+        "heldout",
+        "index.js",
+        "const run = async",
+        "Does a rejected task still permit the next waiting task to start?"
+      ],
+      [
+        "heldout",
+        "index.js",
+        "await Promise.resolve();",
+        "Why is scheduling deferred until a microtask has passed?"
+      ],
+      [
+        "heldout",
+        "index.js",
+        "const enqueue =",
+        "How does scheduling keep the caller's asynchronous context?"
+      ],
+      [
+        "heldout",
+        null,
+        null,
+        "Where are queued tasks saved durably across a server restart?"
+      ],
+      [
+        "heldout",
+        null,
+        null,
+        "Which network endpoint reports user login attempts?"
+      ]
+    ]
+  }
+}
