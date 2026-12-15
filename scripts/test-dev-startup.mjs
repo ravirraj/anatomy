@@ -135,7 +135,7 @@ test("ensureLocalBackendCredentials provisions missing credentials once and pres
   const dir = mkdtempSync(path.join(tmpdir(), "anatomy-creds-"));
   try {
     writeFileSync(path.join(dir, ".env.local"), "NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:55421\n", "utf8");
-    writeFileSync(path.join(dir, ".env.docker.local"), "AI_MODEL_QUESTION=gemini-2.5-flash-lite\n", "utf8");
+    writeFileSync(path.join(dir, ".env.docker.local"), "AI_MODEL_QUESTION=gemini-2.5-flash-lite\nANATOMY_DATABASE_PORT=56422\n", "utf8");
     const sqlRuns = [];
     const first = await ensureLocalBackendCredentials({
       cwd: dir,
@@ -143,11 +143,14 @@ test("ensureLocalBackendCredentials provisions missing credentials once and pres
     });
     assert.equal(first.updated, true);
     assert.equal(sqlRuns.length, 1);
+    assert(sqlRuns[0].includes("NOINHERIT"));
     const localAfterFirst = readFileSync(path.join(dir, ".env.local"), "utf8");
     const dockerAfterFirst = readFileSync(path.join(dir, ".env.docker.local"), "utf8");
     assert(localAfterFirst.includes("ANATOMY_PUBLICATION_VALIDATOR_DATABASE_URL=postgres://anatomy_publication_validator_login:"));
+    assert(localAfterFirst.includes("@127.0.0.1:56422/postgres"));
     assert(localAfterFirst.includes("ANATOMY_EMBEDDING_DATABASE_URL=postgres://anatomy_embedding_worker_login:"));
     assert(dockerAfterFirst.includes("ANATOMY_EMBEDDING_DATABASE_URL=postgres://anatomy_embedding_worker_login:"));
+    assert(dockerAfterFirst.includes("@host.docker.internal:56422/postgres"));
 
     const second = await ensureLocalBackendCredentials({
       cwd: dir,

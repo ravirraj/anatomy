@@ -6,8 +6,9 @@ import path from 'node:path';
 import {exclusivelyOwnedBackend} from '../lib/embeddings/resource.ts';
 import {createEmbeddingProvider} from '../lib/embeddings/provider.ts';
 import {codeRankFp32} from '../lib/embeddings/model-manifest.ts';
-import {execFile} from 'node:child_process';
+import {execFile,spawn} from 'node:child_process';
 import {promisify} from 'node:util';
+import os from 'node:os';
 import {pathToFileURL} from 'node:url';
 import {queryEmbeddingProvider,closeQueryEmbeddingOwner} from '../lib/embeddings/query-owner.ts';
 
@@ -66,4 +67,51 @@ test('failed query factory loading is evicted so corrected configuration can rec
     process.env.EMBEDDING_QUERY_MODULE=path.resolve('scripts/fixtures/hybrid-provider.mjs');
     assert(await queryEmbeddingProvider(),'A failed import must not pin the old configuration forever');
   }finally{await closeQueryEmbeddingOwner();for(const key of keys)if(before[key]===undefined)delete process.env[key];else process.env[key]=before[key];}
+});
+test('abrupt process termination is recovered while live-owner and cross-namespace locks fail closed',async()=>{
+  const directory=await mkdtemp(path.join(tmpdir(),'anatomy-hybrid-stale-')),lock=path.join(directory,'inference.lock');
+  try {
+    // 1. Abrupt child termination leaves lock on disk; dead same-namespace PID is recovered.
+    const childCode=`import {exclusivelyOwnedBackend} from ${JSON.stringify(pathToFileURL(path.resolve('lib/embeddings/resource.ts')).href)};
+      const backend=exclusivelyOwnedBackend({identity:{model:'m',revision:'r',dimensions:768,tokenizer:'t',preprocessing:'p',pooling:'cls',normalization:'none',artifact:'a'},maxBatch:1,maxInputBytes:1024,embed:async()=>[Array(768).fill(1)]},process.argv[1]);
+      await backend.embed('query',['q'],new AbortController().signal);
+      process.stdout.write('locked\\n');
+      setTimeout(()=>process.exit(1),50);`;
+    await new Promise((resolve,reject)=>{
+      const child=spawn(process.execPath,['--input-type=module','-e',childCode,lock],{stdio:['ignore','pipe','pipe']});
+      child.on('exit',()=>resolve());
+      child.on('error',reject);
+    });
+    const recovered=createEmbeddingProvider(exclusivelyOwnedBackend({identity:codeRankFp32.identity,maxBatch:1,maxInputBytes:1024,embed:async()=>[Array(768).fill(1)]},lock));
+    assert.equal((await recovered.embed({kind:'query',inputs:['q']})).ok,true);
+    await recovered.close();
+
+    // 2. Live same-host PID is never stolen and surfaces actionable recovery instructions.
+    const liveOwner={version:1,token:'live-tok',pid:process.pid,platform:process.platform,hostname:os.hostname(),bootId:null,bootApproxMs:Math.floor(Date.now()-os.uptime()*1000),startedAt:'2020-01-01T00:00:00.000Z'};
+    await writeFile(lock,JSON.stringify(liveOwner));
+    const liveBackend=exclusivelyOwnedBackend({identity:codeRankFp32.identity,maxBatch:1,maxInputBytes:1024,embed:async()=>{throw Error('must not run');}},lock);
+    await assert.rejects(()=>liveBackend.embed('query',['q'],new AbortController().signal),(err)=>err.code==='queue-full'&&/confirm that process\/container has exited/.test(err.message));
+
+    // 3. Cross-namespace lock (e.g. Linux Docker container vs Windows host) is never stolen even if timestamp is old.
+    const crossNs={...liveOwner,token:'cross-tok',platform:process.platform==='win32'?'linux':'win32',hostname:'other-container-host'};
+    await writeFile(lock,JSON.stringify(crossNs));
+    const crossBackend=exclusivelyOwnedBackend({identity:codeRankFp32.identity,maxBatch:1,maxInputBytes:1024,embed:async()=>{throw Error('must not run');}},lock);
+    await assert.rejects(()=>crossBackend.embed('query',['q'],new AbortController().signal),(err)=>err.code==='queue-full'&&/other-container-host/.test(err.message));
+  } finally {await rm(directory,{recursive:true,force:true});}
+});
+test('host restart stale lock is recovered safely under simultaneous acquisition',async()=>{
+  const directory=await mkdtemp(path.join(tmpdir(),'anatomy-hybrid-race-')),lock=path.join(directory,'inference.lock');
+  try {
+    const rebooted={version:1,token:'old-boot',pid:process.pid,platform:process.platform,hostname:os.hostname(),bootId:null,bootApproxMs:Math.floor(Date.now()-os.uptime()*1000)-120_000,startedAt:'2020-01-01T00:00:00.000Z'};
+    await writeFile(lock,JSON.stringify(rebooted));
+    let active=0,maxActive=0;
+    const make=(name)=>createEmbeddingProvider(exclusivelyOwnedBackend({identity:codeRankFp32.identity,maxBatch:1,maxInputBytes:1024,
+      embed:async()=>{active++;maxActive=Math.max(active,maxActive);return [Array(768).fill(1)];},
+      close:async()=>{active=Math.max(0,active-1);}},lock));
+    const p1=make('1'),p2=make('2');
+    const [r1,r2]=await Promise.all([p1.embed({kind:'query',inputs:['a']}),p2.embed({kind:'query',inputs:['b']})]);
+    assert.equal([r1.ok,r2.ok].filter(Boolean).length,1);
+    assert.equal(maxActive,1);
+    await p1.close();await p2.close();
+  } finally {await rm(directory,{recursive:true,force:true});}
 });

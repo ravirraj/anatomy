@@ -3,10 +3,10 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { forwardPort } from "./forward-port.mjs";
 
-function depsHash() {
+function depsHash(pkgPath = "/app/package.json", lockPath = "/app/pnpm-lock.yaml") {
   return createHash("sha256")
-    .update(readFileSync("/app/package.json"))
-    .update(readFileSync("/app/pnpm-lock.yaml"))
+    .update(readFileSync(pkgPath))
+    .update(readFileSync(lockPath))
     .digest("hex");
 }
 
@@ -35,11 +35,14 @@ async function ensureDependencies() {
     ]);
     writeFileSync(hashFile, expected);
   }
-  if (process.env.EMBEDDING_QUERY_ENABLED === "true" && process.env.EMBEDDING_MODE === "local") {
+  if (process.env.EMBEDDING_MODE === "local") {
     const rtDir = process.env.EMBEDDING_RUNTIME_DIR || "/app/tools/embeddings/runtime";
+    const rtHashFile = `${rtDir}/node_modules/.anatomy-runtime-deps-hash`;
+    const rtExpected = depsHash(`${rtDir}/package.json`, `${rtDir}/pnpm-lock.yaml`);
+    const rtCurrent = existsSync(rtHashFile) ? readFileSync(rtHashFile, "utf8").trim() : "";
     const rtReady = existsSync(`${rtDir}/node_modules/@huggingface/tokenizers`)
       && existsSync(`${rtDir}/node_modules/onnxruntime-node`);
-    if (process.env.ANATOMY_REFRESH_DEPS === "1" || !rtReady) {
+    if (process.env.ANATOMY_REFRESH_DEPS === "1" || !rtReady || rtCurrent !== rtExpected) {
       console.log("Installing/syncing Linux embedding runtime...");
       await runSyncLike("pnpm", [
         "--dir",
@@ -51,6 +54,7 @@ async function ensureDependencies() {
         "--store-dir",
         process.env.PNPM_STORE_DIR || "/pnpm-store",
       ]);
+      writeFileSync(rtHashFile, rtExpected);
     }
   }
 }

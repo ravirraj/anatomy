@@ -134,17 +134,23 @@ function defaultRunLocalSql(container, sql) {
  * `.env.local` and `.env.docker.local` without rotating existing credentials.
  */
 export async function ensureLocalBackendCredentials(options = {}) {
-  const {
-    cwd = process.cwd(),
-    dbPort = process.env.ANATOMY_DATABASE_PORT || "55422",
-    dbContainer = process.env.ANATOMY_SUPABASE_DB_CONTAINER || "supabase_db_supabase-anatomy-docker",
-    runSql = (sql) => defaultRunLocalSql(dbContainer, sql),
-  } = options;
-
+  const cwd = options.cwd ?? process.cwd();
   const envLocalPath = path.join(cwd, ".env.local");
   const envDockerPath = path.join(cwd, ".env.docker.local");
   const localMap = existsSync(envLocalPath) ? parseEnvEntries(readFileSync(envLocalPath, "utf8")) : new Map();
   const dockerMap = existsSync(envDockerPath) ? parseEnvEntries(readFileSync(envDockerPath, "utf8")) : new Map();
+
+  const dbPort = options.dbPort
+    ?? process.env.ANATOMY_DATABASE_PORT
+    ?? dockerMap.get("ANATOMY_DATABASE_PORT")
+    ?? localMap.get("ANATOMY_DATABASE_PORT")
+    ?? "55422";
+  const dbContainer = options.dbContainer
+    ?? process.env.ANATOMY_SUPABASE_DB_CONTAINER
+    ?? dockerMap.get("ANATOMY_SUPABASE_DB_CONTAINER")
+    ?? localMap.get("ANATOMY_SUPABASE_DB_CONTAINER")
+    ?? "supabase_db_supabase-anatomy-docker";
+  const runSql = options.runSql ?? ((sql) => defaultRunLocalSql(dbContainer, sql));
 
   const needValidator = !localMap.has("ANATOMY_PUBLICATION_VALIDATOR_DATABASE_URL");
   const needLocalEmbedding = !localMap.has("ANATOMY_EMBEDDING_DATABASE_URL");
@@ -173,8 +179,8 @@ export async function ensureLocalBackendCredentials(options = {}) {
     if (!embPw) {
       embPw = randomBytes(24).toString("hex");
       sqlParts.push(
-        `DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anatomy_embedding_worker_login') THEN CREATE ROLE anatomy_embedding_worker_login LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS; END IF; END $$;`,
-        `ALTER ROLE anatomy_embedding_worker_login WITH PASSWORD '${embPw}';`,
+        `DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anatomy_embedding_worker_login') THEN CREATE ROLE anatomy_embedding_worker_login NOINHERIT LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS; END IF; END $$;`,
+        `ALTER ROLE anatomy_embedding_worker_login WITH NOINHERIT PASSWORD '${embPw}';`,
         `GRANT anatomy_embedding_worker TO anatomy_embedding_worker_login;`,
       );
     }

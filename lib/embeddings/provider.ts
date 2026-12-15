@@ -9,7 +9,10 @@ export type FailureCode = "disabled" | "configuration" | "unverified-model" | "m
   "invalid-vector" | "invalid-response" | "cancelled" | "timeout" | "queue-full" | "closed" | "rate-limit" | "provider" | "runtime-unavailable" | "unsupported-platform";
 export class EmbeddingError extends Error {
   readonly code: FailureCode;
-  constructor(code: FailureCode) { super(`Embedding operation failed: ${code}`); this.code=code; }
+  constructor(code: FailureCode, detail?: string) {
+    super(detail ? `Embedding operation failed: ${code} (${detail})` : `Embedding operation failed: ${code}`);
+    this.code = code;
+  }
 }
 export type EmbeddingResult = {ok:true; vectors:number[][]; spaceId:string} | {ok:false; code:FailureCode};
 export type EmbeddingRequest = { kind:"query"|"document"; inputs:readonly string[]; signal?:AbortSignal; timeoutMs?:number };

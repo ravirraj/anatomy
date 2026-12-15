@@ -68,6 +68,26 @@
       "exportKind": "none",
       "signature": "fs = require(\"fs\")",
       "file": "index.js"
+    },
+    {
+      "name": "module.exports.run",
+      "kind": "function",
+      "line": 4,
+      "endLine": 7,
+      "exported": true,
+      "exportKind": "named",
+      "signature": "module.exports.run = function run(label) {",
+      "file": "index.js"
+    },
+    {
+      "name": "module.exports.add",
+      "kind": "function",
+      "line": 1,
+      "endLine": 3,
+      "exported": true,
+      "exportKind": "named",
+      "signature": "module.exports.add = function add(a, b) {",
+      "file": "math.js"
     }
   ],
   "manifests": [
@@ -171,7 +191,7 @@
   "nonCodeCandidates": [
     {
       "path": "package.json",
-      "absolutePath": "C:\\Users\\thorfinn\\projects\\cartograph\\fixtures\\commonjs\\repo\\package.json",
+      "absolutePath": "<repo>/package.json",
       "module": ".",
       "content": "{\n  \"name\": \"commonjs\",\n  \"version\": \"1.0.0\",\n  \"private\": true\n}\n",
       "bytes": 66,
