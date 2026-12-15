@@ -284,6 +284,15 @@ jobs:
           node scripts/test-content-security-db.ts
           node scripts/test-qa-integration.ts
           node scripts/test-packaging-db.ts
+          docker exec -i "$ANATOMY_TEST_DATABASE_CONTAINER" psql -U supabase_admin -d postgres -v ON_ERROR_STOP=1 <<'SQL'
+            GRANT anatomy_embedding_worker TO postgres;
+            ALTER SCHEMA semantic_indexing OWNER TO postgres;
+            ALTER TABLE semantic_indexing.indexes OWNER TO postgres;
+            ALTER TABLE semantic_indexing.vectors OWNER TO postgres;
+            ALTER TABLE semantic_indexing.occurrences OWNER TO postgres;
+            ALTER TABLE semantic_indexing.remote_authorizations OWNER TO postgres;
+            ALTER TABLE public.file_contents OWNER TO postgres;
+          SQL
           ANATOMY_USE_LOCAL_TEST_DB=1 ANATOMY_TEST_DATABASE_DISPOSABLE=true ANATOMY_TEST_DATABASE_URL="$LOCAL_DB_URL" node scripts/test-semantic-index-db.mjs
           ANATOMY_USE_LOCAL_TEST_DB=1 ANATOMY_TEST_DATABASE_DISPOSABLE=true ANATOMY_TEST_DATABASE_URL="$LOCAL_DB_URL" node scripts/test-semantic-index-recovery-db.mjs
           ANATOMY_USE_LOCAL_TEST_DB=1 ANATOMY_TEST_DATABASE_DISPOSABLE=true ANATOMY_TEST_DATABASE_URL="$LOCAL_DB_URL" node scripts/test-hybrid-db.mjs
